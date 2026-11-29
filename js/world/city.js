@@ -3,6 +3,7 @@ import { house } from './houses.js';
 import { RIVER_RUN } from './underwater-profile.js';
 import { phoneBox } from './phone.js';
 import { lampPost, lampPoolAt } from './street-lamp.js';
+import { swapPlazaLights } from './swap-plaza-spots.js';
 import { PALETTE as P } from './palette.js';
 import { buildBlocks, buildGapFill } from './blocks.js';
 import { buildUrbanInfill } from './urban-infill.js';
@@ -99,6 +100,7 @@ export function buildCity(add, stops, pts, curve, onTree, onBuildingPlot, onArch
   buildUrbanInfill(add, emitArchitecturePlot);
   const f = swapTunnelFrame(curve, stops); // the plaza over the tunnel (swap-plaza.js): the fingerpost's lantern lights the whole plaza
   lampPoolAt(f.x, f.z, 1.8);
+  for (const [lx, lz, k] of swapPlazaLights()) lampPoolAt(f.x + f.tx * lx - f.tz * lz, f.z + f.tz * lx + f.tx * lz, k); // lamps, phone box, newsstand and cart on the plaza's rim
   return { lamps: lamps.map(([x, z]) => [east(x), z]), pilotCrossings };
 }
 // Ground skirt, river banks, carriageway (with the pilot crossings) and kerb/pavement strips along the real route; no rng.

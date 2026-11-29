@@ -26,12 +26,12 @@ result = js(r'''(async () => {
     check(mesh?.isInstancedMesh, 'both guardrails must share one instanced batch');
     check(plaza.group.getObjectByName('swap-plaza-benches-wood')?.count >= 16, 'two slatted benches share one wood batch');
     check(plaza.group.getObjectByName('swap-plaza-planters')?.isInstancedMesh, 'two low containers share one stone batch');
-    check(plaza.group.getObjectByName('swap-plaza-planting')?.count === 4, 'four low grass tufts form paired planter clumps');
-    check(plaza.group.userData.obstacles?.filter(o=>o.kind==='bench').length===2, 'two bench footprints');
-    check(plaza.group.userData.obstacles?.filter(o=>o.kind==='planter').length===2, 'two planter footprints');
+    check(plaza.group.getObjectByName('swap-plaza-planting')?.isMesh, 'shrubs and flowers share one planting mesh');
+    check(plaza.group.userData.obstacles?.filter(o=>o.kind==='bench').length===4, 'four bench footprints: two long ones at the rails and two on the rim');
+    check(plaza.group.userData.obstacles?.filter(o=>o.kind==='planter').length===4, 'four corner planter footprints');
     const floor = plaza.group.children.find(o=>o.geometry?.type==='PlaneGeometry'), paving = floor.material.map.image.getContext('2d');
     for (const side of [-1, 1]) {
-      const pixel = paving.getImageData(Math.round((half + side * 1.2) * 64), Math.round(kerb * 64), 1, 1).data;
+      const pixel = paving.getImageData(Math.round((half + side * 1.2) * 64), Math.round(kerb * 64) + 40, 1, 1).data; // below the route line, off a joint
       check(pixel[0]===0x91&&pixel[1]===0x88&&pixel[2]===0x7d, 'subtle stone inlays guide both approaches past the signpost');
     }
     const signs = plaza.group.children.filter(o=>o.geometry?.type==='BoxGeometry'&&o.position.y>y+2.2);

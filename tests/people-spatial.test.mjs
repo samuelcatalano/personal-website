@@ -7,7 +7,7 @@ import {findPedestrianPath} from '../js/world/pedestrian-path.js';
 // people.js is pure simulation (no three, no rendering): load it in a vm with stubbed imports.
 function load(plan, passages = [], extra = {}) {
   const context = vm.createContext({ findPedestrianPath, crowdPlan: () => plan,
-    estaiadaRoute: () => ({ stations: [{ x: 0, z: 0 }] }), LANDMARKS: { estaiada: 0 }, ROAD: { padIn: 7, padOut: 8.9, furniture: [] }, RIVER_Z: 0, stopIndex: () => 0,
+    estaiadaRoute: () => ({ stations: [{ x: 0, z: 0 }] }), LANDMARKS: { estaiada: 0 }, ROAD: { padIn: 7, padOut: 8.9, furniture: [] }, RIVER_Z: 0, stopIndex: () => 0, SWAP_GAP: 0, swapTunnelFrame: () => undefined,
     underpassFrames: () => passages, UNDERPASS_HALF_LENGTH: 7.5, ARCH_HALF_WIDTH: 5.5, ...extra });
   const source = readFileSync(new URL('../js/world/people.js', import.meta.url), 'utf8').replace(/^import .*;.*$/gm, '').replace(/^export /gm, '');
   vm.runInContext(source, context);

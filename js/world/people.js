@@ -1,7 +1,7 @@
 import { findPedestrianPath } from './pedestrian-path.js';
 import { crowdPlan } from './crowd.js';
 import { estaiadaRoute } from './landmark-geometry.js';
-import { LANDMARKS, ROAD, RIVER_Z, stopIndex, underpassFrames } from './layout.js';
+import { LANDMARKS, ROAD, RIVER_Z, SWAP_GAP, stopIndex, swapTunnelFrame, underpassFrames } from './layout.js';
 import { HX as UNDERPASS_HALF_LENGTH, ARCH_HALF_WIDTH } from './underpass.js';
 // Pedestrian simulation (no rendering): every person's route position, heading and walk pace; npc3d.js draws the 3D walkers from it. Paths come from crowd.js (pure data).
 const SEP_NEAR = 140, SEP_FAR = 150, INSET = 0.6, SEED = 1017;
@@ -49,7 +49,7 @@ function loopAt(p, s) {
 }
 
 export function createPeople({ curve, pts, stops, obstacles = [], space = null, reducedMotion = false }) {
-  const plan = crowdPlan(stops, pts, SEED), N = plan.length;
+  const plan = crowdPlan(stops, pts, SEED, 1000, { swap: SWAP_GAP && curve.getPointAt && curve.getTangentAt ? swapTunnelFrame(curve, stops) : undefined }), N = plan.length; // the plaza walkers circulate round the plaza's true centre
   // Arc-length table of the route (curve parameter is per stop, so speed would vary): positions + normals every ~1 m.
   const fine = Array.from({ length: 4001 }, (_, k) => curve.getPoint(k / 4000)), cum = [0];
   for (let k = 1; k < fine.length; k++) cum.push(cum[k - 1] + fine[k].distanceTo(fine[k - 1]));

@@ -76,7 +76,7 @@ export function walkPaths(stops, pts) {
     ...SQUARE_CELLS.map(([a, b, z0, z1], k) => ({ type: 'wander', name: `glasgow-square-${k + 1}`, rect: { x0: g.x + a, x1: g.x + b, z0: squareZ + z0, z1: squareZ + z1 }, y: 0.16 })), // gravel top is 0.15 m
   ];
 }
-export function crowdPlan(stops, pts, seed, count = 1000) {
+export function crowdPlan(stops, pts, seed, count = 1000, centres = {}) { // centres.swap: the tunnel frame's {x, z} when the caller has the route curve (people.js); else the chord midpoint
   const r = rng(seed), paths = walkPaths(stops, pts), lanes = paths.filter((p) => p.type === 'lane'), loops = paths.filter((p) => p.type === 'loop');
   const baseCount = Math.min(count, 600);
   const keys = [], plan = Array.from({ length: baseCount }, (_, i) => {
@@ -136,8 +136,8 @@ export function crowdPlan(stops, pts, seed, count = 1000) {
   // seed the city has no gap, so no plaza either) and only when there is overflow.
   const u = ukStart(stops), a = pts[u - 1], b = pts[u];
   if (SWAP_GAP && b.x - a.x > STOP_SPACING + SWAP_GAP / 2 && plan.length - baseCount >= 12) {
-    const cx = (a.x + b.x) / 2 + SWAP_TUNNEL.ahead, cz = a.z + (b.z - a.z) * (cx - a.x) / (b.x - a.x), q = rng(seed + 4049), walkers = 8, n = 12; // ponytail: chord, not the curve (within ~0.5 m)
-    const rect = { x0: cx - SWAP_TUNNEL.half + 2.7, x1: cx + SWAP_TUNNEL.half - 2.7, z0: cz - 5.5, z1: cz + 5.5 };
+    const chordX = (a.x + b.x) / 2 + SWAP_TUNNEL.ahead, chordZ = a.z + (b.z - a.z) * (chordX - a.x) / (b.x - a.x), cx = centres.swap?.x ?? chordX, cz = centres.swap?.z ?? chordZ, q = rng(seed + 4049), walkers = 8, n = 12; // the chord is ~1.1 m off the curve in z on the live route: callers with the curve pass the true centre
+    const rect = { x0: cx - SWAP_TUNNEL.half + 2.7, x1: cx + SWAP_TUNNEL.half - 2.7, z0: cz - 4.5, z1: cz + 4.5 }; // narrower than the plaza (was 5.5): the rim holds trees, kiosks and benches; with sidesteps (0.55 m) walkers stay about 0.6 m off them
     for (let k = 0; k < n; k++) {
       const look=makeLook(q),inset=between(q,.4,2.6),dir=k%2?1:-1;
       const path=k<walkers ? {type:'wander',name:'swap-plaza',rect,y:.13,dir,inset}

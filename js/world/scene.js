@@ -66,6 +66,7 @@ import { createUnderpass, HX as UNDERPASS_HALF, W as UNDERPASS_WIDTH, H as UNDER
 import { createUnderpassTraffic } from './underpass-traffic.js';
 import { createRouteTunnel } from './route-tunnel.js';
 import { createSwapTunnel } from './swap-tunnel.js';
+import { swapPlazaTreeSpots } from './swap-plaza-spots.js';
 import { upgradeWellington } from './wellington-asset.js';
 import { bridgeStreetRoute } from './bridge-exits.js';
 import { estaiadaRoute, ESTAIADA_DECK } from './landmark-geometry.js';
@@ -201,6 +202,10 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   for (let i = treePlacements.length - 1; i >= 0; i--) {
     const t = treePlacements[i], radius = t.crown / 2;
     if (inClosingCorner(t.x, t.z) || infill.some(p => Math.abs(t.x - p.x) < p.width / 2 + radius && Math.abs(t.z - p.z) < p.depth / 2 + radius)) treePlacements.splice(i, 1);
+  }
+  if (SWAP_GAP) { // the plaza over the SP -> London tunnel keeps four trees on its rim (grates built in swap-plaza-detail.js)
+    const sf = swapTunnelFrame(curve, stops);
+    for (const [lx, lz] of swapPlazaTreeSpots()) treePlacements.push({ x: sf.x + sf.tx * lx - sf.tz * lz, z: sf.z + sf.tz * lx + sf.tx * lz, h: 2.6, crown: 2.8 });
   }
   const lampClearance = lampSpots(), kioskClearance = kioskSpots(), furnitureClearance = furnitureSpots(stops, curve);
   const roadQuery = qa ? new URLSearchParams(location.search).get('urbanroads') : null;
