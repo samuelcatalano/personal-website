@@ -22,8 +22,8 @@ test('hero realm uses shared low planting and preserves its obstacle records',()
   'for(const x of [-5.6,5.6])for(const z of [-18.5,18.5])',
   "obstacle('planting',x,z,2.6,1);",
   "obstacle('fountain',0,0,6.5,6.5);",
-  'for(const side of [-1,1]){bench(side*4.4,-4.2,-1,side*-.28);bench(side*7.6,3.8,1,side*.52);}', // moved in for the route tunnel ramp (owner-approved 2026-11-17)
-  "obstacle('bench',x,z,2.5*c+.8*sn,.8*c+2.5*sn);",
+  'for(const sx of [-1,1])for(const sz of [-1,1])bench(sx*4.7,sz*4.7,1,facing(sx*4.7,sz*4.7,0,0),2.8);', // benches re-ordered by one facing rule (owner: they looked disordered)
+  "obstacle('bench',x,z,(L+.25)*c+.8*sn,.8*c+(L+.25)*sn);", // benches are 3 m long since the plaza refinement (owner: bigger seats)
   'for(const x of [-8.6,8.6])for(const z of [-19,19])',
   "obstacle('planter',x,z,1.9,1.9);",
   'for(const x of [-8.7,8.7])for(const z of [-14,14])',

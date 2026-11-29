@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SURFACE as S, preservedSurfaceMaterials } from './building-slice-materials.js';
 import { createPlantGeometry, createPlantMaterial } from './plant-mesh.js';
 import { createPlazaWater } from './plaza-water.js';
+import { enrichHeroPlaza } from './hero-plaza-detail.js';
 
 export const HERO_BOUNDS=Object.freeze({x0:-293,x1:-273,z0:-24,z1:24});
 
@@ -24,11 +25,11 @@ export function createHeroRealm(){
   }
   const box=(x,y,z,w,h,d,surface=S.stone,tint=stone,bucket=1)=>add(new THREE.BoxGeometry(w,h,d),x,y,z,surface,tint,bucket);
   const cylinder=(x,y,z,r,h,surface,tint,bucket=1)=>add(new THREE.CylinderGeometry(r,r,h,24),x,y,z,surface,tint,bucket);
-  const plant=(kind,x,y,z,w,h,d)=>{const geometry=createPlantGeometry(kind);
-    if(kind==='flower'){const c=geometry.attributes.color,tone=new THREE.Color('#e5d2b3');for(let i=0;i<c.count;i++)if(c.getX(i)>c.getY(i))c.setXYZ(i,tone.r,tone.g,tone.b);}
+  const plant=(kind,x,y,z,w,h,d,rgb)=>{const geometry=createPlantGeometry(kind);
+    if(kind==='flower'){const c=geometry.attributes.color,tone=rgb?new THREE.Color(...rgb):new THREE.Color('#e5d2b3');for(let i=0;i<c.count;i++)if(c.getX(i)>c.getY(i))c.setXYZ(i,tone.r,tone.g,tone.b);}
     geometry.scale(w,h,d);geometry.translate(x,y,z);plantParts.push(geometry);};
-  function seatPad(x,z,yaw){
-    const shape=new THREE.Shape(),w=1.43,d=.76,r=.22;
+  function seatPad(x,z,yaw,w=1.43){
+    const shape=new THREE.Shape(),d=.76,r=.22;
     shape.moveTo(-w+r,-d);shape.lineTo(w-r,-d);shape.quadraticCurveTo(w,-d,w,-d+r);
     shape.lineTo(w,d-r);shape.quadraticCurveTo(w,d,w-r,d);shape.lineTo(-w+r,d);
     shape.quadraticCurveTo(-w,d,-w,d-r);shape.lineTo(-w,-d+r);shape.quadraticCurveTo(-w,-d,-w+r,-d);
@@ -37,8 +38,8 @@ export function createHeroRealm(){
   const obstacle=(kind,x,z,w,d)=>obstacles.push({kind,rect:{x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2}});
   box(0,.015,0,20,.09,48,S.stone,stone,0);
   // A broad central spine and cross-axis retain the original garden circulation.
-  box(0,.067,0,3.4,.014,48,S.stone,[1,.98,.92],0);
-  box(0,.077,0,20,.014,3,S.stone,[1,.98,.92],0);
+  box(0,.067,0,3.4,.014,48,S.stone,[.74,.70,.63],0);
+  box(0,.077,0,20,.014,3,S.stone,[.74,.70,.63],0);
   for(const x of [-1.80,1.80])box(x,.072,0,.055,.008,48,S.stone,edge,0);
   for(const z of [-23.7,23.7])box(0,.095,z,20,.06,.40,S.trim,stone,0);
   // TUNNEL_CORNER: the route-start tunnel ramp (route-tunnel.js, portal at 21.5 m) crosses this plaza's south-east corner diagonally, so that lawn
@@ -50,7 +51,8 @@ export function createHeroRealm(){
   for(let z=-21;z<=21;z+=3)box(0,.064,z,19.4,.006,.018,S.stone,[.91,.91,.88],0);
   for(const x of [-5.6,5.6])for(const z of [-13,13]){
     const z0=z-6.8,z1=x>0&&z<0?TUNNEL_CORNER.lawnEnd:z+6.8,zc=(z0+z1)/2,len=z1-z0;
-    box(x,.085,zc,5.3,.045,len,S.plaster,[.44,.58,.30],0);
+    const stripes=Math.max(4,Math.round(len/1.7)); // mown stripes: two close greens alternate along the lawn
+    for(let k=0;k<stripes;k++)box(x,.085,z0+(k+.5)*len/stripes,5.3,.045,len/stripes,S.plaster,k%2?[.40,.54,.27]:[.47,.62,.32],0);
     obstacle('lawn',x,zc,5.3,len);
     for(const zz of [z0-.1,z1+.1])box(x,.12,zz,5.6,.11,.20,S.stone,stone,0);
     for(const dx of [-2.75,2.75]){
@@ -79,20 +81,25 @@ export function createHeroRealm(){
   cylinder(0,.72,0,.07,.10,S.roof,iron);
   add(new THREE.RingGeometry(2.60,2.64,64).rotateX(-Math.PI/2),0,.504,0,S.litGlass,[1,.88,.68],2);
   obstacle('fountain',0,0,6.5,6.5);
-  function bench(x,z,side,yaw=0){
-    seatPad(x,z,yaw);
+  // Benches are 3 m long (were 2.25) with timber slats, a four-slat reclined back and timber-capped iron arms.
+  function bench(x,z,side,yaw=0,L=3){
+    const h=L/2;
+    seatPad(x,z,yaw,h+.3);
     const start=buckets[1].length;
-    for(let i=0;i<5;i++)box(x,.50,z+(i-2)*.10,2.25,.075,.075,S.trim,wood);
-    for(let i=0;i<3;i++)box(x,.77+i*.12,z+side*.28,2.25,.08,.07,S.trim,wood);
-    for(const dx of [-.86,.86]){box(x+dx,.29,z,.10,.38,.48,S.roof,iron);box(x+dx,.74,z+side*.28,.08,.58,.08,S.roof,iron);}
-    for(const dx of [-1,1])box(x+dx,.73,z,.07,.055,.52,S.roof,iron);
+    for(let i=0;i<5;i++)box(x,.50,z+(i-2)*.10,L,.075,.075,S.trim,wood);
+    for(let i=0;i<4;i++)box(x,.74+i*.115,z+side*(.27+i*.012),L,.08,.07,S.trim,wood);
+    for(const dx of [-h+.265,h-.265]){box(x+dx,.29,z,.10,.38,.48,S.roof,iron);box(x+dx,.74,z+side*.28,.08,.58,.08,S.roof,iron);}
+    for(const dx of [-h+.125,h-.125]){box(x+dx,.73,z,.07,.055,.52,S.roof,iron);box(x+dx,.765,z,.10,.03,.56,S.trim,wood);box(x+dx,.62,z-side*.2,.05,.22,.05,S.roof,iron);}
     for(const geometry of buckets[1].slice(start))geometry.translate(-x,0,-z).rotateY(yaw).translate(x,0,z);
     const c=Math.abs(Math.cos(yaw)),sn=Math.abs(Math.sin(yaw));
-    obstacle('bench',x,z,2.5*c+.8*sn,.8*c+2.5*sn);
+    obstacle('bench',x,z,(L+.25)*c+.8*sn,.8*c+(L+.25)*sn);
   }
-  // Paired seats face the fountain, with a shaded pair along the existing central promenade.
-  for(const side of [-1,1]){bench(side*4.4,-4.2,-1,side*-.28);bench(side*7.6,3.8,1,side*.52);} // pair moved in from x 5.9 / z -3.7 (TUNNEL_CORNER)
-  for(const side of [-1,1])bench(side*2.9,side*14,side,side*Math.PI/2);
+  const facing=(x,z,tx,tz)=>Math.atan2(-(tx-x),-(tz-z)); // yaw that turns a bench (side +1) to face a point
+  // One rule for every seat: it faces what it is for. Four sit on the diagonals and look at the fountain, three sit against the hedge planters
+  // (west edge, north-east edge) and look across the plaza, and two sit by the promenade and look at it.
+  for(const sx of [-1,1])for(const sz of [-1,1])bench(sx*4.7,sz*4.7,1,facing(sx*4.7,sz*4.7,0,0),2.8);
+  for(const [x,z] of [[8.45,3.5],[-8.45,3.5],[-8.45,-3.5]])bench(x,z,1,facing(x,z,0,z),2.8); // none south-east: the tunnel ramp is there
+  for(const [x,z] of [[2.9,14],[-2.9,-14]])bench(x,z,1,facing(x,z,0,z),2.8);
   for(const x of [-5.6,5.6])for(const z of [-14.9,14.9]){
     for(let i=0;i<3;i++)plant('shrub',x+(i-1)*.60,.11,z+(i%2)*.3,.85,.32+(i%2)*.12,.74);
     for(let i=0;i<8;i++){const a=i*Math.PI/4;plant('grass',x+Math.cos(a)*1.03,.11,z+.22+Math.sin(a)*.63,.42,.28+(i%3)*.04,.42);}
@@ -118,6 +125,7 @@ export function createHeroRealm(){
     plant('shrub',9.15,.38,z,.78,.32,.88);
     obstacle('portal-planter',9.15,z,1.05,1.15);
   }
+  const extra=enrichHeroPlaza({add,box,plant,obstacle,S,tints:{stone,edge,wood,iron}});
   const materials=preservedSurfaceMaterials();
   buckets.forEach((items,k)=>{
     const geometry=mergeGeometries(items,false);items.forEach(g=>g.dispose());
@@ -130,6 +138,6 @@ export function createHeroRealm(){
   const plantingMaterial=createPlantMaterial(),planting=new THREE.Mesh(plantingGeometry,plantingMaterial);
   planting.name='hero-planting';planting.castShadow=planting.receiveShadow=true;group.add(planting);
   const water=createPlazaWater();group.add(water);
-  let disposed=false;group.userData={obstacles,newLights:0,lampPools:[-8.7,8.7].flatMap(x=>[-14,14].map(z=>[-283+x,z,.6])),dispose(){if(disposed)return;disposed=true;group.children.filter(m=>m!==water).forEach(m=>m.geometry.dispose());water.userData.dispose();plantingMaterial.dispose();}};
+  let disposed=false;group.userData={obstacles,newLights:0,lampPools:[...[-8.7,8.7].flatMap(x=>[-14,14].map(z=>[-283+x,z,.6])),...extra.pools.map(([x,z,k,y])=>[-283+x,z,k,y])],dispose(){if(disposed)return;disposed=true;group.children.filter(m=>m!==water).forEach(m=>m.geometry.dispose());water.userData.dispose();plantingMaterial.dispose();}};
   return group;
 }
