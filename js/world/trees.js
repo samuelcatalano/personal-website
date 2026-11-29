@@ -32,13 +32,13 @@ const hsl = {};
 export async function createProceduralTrees(placements, regionOf = null) {
   const group = new THREE.Group(); group.name = 'trees';
   const leaves = leafTexture(), canopyMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: leaves, alphaTest: 0.5, side: THREE.DoubleSide }); // leaf cards: alpha-tested, shadows cut out too
-  const wind = { value: 0 }; // gentle crown sway: tops move most, phase from instance position; the clock is frozen under reduced motion
+  const wind = { value: 0 }, gust = { value: 1 }; // gust: the same weatherGust strength the rain and puddles use, so sway follows the storm
   canopyMat.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = wind;
-    sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uWind = wind; sh.uniforms.uGust = gust;
+    sh.vertexShader = 'uniform float uWind, uGust;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 ip = instanceMatrix[3].xyz; float ph = ip.x * 0.37 + ip.z * 0.23, top = clamp(position.y * 0.5 + 0.5, 0.0, 1.0);
-      transformed.xz += vec2(sin(uWind * 1.3 + ph), cos(uWind * 1.1 + ph * 1.7)) * 0.035 * top * top;
-      transformed += normal * 0.02 * sin(uWind * 3.1 + ph + position.x * 4.0) * top;`);
+      transformed.xz += vec2(sin(uWind * 1.3 + ph), cos(uWind * 1.1 + ph * 1.7)) * 0.035 * top * top * uGust;
+      transformed += normal * 0.02 * sin(uWind * 3.1 + ph + position.x * 4.0) * top * uGust;`);
   };
   canopyMat.customProgramCacheKey = () => 'tree-wind-1';
   const trunkMat = new THREE.MeshLambertMaterial({ vertexColors: true }), impostors=impostorTexture(), impostorMat=new THREE.MeshLambertMaterial({map:impostors,alphaTest:.28,side:THREE.DoubleSide});
@@ -83,8 +83,8 @@ export async function createProceduralTrees(placements, regionOf = null) {
   // Understory stays inside existing canopy footprints; no new obstacle/path placement.
   const shrubs = addTreeUnderstory(group, placements);
   group.userData.batches=batches;
-  group.userData.update = (camera, time = 0) => {
-    wind.value=time;
+  group.userData.update = (camera, time = 0, gustStrength = 1) => {
+    wind.value=time; gust.value=gustStrength;
     for(const batch of batches){
       const d=batch.bounds.distanceToPoint(camera.position),prev=batch.level;
       batch.level=prev===null?(d<70?0:d<150?1:2):prev===0?(d>80?(d>160?2:1):0):prev===1?(d<60?0:d>160?2:1):(d<60?0:d<140?1:2);

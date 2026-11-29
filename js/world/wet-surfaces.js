@@ -92,11 +92,13 @@ if (uWetHigh > 0.5 && uWetAnimate > 0.5 && uWetRain > 0.01 && wetMask > 0.001 &&
   float radius = length(local), impactActive = step(1.0 - uWetRain * .65, wetHash(cell + eventIndex + 43.0));
   float ring = exp(-abs(radius - age * .24) * 75.0) * (1.0 - age) * impactActive * cellFade;
   float wave = sin(radius * 70.0 - age * 24.0) * ring;
-  vec2 ripple = local / max(radius, .02) * wave * .025 * wetPuddle;
+  // splashes also land on wet asphalt, at 35% of the puddle strength, so the road does not turn into a mirror
+  float rippleAmount = max(wetPuddle, .35 * wetRoad * wetMask);
+  vec2 ripple = local / max(radius, .02) * wave * .025 * rippleAmount;
   normal = normalize(normal + mat3(viewMatrix) * vec3(ripple.x, 0.0, ripple.y));
   wetRipple = ripple;
   float contact = exp(-radius * radius * 380.0) * exp(-age * 24.0) * impactActive * cellFade;
-  wetGlint = (contact * .035 + ring * wetPuddle * .016) * wetMask * uWetRain;
+  wetGlint = (contact * .035 + ring * rippleAmount * .016) * wetMask * uWetRain;
 }
 `;
 const reflection = `

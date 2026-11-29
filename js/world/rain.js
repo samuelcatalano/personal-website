@@ -18,7 +18,7 @@ export function createRain(scene, { reducedMotion = false, lamps = [], cover } =
   const uniforms = {
     ...coverUniforms(cover),
     uTime:{value:0},uTravel:{value:new THREE.Vector3()},uCenter:{value:new THREE.Vector3()},uForward:{value:new THREE.Vector3()},uRain:{value:0},
-    uFall:{value:1},uWindVector:{value:new THREE.Vector2()},uNight:{value:0},uBus:{value:new THREE.Vector3()},uHeading:{value:new THREE.Vector2(1,0)},
+    uFall:{value:1},uWindVector:{value:new THREE.Vector2()},uNight:{value:0},uSky:{value:new THREE.Vector3(.61,.64,.66)},uBus:{value:new THREE.Vector3()},uHeading:{value:new THREE.Vector2(1,0)},
     uLamps:{value:Array.from({length:4},()=>new THREE.Vector3(0,-1000,0))},uResolution:{value:900},uDrops:{value:1},
   };
   const material = new THREE.ShaderMaterial({
@@ -48,7 +48,7 @@ export function createRain(scene, { reducedMotion = false, lamps = [], cover } =
         mv.x+=aCorner.x*max(width,-mv.z/uResolution*.35);
         gl_Position=projectionMatrix*mv;
       }`,
-    fragmentShader: `uniform float uRain,uNight,uDrops;uniform vec3 uCenter,uLamps[4],uBus;uniform vec2 uHeading;
+    fragmentShader: `uniform float uRain,uNight,uDrops;uniform vec3 uCenter,uLamps[4],uBus,uSky;uniform vec2 uHeading;
       varying vec3 vWorld;varying vec2 vCorner;varying float vSeed,vDepth,vNear,vRoof,vEdge;
       void main(){
         float lamp=0.0;for(int i=0;i<4;i++){vec3 d=vWorld-uLamps[i];lamp+=exp(-dot(d.xz,d.xz)*.065)*exp(-abs(d.y)*.35);}
@@ -62,7 +62,7 @@ export function createRain(scene, { reducedMotion = false, lamps = [], cover } =
         a*=vEdge;
         // ponytail: background brightness is approximated by drop elevation, upgrade only with an already available depth/colour buffer.
         a*=mix(1.0,.25,smoothstep(uCenter.y+4.0,uCenter.y+20.0,vWorld.y));
-        gl_FragColor=vec4(mix(vec3(.61,.64,.66),vec3(.95,.84,.65),clamp(light,0.0,1.0)),clamp(a,0.0,1.0));
+        gl_FragColor=vec4(mix(uSky,vec3(.95,.84,.65),clamp(light,0.0,1.0)),clamp(a,0.0,1.0));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -82,6 +82,7 @@ export function createRain(scene, { reducedMotion = false, lamps = [], cover } =
       camera.getWorldDirection(direction);
       uniforms.uCenter.value.copy(camera.position).addScaledVector(direction,18);
       uniforms.uForward.value.copy(direction);uniforms.uTime.value=time;uniforms.uRain.value=amount;
+      uniforms.uSky.value.set(mood.cloud[0],mood.cloud[1],mood.cloud[2]); // streak tone follows the overcast sky of the current region mix (no new buffer)
       const gust=weatherGust(time,mood.wind??1);
       uniforms.uFall.value=mood.fall??1;uniforms.uDrops.value=mood.drops??1;uniforms.uWindVector.value.set(gust.x,gust.z);uniforms.uNight.value=night;
       uniforms.uTravel.value.x+=gust.x*dt;

@@ -34,7 +34,7 @@ import { planePose, smooth, PLANE_IN, PLANE_OUT, TURN_AT, HAZE } from './plane-p
 import { createMood } from './mood.js';
 import { createRain } from './rain.js';
 import { createWeatherCover } from './weather-cover.js';
-import { lagWetness } from './weather.js';
+import { lagWetness, weatherGust } from './weather.js';
 import { createWetSurfaces } from './wet-surfaces.js';
 import { createCloudShadows } from './cloud-shadows.js';
 import { createSky, EXPOSURE, SUN_DIR } from './sky.js';
@@ -679,9 +679,9 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     figure.userData.update(dt, camera, night);
     for (const u of units) u.update(f);
     streetEnvironment.time.value = clock;
-    trees?.userData.update(camera, clock);
     night = reducedMotion || dt === 0 ? nightTarget : approach(night, nightTarget, dt, 1.4);
     const mood = moodAt(t, dt);
+    trees?.userData.update(camera, clock, weatherGust(clock, mood.wind ?? 1).strength);
     if (qa) globalThis.__qaWeather = mood;
     raining = mood.rain > 0.05;
     post.setRain?.(mood.rain);

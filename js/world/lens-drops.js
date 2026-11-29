@@ -66,6 +66,9 @@ void main(){
   gl_FragColor = vec4(c.rgb * (1.0 - 0.35 * rim) + spec, c.a);
 }`;
 
+// ponytail: off by default. Screen-space beads read as lens artefacts (brief 2026-11-29); ?lens=1 keeps the spike for review.
+const lensOn = globalThis.location ? new URLSearchParams(location.search).get('lens') === '1' : false;
+
 export function createLensDrops(renderer) {
   const field = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const fieldMat = new THREE.ShaderMaterial({
@@ -92,7 +95,7 @@ export function createLensDrops(renderer) {
     update(rain) {
       const v = THREE.MathUtils.clamp(rain ?? 0, 0, 1);
       const desktop = globalThis.matchMedia?.('(min-width: 768px)').matches !== false; // mobile stays unchanged while it is paused
-      pass.enabled = v > 0.01 && desktop;
+      pass.enabled = lensOn && v > 0.01 && desktop;
       pass.uniforms.uAmount.value = Math.min(1, v * 5);
       if (!pass.enabled) return;
       fieldMat.uniforms.uIntensity.value = v * v; // squared: drizzle (rain ~0.3) gets far fewer beads than rain (~1)
