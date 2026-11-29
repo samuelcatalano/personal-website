@@ -44,13 +44,13 @@ test('state machine: a step completes only on its own event, then advances, goes
   assert.equal(reduce(idle, { type: 'begin', step: 99 }).step, STEPS.length - 1, 'a saved step out of range is clamped');
 });
 test('the guide has at most six steps and every step and tip has copy in both languages', () => {
-  assert.ok(STEPS.length <= 6);
+  assert.equal(STEPS.length, 5);
   for (const lang of ['en', 'pt']) {
     const o = i18n[lang].ui.onboarding;
     for (const st of STEPS) { assert.ok(o.steps[st.id]?.title && o.steps[st.id]?.body, `${lang} step ${st.id}`); }
     for (const t of TIPS) assert.ok(o.tips[t.id], `${lang} tip ${t.id}`);
     assert.ok(i18n[lang].ui.controlHowTo && o.pass.go && o.boardTitle && o.guide && o.explore);
-    assert.equal(o.steps.ride.modes.length, 3);
+    assert.equal(o.steps.ride.modes.length, 2); assert.ok(o.pass.cv && o.pass.tools);
   }
   assert.deepEqual(Object.keys(i18n.en.ui.onboarding).sort(), Object.keys(i18n.pt.ui.onboarding).sort());
   assert.equal(new Set(TIPS.map((t) => t.id)).size, TIPS.length);

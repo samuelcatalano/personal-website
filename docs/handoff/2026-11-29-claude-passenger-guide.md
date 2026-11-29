@@ -9,3 +9,5 @@ First-time onboarding, desktop only, not committed. Code: `js/onboarding/` (stor
 - `autoride` keeps running when the card is clicked (`keep` in `main.js` includes `.ob`).
 - Not covered: mobile (paused), reduced motion (the site opens in summary mode there, so no guide), Lighthouse.
 - Any reload (any host) acts as `?onboarding=force`: the boarding choice shows again (owner's request, 2026-11-29); a saved `running` step is not resumed after a reload.
+- Critique round (2026-11-29): the guide is now 5 steps (the options step moved into the Passenger Pass). Step 5 rings the real hide pill and shrinks to a top line while the interface is hidden. The Pass carries a Download CV link.
+- Weather tip: shown once, on the first rain in any city (main.js calls onboarding.notify('rain') while it rains) or on arrival in Glasgow. Tested in real Chrome with browser-harness (rain and clear+Glasgow, EN and PT).

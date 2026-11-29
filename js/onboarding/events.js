@@ -12,6 +12,8 @@ export function watchEvents(emit) {
   watch(panel, { attributes: true, attributeFilter: ['data-section'] }, () => { const s = panel.dataset.section; emit(`section:${s}`); if (s === 'journey') emit('journey-open'); });
   for (const b of doc.querySelectorAll('[data-auto], [data-quick]')) watch(b, { attributes: true, attributeFilter: ['aria-pressed'] }, () => { if (b.getAttribute('aria-pressed') === 'true') emit('ride-start'); });
   watch(doc.body, { attributes: true, attributeFilter: ['class'] }, () => { const h = doc.body.classList.contains('ui-hidden'); if (h !== hidden) { hidden = h; emit(h ? 'ui-hidden' : 'ui-restored'); } });
+  let city = doc.body.dataset.city; // the bus crossing into another city
+  watch(doc.body, { attributes: true, attributeFilter: ['data-city'] }, () => { if (doc.body.dataset.city !== city) { city = doc.body.dataset.city; emit(`city:${city}`); } });
   const nav = doc.querySelector('[data-nav="journey"]');
   watch(nav, { childList: true, subtree: true, characterData: true }, () => { const m = /(\d+)\/\d+/.exec(nav.textContent); if (m) emit('progress', +m[1]); });
   const request = doc.getElementById('stop-request');

@@ -39,14 +39,15 @@ export function createOverlay({ onNext, onBack, onSkip, onTipClose, onPassClose 
       const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
       if (current.place === 'below') { x = cx - w / 2; y = r.bottom + GAP + 6; }
       else if (current.place === 'above') { x = cx - w / 2; y = r.top - h - GAP - 6; }
+      else if (current.place === 'top') { x = (vw - w) / 2; y = MARGIN + 6; }
       else if (current.place === 'right') { x = r.right + GAP + 6; y = Math.min(Math.max(cy - h / 2, 84), vh - h - MARGIN); }
     } else if (current.place === 'center') { x = (vw - w) / 2; y = (vh - h) / 2; }
     card.style.left = `${Math.min(Math.max(x, MARGIN), vw - w - MARGIN)}px`;
     card.style.top = `${Math.min(Math.max(y, MARGIN), vh - h - MARGIN)}px`;
   };
   const open = (kind, html, opts, label) => {
-    current = opts; root.hidden = false; card.hidden = false; root.dataset.kind = kind;
-    card.className = `ob-card ob-${kind}`; card.innerHTML = html; card.setAttribute('aria-label', label);
+    current = opts; root.hidden = false; card.hidden = false;
+    card.className = `ob-card ob-${kind.split(' ').join(' ob-')}`; root.dataset.kind = kind.split(' ')[0]; card.innerHTML = html; card.setAttribute('aria-label', label);
     card.classList.remove('in'); void card.offsetWidth; if (!reduced()) card.classList.add('in');
     reposition();
   };
@@ -66,8 +67,9 @@ export function createOverlay({ onNext, onBack, onSkip, onTipClose, onPassClose 
     showStep({ ui, index, total, id, targets, place, complete, hidden, visual, last }) {
       const s = ui.steps[id], body = hidden && s.bodyHidden ? s.bodyHidden : s.body;
       const modes = visual === 'modes' ? `<ul class="ob-modes">${s.modes.map(([k, name, text]) => `<li>${MODE_ICON[k]}<b>${name}</b><span>${text}</span></li>`).join('')}</ul>` : '';
+      const compact = hidden && place === 'top'; // interface hidden: a slim line, so the city stays in view
       const cue = visual === 'scroll' ? `<div class="ob-cue">${SCROLL_CUE}<span class="ob-keys"><kbd>←</kbd><kbd>→</kbd></span><span class="ob-cue-text">${s.cue}</span></div>` : '';
-      open('step', `
+      open(compact ? 'step compact' : 'step', `
         <header class="ob-head"><b class="ob-badge">83</b><span class="ob-brand">${ui.brand}</span><span class="ob-pips" aria-hidden="true">${pips(total, index, complete)}</span></header>
         <div class="ob-body"><p class="ob-count">${ui.step.replace('{n}', index + 1).replace('{total}', total)}</p><h2>${s.title}</h2><p>${body}</p>${cue}${modes}
           <p class="ob-done" ${complete ? '' : 'hidden'}><span aria-hidden="true">✓</span> ${ui.done}</p></div>
@@ -80,11 +82,11 @@ export function createOverlay({ onNext, onBack, onSkip, onTipClose, onPassClose 
       open('tip', `<span class="ob-badge" aria-hidden="true">83</span><p>${text}</p><button type="button" class="ob-x" data-ob="tip" aria-label="${ui.closeTip}">×</button>`, { targets, place }, text);
       live.textContent = text;
     },
-    showPass({ ui, stops }) {
+    showPass({ ui, stops, cv }) {
       const p = ui.pass;
       open('pass', `<div class="ob-pass-top"><b class="ob-badge">83</b><span class="ob-brand">${p.title}</span></div>
-        <div class="ob-pass-body"><p class="ob-stamp" aria-hidden="true">${p.stamp}</p><h2 class="sr-only">${p.stamp}</h2><p>${p.line}</p><p class="ob-route">${p.route.replace('{stops}', stops)}</p></div>
-        <footer class="ob-foot"><button type="button" class="ob-btn ob-primary ready" data-ob="pass">${p.go}</button></footer>`, { targets: [], place: 'center' }, p.title);
+        <div class="ob-pass-body"><p class="ob-stamp" aria-hidden="true">${p.stamp}</p><h2 class="sr-only">${p.stamp}</h2><p>${p.line}</p><p class="ob-route">${p.route.replace('{stops}', stops)}</p><p class="ob-tools">${p.tools}</p></div>
+        <footer class="ob-foot"><a class="ob-link" href="${cv}" download>${p.cv}</a><button type="button" class="ob-btn ob-primary ready" data-ob="pass">${p.go}</button></footer>`, { targets: [], place: 'center' }, p.title);
       live.textContent = `${p.title}. ${p.stamp}. ${p.line}`;
     },
     markComplete() { card.querySelector('.ob-done')?.removeAttribute('hidden'); card.querySelector('[data-ob="next"]')?.classList.add('ready'); card.querySelector('.ob-pips')?.classList.add('ok'); },

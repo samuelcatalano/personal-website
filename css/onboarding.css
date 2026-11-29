@@ -47,8 +47,14 @@
 body.theme-night .ob-primary.ready { color: var(--c-000); }
 .ob-primary.ready:hover { filter: brightness(1.08); color: var(--c-fff); }
 body.theme-night .ob-primary.ready:hover { color: var(--c-000); }
-.ob-link { padding: 6px 2px; border: 0; background: none; color: var(--muted); font: 500 12px/1 var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.ob-link:hover { color: var(--ink); }
+.ob-link { display: inline-flex; align-items: center; min-height: 32px; padding: 6px 2px; border: 0; background: none; color: var(--ink); font: 600 13px/1 var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ob-link:hover { color: var(--accent); }
+.ob-tools { margin-top: 6px !important; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+/* interface hidden: the step shrinks to its one line so the city stays in view */
+.ob-compact { width: min(420px, calc(100vw - 24px)); opacity: .9; }
+.ob-compact .ob-head, .ob-compact .ob-count, .ob-compact h2 { display: none; }
+.ob-compact .ob-body { padding: 10px 14px 8px; border-bottom: 0; }
+.ob-compact .ob-foot { padding: 0 10px 10px 14px; }
 .ob-tip { display: flex; align-items: center; gap: 10px; width: min(320px, calc(100vw - 24px)); padding: 10px 8px 10px 12px; }
 .ob-tip p { flex: 1; margin: 0; font-size: 13px; line-height: 1.4; }
 .ob-x { width: 28px; height: 28px; flex: none; border: 0; border-radius: 4px; background: none; color: var(--muted); font: 400 20px/1 var(--sans); cursor: pointer; }
@@ -59,7 +65,7 @@ body.theme-night .ob-primary.ready:hover { color: var(--c-000); }
 .ob-stamp { display: inline-block; margin-bottom: 12px; padding: 8px 16px; border: 3px double var(--accent); border-radius: 6px; color: var(--accent); font: 400 22px/1.1 var(--display); letter-spacing: .1em; text-transform: uppercase; transform: rotate(-5deg); animation: ob-stamp .4s cubic-bezier(.2, 1.4, .4, 1) .15s both; }
 @keyframes ob-stamp { from { opacity: 0; transform: rotate(-5deg) scale(1.7); } }
 .ob-route { margin-top: 4px; color: var(--muted); font-size: 13px; }
-.ob-pass .ob-foot { justify-content: center; padding: 12px; }
+.ob-pass .ob-foot { padding: 12px 14px 14px 20px; }
 /* the boarding choice on the intro ticket: two actions that board the bus, replacing the Start button on a first visit */
 .intro-guide-choice { margin: 0; min-inline-size: 0; padding: 12px 0 0; border: 0; border-top: 1px dashed var(--ticket-line); }
 .intro-guide-choice[hidden] { display: none; }

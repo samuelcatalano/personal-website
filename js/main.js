@@ -30,6 +30,7 @@ const previewPostcard = async () => { // the thumbnail on the return ticket: one
   try { await new Promise((r) => setTimeout(r, 1800)); ui.setPostcardPreview(URL.createObjectURL(await world.snapshot())); } catch { previewed = false; } // a failed frame is tried again on the next arrival
 };
 let near = -1; // the stop the bus was nearest to last time
+let notifyRain = () => {}; // the Passenger Guide hears that it is raining (set once it exists); it shows its weather tip once, when the screen is calm
 const follow = (p) => {
   const k = nearestStop(p, n, marks), jumping = lock.pending();
   // stops the bus drives through count as visited, even one a fast scroll skipped; a menu or keyboard jump counts only where it lands
@@ -37,7 +38,9 @@ const follow = (p) => {
   const a = lock.filter(k); if (a !== null) { if (jumping) ui.passed(a, a); ui.setActive(a); if (a === n - 1) previewPostcard(); } // a menu or keyboard jump counts its landing stop once it lands
   const m = (gapTo - gapFrom) * 0.15; // the long São Paulo to London stretch with the tunnel
   ui.note('gap', p > gapFrom + m && p < gapTo - m);
-  ui.note('rain', !!world?.raining);
+  const raining = !!world?.raining;
+  ui.note('rain', raining);
+  if (raining) notifyRain();
 };
 // stop-to-stop jumps glide on an ease curve (same timing as the auto-ride) instead of snapping, so the bus never lurches; a wheel or touch takes over at once
 let glideId = 0;
@@ -171,6 +174,7 @@ watchScroll((p) => {
 });
 const DRIVE = 0.03; // share of the route the intro lets the visitor drive (about one stop)
 const onboarding = createOnboarding();
+notifyRain = () => onboarding.notify('rain');
 let boarded = false;
 const intro = createIntro(document.getElementById('intro'), {
   onDrive: (p) => world?.setProgress(p === null ? progress : p * DRIVE),

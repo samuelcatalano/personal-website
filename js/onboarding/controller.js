@@ -1,6 +1,6 @@
 // Route 83 · Passenger Guide. Teaches the site by doing: each step waits for the real action (scroll, click, hide) the app reports.
 // It only observes the page (events.js) and draws one ring and one card (overlay.js). Everything is released when the guide ends.
-import { i18n, stops } from '../content.js';
+import { i18n, stops, links } from '../content.js';
 import { arrivalDing } from '../sound.js';
 import { STEPS, TIPS, idle, reduce } from './steps.js';
 import { loadState, saveState, parseMode } from './storage.js';
@@ -30,7 +30,7 @@ export function createOnboarding({ search = location.search } = {}) {
   };
   const stepTargets = (step) => {
     const hidden = document.body.classList.contains('ui-hidden');
-    let t = hidden && step.hiddenTargets ? step.hiddenTargets : step.targets;
+    let t = step.targets;
     if (t.length && !document.querySelector(t.join(','))) t = step.fallback || t;
     return t;
   };
@@ -69,7 +69,7 @@ export function createOnboarding({ search = location.search } = {}) {
   };
   const finish = () => {
     persist({ status: 'done', step: 0 }); machine = idle; clearTimeout(advanceTimer);
-    overlay.showPass({ ui: ui(), stops: journeyTotal }); overlay.card.focus({ preventScroll: true });
+    overlay.showPass({ ui: ui(), stops: journeyTotal, cv: links.cv }); overlay.card.focus({ preventScroll: true });
     arrivalDing(); // the bell, only when City Sound is on
     release();
   };
@@ -78,8 +78,8 @@ export function createOnboarding({ search = location.search } = {}) {
   const calm = () => !introOn() && !document.querySelector('dialog[open]') && !document.body.classList.contains('ui-hidden') && machine.status !== 'running' && overlay.kind === '';
   function tipFor(name, value) {
     if (!calm() || Date.now() - lastTip < TIP_GAP_MS) return;
-    const tip = TIPS.find((t) => !saved.tips.includes(t.id) && t.on === name && (t.min === undefined || value >= t.min));
-    if (!tip || !document.querySelector(tip.targets.join(','))) return;
+    const tip = TIPS.find((t) => !saved.tips.includes(t.id) && [].concat(t.on).includes(name) && (t.min === undefined || value >= t.min));
+    if (!tip || (tip.targets.length && !document.querySelector(tip.targets.join(',')))) return;
     lastTip = Date.now(); tipId = tip.id; persist({ tips: [...saved.tips, tip.id] });
     overlay.showTip({ ui: ui(), id: tip.id, targets: tip.targets, place: tip.place });
     const hold = () => { if (tipId !== tip.id) return; if (overlay.held) tipTimer = setTimeout(hold, 2000); else hideTip(); };
@@ -105,6 +105,7 @@ export function createOnboarding({ search = location.search } = {}) {
       if (pick === 'explore') { persist({ status: 'explore' }); release(); } else begin(0);
     },
     restart,
+    notify: (name) => onEvent(name), // events only the app knows about (rain starting)
     get status() { return machine.status === 'running' ? 'running' : saved.status; },
   };
 }
