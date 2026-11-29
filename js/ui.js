@@ -376,7 +376,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   };
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-options]')) { options.setAttribute('aria-expanded', String(options.getAttribute('aria-expanded') !== 'true')); return; }
-    if (!e.target.closest('.controls') || e.target.closest('[data-auto], [data-quick], [data-hide]')) closeOptions();
+    if (!e.target.closest('.controls') || e.target.closest('[data-auto], [data-quick], [data-hide], [data-howto]')) closeOptions();
     if (e.target.closest('[data-hide], #ui-restore')) { setHidden(!document.body.classList.contains('ui-hidden')); return; }
     if (e.target.closest('[data-photo-link]')) { document.querySelector('[data-photo]').click(); return; } // the recap's postcard button
     if (e.target.closest('[data-bell]')) say('stop'); // the mail app still opens; the bell is visual only

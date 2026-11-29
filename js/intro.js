@@ -22,7 +22,7 @@ export const barcode = (seed) => {
 };
 const KEY_DY = { ArrowRight: 35, ArrowLeft: -35, PageDown: 240, PageUp: -240, ' ': 240 }; // right drives forward, left goes back
 const LEDS = 48;
-export function createIntro(root, { onDrive = () => {}, onBoard = () => {} } = {}) {
+export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onClose = () => {} } = {}) {
   let soundsPlayed = false; // the bell and the door hiss belong to the first Skip only, never again
   let p = 0, auto = 0, autoTarget = 0, raf = 0, previewUrls = [], active = false, interacted = false, previewed = false, boarding = false, returning = false, blindStep = 0, shown = 0, tipIndex = 0, lastAnnouncedStage = '', bellTimer, blindTimer, tipTimer, unsubscribe;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -30,6 +30,7 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {} } = {
   const nodesEl = root.querySelector('.nodes'), ledsEl = root.querySelector('.leds');
   const statusEl = root.querySelector('.status'), statusText = root.querySelector('#intro-status-text'), announcer = root.querySelector('#intro-status-announcement');
   const skip = root.querySelector('[data-intro-skip]');
+  const choices = [...root.querySelectorAll('[data-onb-choice]')], choiceNote = root.querySelector('.intro-choice-note'), hasChoice = () => !root.querySelector('.intro-guide-choice').hidden; // the boarding choice replaces the Start button on a first visit
   const road = root.querySelector('.road'), stamp = root.querySelector('.intro-ticket-stamp'), stub = root.querySelector('.intro-stub');
   const stageEl = root.querySelector('.intro-stage'), tipEl = root.querySelector('#intro-tip');
   const previewStops = [...root.querySelectorAll('[data-preview-stop]')];
@@ -99,6 +100,8 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {} } = {
     stageEl.textContent = ready ? '' : stageText;
     if (!bellTimer) skip.textContent = ready ? ui.intro.start : loadingLabel;
     skip.setAttribute('aria-disabled', String(!ready));
+    for (const c of choices) c.setAttribute('aria-disabled', String(!ready));
+    choiceNote.textContent = ready ? '' : loadingLabel;
     autoTarget = 0; // the timeline stays neutral until the visitor starts the journey
     if (!interacted && !raf) raf = requestAnimationFrame(glide);
   };
@@ -140,6 +143,7 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {} } = {
       document.body.classList.remove('intro-on'); document.body.classList.add('intro-arrive');
       const heading = document.querySelector('#panel :is(h1, h2)');
       if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+      onClose();
     };
     const animate = reveal && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!animate) { onDrive(null); close(); return; }
@@ -195,6 +199,7 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {} } = {
     step((lastY - y) * 1.6 + (x - lastX) * 1.6); // swipe up or drag right both drive forward
     lastY = y; lastX = x;
   }, { passive: true });
+  for (const c of choices) c.addEventListener('click', () => { if (!active || bellTimer || !isReady()) return; root.dataset.choice = c.dataset.onbChoice; skip.click(); }); // a choice boards the bus: it is Start the Journey with a preference
   skip.addEventListener('click', () => {
     if (!active || bellTimer || !isReady()) return;
     introState.started();
@@ -246,7 +251,7 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {} } = {
       introState.ready(); skip.disabled = false;
       skip.setAttribute('aria-disabled', 'false');
       boarding = true; setTimeout(() => { boarding = false; if (active) paintBlind(); }, 2500); // "All aboard" for a moment, then the city name
-      if (active && (document.activeElement === root || document.activeElement === document.body)) skip.focus({ preventScroll: true }); // keyboard users land on the button that just opened
+      if (active && (document.activeElement === root || document.activeElement === document.body)) (hasChoice() ? choices[0] : skip).focus({ preventScroll: true }); // keyboard users land on the button that just opened
       if (active) { paintProgress(); render(); }
     },
     showPreviews(photos) { // frozen real-city stills (São Paulo, London, Glasgow) come through the windshield, whichever stop the toy bus is at

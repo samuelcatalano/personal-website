@@ -8,6 +8,7 @@ import { whenSettled, loadState, onLoadChange } from './world/load-progress.js';
 import { introState } from './intro-state.js';
 import { makePostcard, download } from './postcard.js';
 import { setEnabled } from './audio/engine.js';
+import { createOnboarding } from './onboarding/controller.js';
 const n = stops.length;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const introDebug = new URLSearchParams(location.search).has('debugIntro');
@@ -90,7 +91,7 @@ const ride = createAutoRide({
   dwell: () => (quick ? 1600 : 3400), // quick tour with reduced motion: every stop, snapped, 1.6 s each
   cruise: () => quick && !reducedMotion, // quick tour: one steady pass over the whole route (no stops)
   hold: () => ui.speaking(),
-  keep: (e) => !!e.target?.closest?.('#stop-request') || (e.type === 'keydown' && (e.key === 'b' || e.key === 'B')),
+  keep: (e) => !!e.target?.closest?.('#stop-request, .ob') || (e.type === 'keydown' && (e.key === 'b' || e.key === 'B')),
   onState: (on) => { autoBtn.setAttribute('aria-pressed', String(on && !quick)); quickBtn.setAttribute('aria-pressed', String(on && quick)); stopBtn.hidden = !on || quick; }, instant: reducedMotion,
 });
 // "Request stop" (button or B) while the full auto-ride runs: the bus lingers at the next stop, like a pulled cord
@@ -169,9 +170,12 @@ watchScroll((p) => {
   world?.setProgress(p);
 });
 const DRIVE = 0.03; // share of the route the intro lets the visitor drive (about one stop)
+const onboarding = createOnboarding();
+let boarded = false;
 const intro = createIntro(document.getElementById('intro'), {
   onDrive: (p) => world?.setProgress(p === null ? progress : p * DRIVE),
-  onBoard: () => ui.callingAt(),
+  onBoard: () => { boarded = true; ui.callingAt(); },
+  onClose: () => { if (boarded) onboarding.boarded(); }, // the Passenger Guide starts only after "Start the Journey", never after the CV shortcut
 });
 const loading = document.getElementById('loading');
 const loadingText = loading?.querySelector('[data-i18n="loading"]');

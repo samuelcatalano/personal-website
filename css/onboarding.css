@@ -1,0 +1,79 @@
+/* Route 83 · Passenger Guide. Reuses the site's tokens (--card, --ink, --line, --accent, --display) and the LED blind / ticket language.
+   The root lets every pointer through; only the card takes clicks, and nothing here animates layout (transform and opacity only). */
+.ob { position: fixed; inset: 0; z-index: 9; pointer-events: none; }
+.ob[hidden] { display: none; }
+.ob-ring { position: fixed; border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px color-mix(in srgb, var(--card) 88%, transparent); }
+.ob-ring::after { content: ''; position: absolute; inset: -2px; border-radius: inherit; border: 2px solid var(--accent); opacity: 0; animation: ob-ping 2.2s ease-out infinite; }
+@keyframes ob-ping { 0% { transform: scale(1); opacity: .55; } 80%, 100% { transform: scale(1.08, 1.18); opacity: 0; } }
+.ob-card { position: fixed; width: min(344px, calc(100vw - 24px)); pointer-events: auto; color: var(--ink); background: var(--card); font: 400 14px/1.5 var(--sans);
+  border: 1px solid var(--line); border-radius: var(--surface-radius); box-shadow: 0 1px 2px rgba(40, 30, 20, .1), 0 14px 36px rgba(40, 30, 20, .22); overflow: hidden; }
+.ob-card[hidden] { display: none; }
+.ob-card:focus { outline: none; }
+.ob-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ob-card.in { animation: ob-in .28s ease-out both; }
+@keyframes ob-in { from { opacity: 0; transform: translateY(8px); } }
+.ob-badge { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 5px; border-radius: 5px; background: var(--red); color: var(--c-fff); font: 400 15px/1 var(--display); flex: none; }
+.ob-head, .ob-pass-top { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--c-0c0a08); border-bottom: 2px solid var(--red); }
+.ob-brand { flex: 1; min-width: 0; color: var(--c-ffb21e); font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ob-pips { display: flex; gap: 5px; }
+.ob-pips i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #6b5a3c; transition: background .25s, border-color .25s; }
+.ob-pips i.on { background: var(--c-ffb21e); border-color: var(--c-ffb21e); }
+.ob-pips i.here { border-color: var(--c-ffb21e); }
+.ob-pips.ok i.here { background: var(--c-ffb21e); }
+.ob-body { padding: 12px 16px 14px; border-bottom: 1px dashed var(--line); }
+.ob-count { margin: 0 0 4px; color: var(--muted); font: 600 10px/1.2 var(--sans); letter-spacing: .18em; text-transform: uppercase; }
+.ob-body h2 { margin: 0 0 6px; font: 400 21px/1.15 var(--display); letter-spacing: .005em; }
+.ob-body p { margin: 0; color: var(--ink); }
+.ob-body .ob-done { margin-top: 10px; color: color-mix(in srgb, var(--br) 72%, var(--ink)); font-weight: 600; font-size: 13px; }
+.ob-cue { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 6px; }
+.ob-mouse { --hand-width: 52px; }
+.ob-keys { display: inline-flex; gap: 4px; }
+.ob-keys kbd, .ob-pass kbd { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--card); font: 600 12px/1 var(--sans); color: var(--ink); }
+.ob-cue-text { color: var(--muted); font-size: 12px; line-height: 1.3; }
+.ob-modes { list-style: none; margin: 10px 0 0; padding: 0; display: grid; }
+.ob-modes li { display: grid; grid-template-columns: 44px 1fr; column-gap: 10px; align-items: center; padding: 6px 0; border-top: 1px dashed var(--line); }
+.ob-modes li:first-child { border-top: 0; }
+.ob-modes svg { grid-row: span 2; width: 44px; height: 14px; fill: var(--accent); stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ob-modes svg path:not([d*="M12 3"]) { fill: none; }
+.ob-modes b { font: 700 13px/1.2 var(--sans); }
+.ob-modes span { color: var(--muted); font-size: 12px; line-height: 1.3; }
+.ob-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 12px 16px; }
+.ob-foot > span { display: inline-flex; gap: 6px; }
+.ob-btn { min-height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--control-radius); background: transparent; color: var(--ink); font: 600 12px/1 var(--sans); cursor: pointer; transition: background .2s, border-color .2s, color .2s; }
+.ob-btn:hover { border-color: var(--accent); color: var(--accent); }
+.ob-btn:focus-visible, .ob-link:focus-visible, .ob-x:focus-visible, .intro-choices input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ob-primary { border-color: var(--accent); color: var(--accent); }
+.ob-primary.ready { background: var(--accent); color: var(--c-fff); }
+body.theme-night .ob-primary.ready { color: var(--c-000); }
+.ob-primary.ready:hover { filter: brightness(1.08); color: var(--c-fff); }
+body.theme-night .ob-primary.ready:hover { color: var(--c-000); }
+.ob-link { padding: 6px 2px; border: 0; background: none; color: var(--muted); font: 500 12px/1 var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ob-link:hover { color: var(--ink); }
+.ob-tip { display: flex; align-items: center; gap: 10px; width: min(320px, calc(100vw - 24px)); padding: 10px 8px 10px 12px; }
+.ob-tip p { flex: 1; margin: 0; font-size: 13px; line-height: 1.4; }
+.ob-x { width: 28px; height: 28px; flex: none; border: 0; border-radius: 4px; background: none; color: var(--muted); font: 400 20px/1 var(--sans); cursor: pointer; }
+.ob-x:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.ob-pass { width: min(380px, calc(100vw - 24px)); }
+.ob-pass-body { padding: 18px 20px 16px; text-align: center; border-bottom: 1px dashed var(--line); }
+.ob-pass-body p { margin: 0; }
+.ob-stamp { display: inline-block; margin-bottom: 12px; padding: 8px 16px; border: 3px double var(--accent); border-radius: 6px; color: var(--accent); font: 400 22px/1.1 var(--display); letter-spacing: .1em; text-transform: uppercase; transform: rotate(-5deg); animation: ob-stamp .4s cubic-bezier(.2, 1.4, .4, 1) .15s both; }
+@keyframes ob-stamp { from { opacity: 0; transform: rotate(-5deg) scale(1.7); } }
+.ob-route { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.ob-pass .ob-foot { justify-content: center; padding: 12px; }
+/* the boarding choice on the intro ticket: two actions that board the bus, replacing the Start button on a first visit */
+.intro-guide-choice { margin: 0; min-inline-size: 0; padding: 12px 0 0; border: 0; border-top: 1px dashed var(--ticket-line); }
+.intro-guide-choice[hidden] { display: none; }
+#intro .intro-side:has(.intro-guide-choice:not([hidden])) .actions { display: none; }
+.intro-board-title { margin: 0; color: var(--ticket-ink); font: 400 15px/1.2 var(--display); letter-spacing: .01em; }
+.intro-board-body { margin: 2px 0 10px; color: var(--ticket-muted); font-size: 12.5px; line-height: 1.4; }
+.intro-choices { display: grid; gap: 8px; }
+.intro-choices button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 8px 12px; border: 1px solid var(--ticket-ink); border-radius: 4px; background: transparent; color: var(--ticket-ink); font: 700 13px/1.2 var(--sans); cursor: pointer; transition: background .2s, color .2s, border-color .2s, opacity .2s; }
+.intro-choices button.primary { border-color: var(--ticket-red); background: var(--ticket-red); color: var(--c-fff); }
+.intro-choices button:hover { border-color: var(--ticket-red); }
+.intro-choices button:not(.primary):hover { color: var(--ticket-red); }
+.intro-choices button[aria-disabled="true"] { opacity: .55; cursor: progress; }
+.intro-choices button:focus-visible { outline: 2px solid var(--ticket-red); outline-offset: 2px; }
+.intro-choices i { font-style: normal; }
+.intro-choice-note { display: block; min-height: 1.4em; margin-top: 8px; color: var(--ticket-muted); font-size: 12px; text-align: center; }
+@media (max-width: 1023px) { [data-howto] { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ob-ring::after, .ob-card.in, .ob-stamp { animation: none; } .ob-stamp { opacity: 1; } }
