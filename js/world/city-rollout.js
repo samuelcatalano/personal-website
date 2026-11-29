@@ -8,6 +8,7 @@ import { towerRecipe, createTowerSlice } from './tower-slice.js';
 import { createShopSlice, heroShopRecipe } from './shop-slice.js';
 import { hash, REGION_SALT, regionForPlot, tint } from './lot-tint.js';
 import { trackWork } from './load-progress.js';
+import { createCellBuilder } from './cell-builder.js';
 export { tint };
 import { SURFACE as S, addRoomCoordinates, roomGlassMaterial, townhouseMaterials } from './building-slice-materials.js';
 
@@ -84,14 +85,14 @@ export function building(p,kind,neighbors,level=0){
 // Kit rollout: every terraced townhouse (UK x>0 and Sao Paulo x<0, which gets its own variant pools in building-slice.js) swaps their LOD0 for authored kit modules once the GLB loads. `?kit=off` keeps the procedural facade.
 const KIT_ON=!(typeof location!=='undefined'&&/[?&]kit=off\b/.test(location.search));
 const kitLot=(p,kind)=>KIT_ON&&kind==='townhouse';
-function houseGeometries(p,kind,neighbors,cell,level,modules) {
+export function houseGeometries(p,kind,neighbors,cell,level,modules) {
   let geometries;
   if(modules&&level===0&&kitLot(p,kind)){geometries=modularGeometry(p,rolloutRecipe(p,kind,neighbors),modules,true);finishArchitecture(geometries,p,kind,rolloutRecipe(p,kind,neighbors),0,neighbors);tint({children:geometries.map(geometry=>({geometry}))},p);}
   else{const h=building(p,kind,neighbors,level);tint(h,p);geometries=h.children.map(m=>m.geometry);}
   geometries.forEach(g=>{if(!g.hasAttribute('aFlutter'))g.setAttribute('aFlutter',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count),1));g.translate(p.x-cell.x,0,p.z-cell.z);});
   return geometries;
 }
-function mergeCell(cell,neighbors,level,modules) {
+export function mergeCell(cell,neighbors,level,modules) {
   const houses=cell.plots.map(({p,kind})=>houseGeometries(p,kind,neighbors,cell,level,modules));
   const merged=[0,1,2].map(k=>{
     const geometry=mergeGeometries(houses.map(h=>h[k]),false);
@@ -118,7 +119,7 @@ export function createCityRollout(plots,neighbors=plots) {
     const n=cell.plots.filter(({p,kind})=>kitLot(p,kind)).length;kitLots+=n;
     chunk.userData={plotIds:cell.plots.map(({p})=>p.id),lods,bounds,level:null,cell,near:null,nearFactory:null,builtFactory:null,builtKit:null,...(n?{kitCell:cell,kit:null}:{})};group.add(chunk);
   }
-  let disposed=false,kit=null;
+  let disposed=false,kit=null,builder=null,kitSent=false,facadeSent=false,job=null; // job: the one near cell being built in the worker
   function replaceNear(chunk,next){
     const d=chunk.userData,previous=d.near;
     d.near=next;d.lods[0]=next||d.lods[1];d.kit=next&&d.kitCell&&kit?next:null;
@@ -135,17 +136,24 @@ export function createCityRollout(plots,neighbors=plots) {
         d.level=d.level===null?(distance<120?0:1):d.level===0?(distance>129?1:0):(distance<111?0:1);
         // Build one nearest cell inside 140 m; retain detail until 180 m to avoid rebuilding on every LOD switch.
         if(d.near&&distance>180)replaceNear(chunk,null);
-        if(distance<140&&distance<best&&(!d.near||d.builtFactory!==d.nearFactory||(d.kitCell&&d.builtKit!==kit))){closest=chunk;best=distance;}
+        if(!job&&distance<140&&distance<best&&(!d.near||d.builtFactory!==d.nearFactory||(d.kitCell&&d.builtKit!==kit))){closest=chunk;best=distance;}
         const set=d.lods[d.level];chunk.children.forEach((m,k)=>m.geometry=set[k]);
       }
       if(closest){
         const d=closest.userData,buildTownhouse=p=>houseGeometries(p,'townhouse',neighbors,d.cell,0,kit);
-        const next=d.nearFactory?d.nearFactory(buildTownhouse):mergeCell(d.cell,neighbors,0,kit);
-        replaceNear(closest,next);d.builtFactory=d.nearFactory;d.builtKit=kit;
+        const built=(next,factory,usedKit)=>{replaceNear(closest,next);d.builtFactory=factory;d.builtKit=usedKit;};
+        // Plain cells build in the geometry worker (identical output, main thread stays free); factory cells (Paulista kit) and any worker failure build here as before.
+        const sync=(usedKit)=>d.nearFactory?d.nearFactory(buildTownhouse):mergeCell(d.cell,neighbors,0,usedKit);
+        if((!d.nearFactory||(d.nearFactory.remote&&group.userData.facade))&&(builder??=createCellBuilder(neighbors)).available){
+          if(kit&&!kitSent){builder.setKit(kit);kitSent=true;}
+          if(d.nearFactory&&!facadeSent){builder.setFacade(group.userData.facade);facadeSent=true;}
+          const usedKit=kit,factory=d.nearFactory;job=closest;
+          builder.build(d.cell,0,!!usedKit,!!factory).then(next=>{job=null;if(disposed)next.forEach(g=>g.dispose());else{built(next,factory,usedKit);factory?.remote(next.ms);}},()=>{job=null;if(!disposed)built(sync(usedKit),factory,usedKit);});
+        } else built(sync(kit),d.nearFactory,kit);
       }
-      return !!closest;
+      return !!closest||!!job;
     },
-    dispose(){if(disposed)return;disposed=true;const geometries=new Set(group.children.flatMap(c=>c.userData.lods.flat()));geometries.forEach(g=>g.dispose());}};
+    dispose(){if(disposed)return;disposed=true;builder?.dispose();const geometries=new Set(group.children.flatMap(c=>c.userData.lods.flat()));geometries.forEach(g=>g.dispose());}};
   if(kitLots)trackWork(loadTownhouseKit().then(m=>{if(!disposed)kit=m;}).catch(()=>{}));
   return group;
 }

@@ -99,6 +99,7 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun } = {})
   let disposed = false;
   const post = {
     tier,
+    composer, // read by the ?perf timing hook
     dispose() { if (disposed) return; disposed = true; lens.dispose(); composer.passes.forEach((pass) => pass.dispose()); composer.dispose(); },
     passes: { ao: heavy.find((p) => p instanceof AOPass) ?? null, rays, bloom, grade }, // read by the QA probes (?qa)
     setSize(w, h) { post.setTier(post.tier); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); const r = renderer.getPixelRatio(); lens.setSize(w * r, h * r); },

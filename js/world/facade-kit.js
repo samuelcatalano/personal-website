@@ -112,7 +112,7 @@ export function selectKitLots(plots, radius = KIT_RADIUS, pts = routePoints(stop
   return { shops, midrises, offices, towers };
 }
 
-function buildChunk(chunk, byId, neighbors, kits, kitIds, buildTownhouse) {
+export function buildChunk(chunk, byId, neighbors, kits, kitIds, buildTownhouse) {
   const cx = chunk.position.x, cz = chunk.position.z, merged = [[], [], []], overlays = [];
   for (const id of chunk.userData.plotIds) {
     const p = byId.get(id), kind = classifyPlot(p);
@@ -192,6 +192,8 @@ export async function upgradeFacadeKits(rollout, rolloutPlots, neighbors = rollo
       stats.chunks++;stats.buildMs+=performance.now()-start;
       return next;
     };
+    chunk.userData.nearFactory.remote=(ms)=>{stats.chunks++;stats.buildMs+=ms;}; // the geometry worker built this cell: keep the stats honest
   }
+  rollout.userData.facade={kits,availableIds}; // sent once to the geometry worker (city-cell.worker.js), which runs buildChunk itself
   return stats;
 }

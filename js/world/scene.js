@@ -57,6 +57,7 @@ import { createLampField, applyLampField } from './lamp-field.js';
 import { treeSun } from './authored-trees.js';
 import { disposeNpcBodyAtlas } from './npc-atlas.js';
 import { createPost } from './post.js';
+import { createPerf } from './perf.js';
 import { createVehicleFx } from './vehicle-fx.js';
 import { createRoadMarks } from './roadmarks.js';
 import { loadVehicleAsset, adoptVisual, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv } from './vehicle-assets.js';
@@ -107,6 +108,7 @@ const freezeStatic = (root) => {
 
 export async function createWorld(canvas, stops, { reducedMotion = false, onProgress = () => {}, onPick = () => {} } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const perf = createPerf(renderer); // null unless ?perf; timings in __perf.summary()
   // ponytail: a lost GPU context falls back to the HTML-only site (the panel is the source of truth); a reload brings the city back, no scene rebuild
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.body.classList.add('no-webgl'); });
   Object.assign(renderer, { toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: EXPOSURE, outputColorSpace: THREE.SRGBColorSpace });
@@ -509,6 +511,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   if (qa) globalThis.__qaWater = water;
   let wet = 0;
   const post = createPost(renderer, scene, camera, { sun, tier: matchMedia('(max-width: 767px)').matches ? 'medium' : 'high' }); // owner rule: quality never drops at runtime (no FPS downgrade); reduced motion stops animation, not AO
+  perf?.wrapPasses(post.composer);
   if (qa) globalThis.__qaPost = post;
   if (qa) globalThis.__qaFigure = { figure, camera, end, endTan, near };
   const stopPicker = createLandmarkPicker({ canvas, camera, details, bus, onPick, scene, water });
@@ -591,7 +594,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     if (document.hidden) { last = 0; return; }
     if (!innerWidth || !innerHeight) { last = 0; wake(); return; } // a 0x0 viewport has zero-size render targets: skip the frame instead of drawing into incomplete framebuffers
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
-    last = now;
+    last = now; perf?.start();
     scroll = reducedMotion ? { value: marks[nearestStop(target, n, marks)], velocity: 0 } : spring(scroll, target, dt, SCROLL_SMOOTH);
     if (!reducedMotion) clock += dt;
     if (document.body.classList.contains('ui-hidden') !== fitHidden) { fitHidden = !fitHidden; fit(); } // the offset follows the panel: back to the centre while the interface is hidden
@@ -628,7 +631,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     cine = reducedMotion || heroSpeed !== 0 || !cineStop || !atStop ? Math.max(0, cine - dt / 1.5) : Math.min(1, cine + dt / 5); // ~5 s push-in once stopped, ~1.5 s ease-back when the bus moves on
     if (cine > 0 && cineStop) shot.position = cinePose(shot.position, [busPos.x, busPos.y, busPos.z], cine, cineStop);
     camera.position.fromArray(shot.position);
-    camera.lookAt(shot.target[0], shot.target[1], shot.target[2]);
+    camera.lookAt(shot.target[0], shot.target[1], shot.target[2]); perf?.mark('u:camera');
     if (closeUp) { camera.position.set(...closeUp.p); camera.lookAt(...closeUp.t); camera.fov = closeUp.fov; camera.updateProjectionMatrix(); } // QA only: ?qa=1&closeup=px,py,pz,tx,ty,tz,fov
     // The primary Mini returns as a Mini; regional São Paulo buses belong to secondary traffic.
     const want = heroVehicleAt(t, swapTunnel?.t ?? swap, ARCH_IN, ARCH_OUT, heroVehicles); // Mini <-> bus inside the tunnel (its centre), else at the region border
@@ -670,14 +673,14 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
       }
     }
     bridgeCars.update(dt);
-    const architecturePending = architecture.userData.update?.(camera);
-    const paulistaPending = details.getObjectByName('paulista-architecture')?.userData.update(camera);
+    const architecturePending = architecture.userData.update?.(camera); perf?.mark(architecturePending ? 'arch:build' : 'arch:idle');
+    const paulistaPending = details.getObjectByName('paulista-architecture')?.userData.update(camera); perf?.mark(paulistaPending ? 'paulista:build' : 'paulista:idle');
     eye.rotation.z = clock * 0.1; motion.uT.value = clock;
     updatePlane(t);
     const f = { camera, time: clock, dt, progress: p, t, active: nearestStop(p, n, marks), bus: busPos };
     people.update(dt, camera.position, { x: busPos.x, z: busPos.z, speed: heroSpeed });
     figure.userData.update(dt, camera, night);
-    for (const u of units) u.update(f);
+    for (const u of units) u.update(f); perf?.mark('u:actors');
     streetEnvironment.time.value = clock;
     night = reducedMotion || dt === 0 ? nightTarget : approach(night, nightTarget, dt, 1.4);
     const mood = moodAt(t, dt);
@@ -689,7 +692,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     wet = lagWetness(wet, mood.wet, dt);
     flash = rain.update(clock, camera, mood, night, post.tier, busPos, bus.rotation.y);
     sky.update(night, dt, camera.position, camera, mood, flash);
-    cloudShadows.update(clock, night, mood.cover, mood.wind);
+    cloudShadows.update(clock, night, mood.cover, mood.wind); perf?.mark('u:sky');
     // Share the visible astro's azimuth with shadows and water, retaining positive elevation and texel snapping.
     LD.copy(sky.sunDir); SUN.copy(LD).multiplyScalar(95);
     LU.set(0, 1, 0).cross(LD).normalize(); LV.copy(LD).cross(LU);
@@ -702,7 +705,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     seLod?.update(camera.position);
     towerBridgeLod?.update(camera.position);
     maspLod?.update(camera.position);
-    authoredLods.forEach((lod) => lod.update(camera.position));
+    authoredLods.forEach((lod) => lod.update(camera.position)); perf?.mark('u:lods');
     const hl = (candidates.find((v) => v.visible) ?? mini).userData.length ?? 4;
     if (qa) globalThis.__qaHero = { speed: heroSpeed, rest, rain: mood.rain, len: hl }; // QA probe for the vehicle particles
     post.setFocus?.(camera.position.distanceTo(bus.position)); // depth of field focuses on the hero vehicle
@@ -710,16 +713,17 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     wetSurfaces.update(clock, wet, mood.rain, night, camera.position, sky.colors, bus.position, bus.rotation.y, post.tier, mood.wind);
     updateBeams(night); pools.update(night, wet); shopSpill.update(night, wet); lampPosts?.userData.setNight?.(night); if (lampField) lampField.uniforms.uLampNight.value = night; underpass.group.userData.setNight(night);
     swapTunnel?.group.userData.setNight?.(night);
-    water.update(clock, night, mood, post.tier, sky.colors, sky.sunDir);
+    water.update(clock, night, mood, post.tier, sky.colors, sky.sunDir); perf?.mark('u:fx');
     world.userData.updateLandmarkNight?.(night);
     updateVehicleEnv(night); landmarkEnv.update(night);
     scene.environment = night > 0.5 ? landmarkEnv.night : landmarkEnv.day; scene.environmentIntensity = CITY_ENV * (1 - 0.7 * night); // swap the map, ramp the strength: no new PMREM per frame
     // One matrix pass per frame: both mirror renders and the main render reuse these world matrices (nothing moves between them).
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
-    water.reflect(renderer, scene, camera, post.tier, sky.objects);
-    wetSurfaces.reflect(renderer, camera, post.tier, wetReflectionHidden);
+    perf?.mark('u:matrix'); perf?.gpu('water');
+    water.reflect(renderer, scene, camera, post.tier, sky.objects); perf?.mark('water'); perf?.gpu('wet');
+    wetSurfaces.reflect(renderer, camera, post.tier, wetReflectionHidden); perf?.mark('wet');
     landmarkLight.apply(dt, reducedMotion);
-    post.render(dt);
+    post.render(dt); perf?.mark('post'); perf?.end();
     landmarkLight.restore();
     scene.matrixWorldAutoUpdate = true;
     if (pendingSnapshot && !pendingSnapshot.started) {

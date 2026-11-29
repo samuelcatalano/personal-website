@@ -311,6 +311,7 @@ ${GLASS_REFLECTION}`);
 }
 
 function materialSet(landmark,quality=!landmark) {
+  if(typeof document==='undefined')return {architecture:{name:'slice-architecture',userData:{}},glass:{name:landmark?'slice-glass-landmark':'slice-glass',userData:{}}}; // geometry worker (no DOM): placeholders, only names are read
   const [map,normalMap,orm,emissiveMap]=quality?makeMaps(true):(legacyMaps??=makeMaps());
   const architecture=metricAtlas(new THREE.MeshStandardMaterial({name:'slice-architecture',vertexColors:true,map,normalMap,normalScale:new THREE.Vector2(.65,.65),roughnessMap:orm,metalnessMap:orm,roughness:1,metalness:1}), !landmark, quality);
   const glass=metricAtlas(new THREE.MeshStandardMaterial({name:landmark?'slice-glass-landmark':'slice-glass',vertexColors:true,map,roughness:.24,metalness:0,emissiveMap}),false,quality);
@@ -337,6 +338,7 @@ export function officeFacadeMaterials() {
 let cityRoomGlass;
 export function roomGlassMaterial() {
   if (cityRoomGlass) return cityRoomGlass;
+  if (typeof document === 'undefined') return cityRoomGlass = { name: 'slice-glass-city', userData: {} }; // geometry worker placeholder
   const { glass } = townhouseMaterials();
   const material = glass.clone();
   material.name = 'slice-glass-city';
