@@ -189,8 +189,8 @@ const paintLoadState = ({ phase, stage, progress }) => {
   loading.hidden = phase !== 'loading';
   if (phase === 'loading') {
     const ui = (document.documentElement.lang.startsWith('pt') ? i18n.pt : i18n.en).ui;
-    const label = stage ? (ui.intro.stages[stage] || ui.cities.sp).replace(/…$/, '') : ui.cities.sp;
-    loadingText.textContent = ui.intro.loadingProgress.replace('{stage}', label).replace('{percent}', progress);
+    const action = ui.intro.stages[stage]?.replace(/…$/, ''); // already a verb phrase, so "Loading" goes only before the city name
+    loadingText.textContent = action ? `${action} · ${progress}%` : ui.intro.loadingProgress.replace('{stage}', ui.cities.sp).replace('{percent}', progress);
   }
 };
 intro.state.subscribe(paintLoadState);

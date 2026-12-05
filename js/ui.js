@@ -77,7 +77,7 @@ function sectionHTML(section, t, active, tool = null, route = { seen: new Set(),
     case 'hero': return `
       <p class="led board" aria-hidden="true"><b>83</b><span class="live"></span></p>
       <div class="profile-head"><img class="avatar" src="assets/avatar.png" alt="" width="96" height="96">
-        <div><h1>${s.title}</h1><p class="role">${s.role}</p><p class="eyebrow">${s.kicker}</p></div></div>
+        <div><h1>${s.title}</h1><p class="role">${s.role}</p></div></div>
       <p class="value">${s.value}</p><dl class="fact-sheet">${s.facts.map(f => `<div><dt>${f.label}</dt><dd>${f.value}</dd></div>`).join('')}</dl><ul class="hero-links contact">
         ${contact(t.sections.contact)}</ul>
       <div class="profile-status"><p class="avail">${s.availability}</p><p class="clock">${t.ui.clock} <time data-london></time></p></div>
@@ -147,7 +147,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   const say = (key, ms = 2500) => { notes.say = key; led(); clearTimeout(sayTimer); sayTimer = setTimeout(() => { notes.say = null; led(); }, ms); };
   const baseText = () => {
     const t = i18n[prefs.lang], st = stops[Math.max(active, 0)];
-    return st.section === 'journey' ? `${yearText(st, t.ui)} ${t.stops[st.id].place}` : st.section === 'hero' ? t.sections.hero.role : t.ui.nav[st.section]; // the route badge already shows 83, so the hero's text is only the role
+    return st.section === 'journey' ? `${yearText(st, t.ui)} ${t.stops[st.id].place}` : st.section === 'hero' ? t.ui.cities.ldn : t.ui.nav[st.section]; // the route badge already shows 83; on the hero the blind names the destination (the role is right under it)
   };
   // With the tab in the background the title becomes the blind: "83 · Waiting at Tribal Worldwide London".
   const pageTitle = document.title;

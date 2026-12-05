@@ -95,7 +95,7 @@ body { margin: 0; font: 15px/1.6 var(--sans); color: var(--ink); background: lin
 .panel .avail::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent); animation: live 2.4s ease-in-out 3; } /* three pulses, then still: a decorative loop does not run for the whole visit */
 @keyframes live { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent); } }
 .avatar { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 50%; border: 1px solid var(--line); background: var(--sky); }
-.profile-head { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 16px; }
+.profile-head { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 16px; margin-bottom: 16px; }
 .profile-head .avatar { width: 64px; height: 80px; border-radius: 12px; }
 .panel .eyebrow { margin: 0 0 8px; color: var(--ink); font-size: 11px; line-height: 1.5; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .profile-head h1 { margin: 0 0 8px; font-size: clamp(28px, 2.7vw, 36px); line-height: 1.02; letter-spacing: -.025em; }
@@ -404,7 +404,7 @@ body:is(:not(.world-ready), .no-webgl) :is([data-photo], .postcard-card) { displ
 .stops .mono + .name { margin-left: 8px; }
 .stops .node + .name { margin-left: 44px; font-weight: 600; } /* rows without a monogram (the move) line up with the others */
 .stops .name { display: grid; min-width: 0; gap: 1px; }
-.stops .city-label { color: var(--muted); font: 700 9px/1.2 var(--sans); letter-spacing: .09em; text-transform: uppercase; }
+.stops .city-label { color: var(--muted); font: 700 11px/1.2 var(--sans); letter-spacing: .09em; text-transform: uppercase; }
 .stops button:hover .name { color: var(--accent); }
 .stops .yr, .stops .name { transition: color .25s ease; } /* the current stop's year and name fade in as the bus arrives, not snap */
 .detail { padding: 0 0 14px 82px; font-size: 13px; }
@@ -527,7 +527,6 @@ blockquote footer b { color: var(--ink); font-weight: 600; }
   .profile-head .avatar { width: 56px; height: 72px; border-radius: var(--control-radius); }
   .profile-head h1 { font-size: clamp(28px, 2.7vw, 36px); }
   .profile-head .role { font-size: 13px; }
-  .panel .profile-head .eyebrow { margin: 8px 0 0; color: var(--muted); font-size: 12px; letter-spacing: .06em; }
   .panel .profile-meta { margin: 16px 0; padding: 0; border: 0; font-size: 13px; }
   .panel[data-section="hero"] .value { font-size: 17px; line-height: 1.6; letter-spacing: -.01em; }
   .hero-links { gap: 4px 16px; margin-top: 20px; }
@@ -576,7 +575,7 @@ blockquote footer b { color: var(--ink); font-weight: 600; }
 }
 @media (min-width: 768px) and (max-width: 900px) { .bar .controls > button .control-label { display: none; } } /* icon-only ride buttons (they keep title/aria-label) so the three capsules fit one row */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
-.mono { display: inline-grid; place-items: center; min-width: 26px; height: 22px; padding: 0 3px; vertical-align: middle; font: 9px var(--sans); font-weight: 700; color: var(--c-fff); background: var(--c); }
+.mono { display: inline-grid; place-items: center; min-width: 30px; height: 22px; padding: 0 3px; vertical-align: middle; font: 11px var(--sans); font-weight: 700; color: var(--c-fff); background: var(--c); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [data-auto] svg { fill: currentColor; }
 [data-auto][aria-pressed="false"] .i-pause, [data-auto][aria-pressed="true"] .i-play { display: none; }
@@ -854,7 +853,6 @@ body.ui-hidden #stop-request, body.intro-on #stop-request { display: none; }
 /* the night eyebrow on the ticket ("The career journey") was the ticket red at 3.7:1 on the dark paper; a lighter red reaches 5.0:1. The Start button and stamps keep their own colours. */
 @media (min-width: 1024px) { body.theme-night #intro .intro-eyebrow { color: #ee5a5f; } }
 /* the kicker under the hero's name ("Backend & platform engineering") is tertiary: lighter, smaller, still muted and AA. The name and the role carry the hierarchy. */
-@media (min-width: 1024px) { .panel .profile-head .eyebrow { font-weight: 500; font-size: 11px; letter-spacing: .08em; } }
 /* hero e-mail, desktop: a compact secondary button. The solid red fill was the loudest thing on the profile card, so it stays for the primary action */
 @media (min-width: 1024px) {
   .hero-links > li:first-child > a.btn.solid { min-height: 40px; padding: 8px 12px; font-size: 13px; background: transparent; color: var(--ink); border-color: var(--line); }

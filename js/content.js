@@ -99,7 +99,7 @@ export const i18n = {
       },
     },
     sections: {
-      hero: { title: 'Samuel Catalano', kicker: 'Backend & platform engineering', role: 'Senior Software Engineer', value: 'Backend engineer for systems that keep working after launch.', proof: 'Samuel is a committed, serious and extremely responsible professional.', tagline: 'Ranked #1 Software Engineer in the world according to my parents.', availability: 'Now boarding: backend and platform conversations. Plenty of seats upstairs.', facts: [{ label: 'Experience', value: '17+ years building software' }, { label: 'Stack', value: 'Java · Spring Boot · Quarkus · SQL · NoSQL · AWS · AI' }, { label: 'London', value: 'Moved in 2019 · Glasgow 2023–24' }] },
+      hero: { title: 'Samuel Catalano', role: 'Senior Software Engineer', value: 'Backend engineer for systems that keep working after launch.', proof: 'Samuel is a committed, serious and extremely responsible professional.', tagline: 'Ranked #1 Software Engineer in the world according to my parents.', availability: 'Now boarding: backend and platform conversations. Plenty of seats upstairs.', facts: [{ label: 'Experience', value: '17+ years building software' }, { label: 'Stack', value: 'Java · Spring Boot · Quarkus · SQL · NoSQL · AWS · AI' }, { label: 'London', value: 'Moved in 2019 · Glasgow 2023\u2060–\u206024' }] },
       journey: { title: 'Journey', intro: 'Every stop is a chapter. Hop on the vehicle through my career.' },
       stack: { title: 'Stack', intro: 'The tools I reach for when a system has to keep working after launch.', groups: { core: 'Core', messaging: 'Messaging', cloud: 'Cloud', data: 'Data' } },
       articles: { title: 'Writing', intro: 'Practical engineering notes on Medium.', more: 'All Articles', src: 'Medium' },
@@ -128,7 +128,7 @@ export const i18n = {
       glasgow: { title: 'OLM Systems — Glasgow', role: 'Software Developer III', dates: 'Jan 2023 – Feb 2024', place: 'Glasgow', body: 'Moved to Glasgow for the next phase of CP-IS. I lived in Glasgow from 2023 until October 2024, when I moved back to London. Quarkus, Kafka, Debezium.' },
       toGlasgow: { title: 'Moved to Glasgow', role: 'Relocation', dates: '2023', place: 'Glasgow', body: 'Left London for Glasgow, starting the next phase of CP-IS.' },
       backLondon: { title: 'Moved back to London', role: 'Relocation', dates: 'Oct 2024', place: 'London', body: 'Moved back to London in October 2024, and kept working at Tribal Worldwide.' },
-      tribal: { title: 'Tribal Worldwide London', role: 'Senior Software Developer', dates: 'Jun 2024 – Present', place: 'London', body: "Stock archiving, import, export and API services for Volkswagen's vehicle stock data. Spring Boot, MongoDB, ActiveMQ." },
+      tribal: { title: 'Tribal Worldwide London', role: 'Senior Software Developer', dates: 'Jun 2024 – Present', place: 'London', body: "Stock archiving, import, export and API services for Volkswagen's vehicle stock data. Spring Boot, MongoDB, ActiveMQ. I joined in June 2024 while still living in Glasgow." },
     },
     recs: [
       { name: 'Romeu Ivolela Neto', role: 'Product Manager at UOL', quote: 'Samuel is a committed, serious and extremely responsible professional. Always strive for excellence in your work, improving the project with your technical talent and colleagues with your friendliness and ease of relationship.' },
@@ -157,7 +157,7 @@ export const i18n = {
       },
     },
     sections: {
-      hero: { title: 'Samuel Catalano', kicker: 'Engenharia backend e plataforma', role: 'Engenheiro de Software Sênior', value: 'Engenheiro backend para sistemas que continuam funcionando depois do lançamento.', proof: 'Samuel é um profissional comprometido, sério e extremamente responsável.', tagline: 'Engenheiro de software nº 1 do mundo, segundo meus pais.', availability: 'Embarque aberto: conversas sobre backend e plataforma. Ainda tem lugar no andar de cima.', facts: [{ label: 'Experiência', value: '17+ anos construindo software' }, { label: 'Stack', value: 'Java · Spring Boot · Quarkus · SQL · NoSQL · AWS · AI' }, { label: 'Londres', value: 'Mudou em 2019 · Glasgow 2023–24' }] },
+      hero: { title: 'Samuel Catalano', role: 'Engenheiro de Software Sênior', value: 'Engenheiro backend para sistemas que continuam funcionando depois do lançamento.', proof: 'Samuel é um profissional comprometido, sério e extremamente responsável.', tagline: 'Engenheiro de software nº 1 do mundo, segundo meus pais.', availability: 'Embarque aberto: conversas sobre backend e plataforma. Ainda tem lugar no andar de cima.', facts: [{ label: 'Experiência', value: '17+ anos construindo software' }, { label: 'Stack', value: 'Java · Spring Boot · Quarkus · SQL · NoSQL · AWS · AI' }, { label: 'Londres', value: 'Mudou em 2019 · Glasgow 2023\u2060–\u206024' }] },
       journey: { title: 'Trajetória', intro: 'Cada parada, um capítulo. Embarque no veículo pela minha carreira.' },
       stack: { title: 'Stack', intro: 'As ferramentas que uso quando um sistema precisa continuar funcionando depois do lançamento.', groups: { core: 'Base', messaging: 'Mensageria', cloud: 'Nuvem', data: 'Dados' } },
       articles: { title: 'Artigos', intro: 'Notas práticas de engenharia no Medium.', more: 'Todos os artigos', src: 'Medium' },
@@ -186,7 +186,7 @@ export const i18n = {
       glasgow: { title: 'OLM Systems — Glasgow', role: 'Desenvolvedor de Software III', dates: 'jan 2023 – fev 2024', place: 'Glasgow', body: 'Mudei para Glasgow em 2023 para a próxima fase do CP-IS e morei em Glasgow de 2023 até outubro de 2024, quando voltei para Londres. Quarkus, Kafka, Debezium.' },
       toGlasgow: { title: 'Mudança para Glasgow', role: 'Mudança', dates: '2023', place: 'Glasgow', body: 'Deixei Londres rumo a Glasgow, para a próxima fase do CP-IS.' },
       backLondon: { title: 'Volta para Londres', role: 'Mudança', dates: 'out 2024', place: 'Londres', body: 'Voltei para Londres em outubro de 2024 e continuei na Tribal Worldwide.' },
-      tribal: { title: 'Tribal Worldwide London', role: 'Desenvolvedor de Software Sênior', dates: 'jun 2024 – atual', place: 'Londres', body: 'Serviços de arquivamento, importação, exportação e API para o estoque de veículos da Volkswagen. Spring Boot, MongoDB, ActiveMQ.' },
+      tribal: { title: 'Tribal Worldwide London', role: 'Desenvolvedor de Software Sênior', dates: 'jun 2024 – atual', place: 'Londres', body: 'Serviços de arquivamento, importação, exportação e API para o estoque de veículos da Volkswagen. Spring Boot, MongoDB, ActiveMQ. Entrei em junho de 2024, ainda morando em Glasgow.' },
     },
     recs: [
       { name: 'Romeu Ivolela Neto', role: 'Product Manager na UOL', quote: 'Samuel é um profissional comprometido, sério e extremamente responsável. Sempre busca a excelência em seu trabalho, melhorando o projeto com seu talento técnico e os colegas com sua simpatia e facilidade de relacionamento.' },
