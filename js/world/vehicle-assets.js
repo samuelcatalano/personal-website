@@ -49,6 +49,11 @@ export function adoptVisual(vehicle, visual, keep) {
     vehicle.add(visual);
   });
 }
+// The scene prepares a new model's shaders when it arrives, not on its first draw: on a real link the fleet lands after the startup pass.
+// Once per model and variant, since paint colour does not change a program.
+let prepareVisual = null;
+const preparedVariants = new Set();
+export function setVisualPreparer(prepare) { prepareVisual = prepare; preparedVariants.clear(); }
 // One double-decker geometry; London/Glasgow differ only by palette. GLB material names are semantic and are replaced by the
 // project's shared materials (so night glow, cabin light and destination displays keep working through sky.update).
 export const BUS_VARIANTS = {
@@ -414,6 +419,8 @@ function upgrade(vehicle, key, v, hero, isDisposed = () => false, axles) {
       o.castShadow = CASTS.has(name) || name === 'FleetBody' || !!v.shadowMaterials?.includes(name); o.receiveShadow = true;
     });
     adoptVisual(vehicle, glb, ['beam']);
+    const variant = `${key}:${!!v.parked}:${hero}`;
+    if (prepareVisual && !preparedVariants.has(variant)) { preparedVariants.add(variant); prepareVisual(glb); }
     vehicle.userData.visualAsset = key;
     vehicle.userData.wheels = hero ? WHEELS.map((n) => glb.getObjectByName(n)).filter(Boolean) : wheels;
     const box = new THREE.Box3().setFromObject(glb.clone()), size = box.getSize(new THREE.Vector3()), lampY = box.min.y + size.y * 0.55, lampZ = size.z * 0.34;

@@ -60,7 +60,7 @@ import { createPost } from './post.js';
 import { createPerf } from './perf.js';
 import { createVehicleFx } from './vehicle-fx.js';
 import { createRoadMarks } from './roadmarks.js';
-import { loadVehicleAsset, adoptVisual, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv } from './vehicle-assets.js';
+import { loadVehicleAsset, adoptVisual, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv, setVisualPreparer } from './vehicle-assets.js';
 import { RIVER_RUN } from './underwater-profile.js';
 import { createUnderpass, HX as UNDERPASS_HALF, W as UNDERPASS_WIDTH, H as UNDERPASS_HEIGHT, deckHeight, ROAD_HW, END as UNDERPASS_END } from './underpass.js';
 import { createUnderpassTraffic } from './underpass-traffic.js';
@@ -551,7 +551,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     return linked.catch(() => {});
   }
   // three.js reads a program's logs and uniforms on its first draw: synchronous GPU round trips that stall mid-drive. Pay them ahead of that draw.
-  function warmPrograms() { for (const program of renderer.info.programs) program.getUniforms(); }
+  function warmPrograms() { for (const program of renderer.info.programs) if (program.isReady()) program.getUniforms(); } // still linking: asking would block until it ends
   // Link and warm a root's programs ahead of its first draw. ponytail: desktop only, phones keep linking on first draw (mobile work is paused).
   function prepareShaders(root) { return mobile ? Promise.resolve() : linkPrograms(root).then(warmPrograms); }
   // Send a hidden root's textures to the GPU now rather than on its first draw. Desktop only, as above.
@@ -773,6 +773,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const cloudShadows = createCloudShadows(scene);
   landmarksReady = true;
   resize();
+  setVisualPreparer((visual) => { if (!disposed) prepareShaders(visual); }); // set before the startup pass, so a model landing during it is not missed
   if (mobile) await renderer.compileAsync(scene, camera).catch(() => {}); // phones: as before
   else await prepareShaders(scene); // behind the loading screen, hidden objects included
   // Most of the vehicle fleet arrives after this and would link on its first draw: once the loads settle, prepare whatever came in.
@@ -819,6 +820,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
       if (disposed) return;
       disposed = true;
       pendingSnapshot?.finish(new Error('world disposed'));
+      setVisualPreparer(null);
       figure.userData.dispose();
       for (const u of units) u.dispose?.();
       cancelAnimationFrame(raf); raf = 0;
