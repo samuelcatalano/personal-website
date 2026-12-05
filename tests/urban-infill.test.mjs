@@ -30,7 +30,10 @@ const collect = () => {
 const isNew = p => p.id.startsWith('urban-infill-');
 const bounds = p => [p.x - p.width / 2, p.x + p.width / 2, p.z - p.depth / 2, p.z + p.depth / 2];
 const hit = (a, b, e = 0) => a[0] < b[1] + e && b[0] - e < a[1] && a[2] < b[3] + e && b[2] - e < a[3];
-const hash = a => createHash('sha256').update(JSON.stringify(a)).digest('hex');
+// Pins hash numbers rounded to a micrometre: park and kerb variation comes from Math.sin, whose last bit differs between CPUs
+// and Node builds (these pins were made on arm64; CI runs x64), and a raw hash turns that bit into a failure.
+const steady = (_, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v);
+const hash = a => createHash('sha256').update(JSON.stringify(a, steady)).digest('hex');
 const layoutMoveOld = {
   'block-713--43-3': [773.6271433031652, -43.09061256479842],
   'block-713--43-4': [779.6271433031652, -43.09061256479842],
@@ -58,7 +61,7 @@ test('layout data applies exact offsets without mutating plot records', () => {
 test('surveyed infill preserves baseline lots/props except the six approved bridge-street relocations', () => {
   const { plots, trees, boxes } = collect(), added = plots.filter(isNew);
   assert.equal(added.length, 719);
-  assert.equal(hash(added.slice(0, 27)), 'eb358c3e9eb41ee0fb2aff15bbcf406196073ad6a5faaa300bc3d10d57b8a47a');
+  assert.equal(hash(added.slice(0, 27)), 'f9bed26843ac0a3af7c6e1f1c870d0ba017bbb33cb8fea1ccd868adbb3485022');
   const pockets = [
     { bounds: [422, 457, 28, 36], count: 4, kind: 'terrace', height: 6.4 },
     { bounds: [437, 445, -27, -19], count: 1, kind: 'terrace', height: 6.4 },
@@ -111,25 +114,25 @@ test('surveyed infill preserves baseline lots/props except the six approved brid
     assert.ok(Math.abs(p.x-approvedMoves[p.id][1])<1e-9);
     for(const other of plots)if(other!==p)assert.ok(!hit(bounds(p),bounds(other),.2),`${p.id} overlaps ${other.id}`);
   }
-  const priorLots=plots.filter(p=>!isNew(p)).map(p=>{
+  const priorLots=plots.filter(p=>!isNew(p)&&!p.id.startsWith('spot-infill-')).map(p=>{ // spot-infill lots are guarded in spot-infill.test.mjs
     if (approvedMoves[p.id]) return { ...p, x: approvedMoves[p.id][0] };
     const move = approvedDensityMoves[densityMoveId(p)];
     if (move) return { ...p, x: move.prior[0], z: move.prior[1] };
     const prior = layoutMoveOld[p.id];
     return prior ? { ...p, x: prior[0], z: prior[1] } : p;
   });
-  // e089dc76... = the prior ffdac023... lots minus 'frontage-stop-recs-765--1-9', the owner-marked Wembley frontage house removed in 002f864 (architecture-migration.test.mjs pins that removal); nothing else differs
-  assert.equal(hash(priorLots), 'e089dc762f10fc72326508e6dda3c87b02552a78af9f22293bc6633f8a6768e4');
+  // before the rounding helper this pin read e089dc76... = the prior ffdac023... lots minus 'frontage-stop-recs-765--1-9', the owner-marked Wembley frontage house removed in 002f864 (architecture-migration.test.mjs pins that removal); nothing else differs
+  assert.equal(hash(priorLots), '3b5fc8bf0e7a91d5cdf9a379c9b9d9b1c6622d5f7cfb6553db93651d99c9469d');
   // re-pinned 2026-11-16: 4f492cf moved the foreground park 3 m in z to clear the curved avenue (3 trees out, 4 in around x -300..-310, z 12..22)
   // re-pinned 2026-11-24: street-pair broadleaf crowns 1.8-2.3 -> 2.25-2.85 m (owner-approved realism pass); positions and count unchanged
   // re-pinned 2026-11-27: start-park trees carry a crown `variant` (0-2, parks.js); positions and count unchanged, only the shape key is new
-  assert.equal(hash(trees), 'd5de08f3d06aeee350b05433994b1b7706d05d5509da662db835bf0a292e0387');
+  assert.equal(hash(trees), 'd61dd8971ffa816b0d8c69b4a1d239a72989b2de6b5f84a2334425c1c89a3a2d');
   let patios=0;const priorBoxes=boxes.map(b=>{if(Math.abs(b[0]-264.8)<1e-9&&b[1]===-.02&&(Math.abs(b[2]+100.7)<1e-6||Math.abs(b[2]+109.3)<1e-6)){patios++;return[291.8672036547214,...b.slice(1)]}return b});
   assert.equal(patios,2);
   // re-pinned 2026-11-16: the same park move (59 boxes out, 44 in) plus the 24 m carriageway run-out past the last stop (city.js ROAD_RUNOUT)
   // re-pinned again 2026-11-16: square paving tiles (parks.js) are 0.055 high instead of 0.06, so their top (0.075) sits under the urban road surface (0.08) instead of z-fighting with it
   // re-pinned 2026-11-23: owner-authorised background pass; parks.js squares add a small flower planter in slots whose planned item did not fit
-  assert.equal(hash(priorBoxes), '9e07bbf2467c0d72d5a0987a0d1a868fd4018cc733baebf162213cf3e623bd6e');
+  assert.equal(hash(priorBoxes), 'c0b37aced76732531b0317430767efb8276879c9768f1eb31902badde346604d');
   const fallback = [];
   const backdrop = [];
   buildUrbanInfill((...b) => fallback.push(b));
@@ -180,7 +183,7 @@ test('infill preserves parks, pedestrian areas, reserved anchors and landmark fr
 
 test('Glasgow lower-side density extends the existing neighbourhood without shifting prior infill', () => {
   const all = collect().plots.filter(isNew), lower = all.filter(p => p.id.startsWith('urban-infill-glasgow-lower-'));
-  assert.equal(hash(all.slice(0, 34)), 'f9d64c5d3030339937f727e9ead7593e70a86720b5bf9bae41b69bfb38ae1b1c');
+  assert.equal(hash(all.slice(0, 34)), '4dfe220d8151d2a10b3f94ea65c49fdfcaeb6fa4b18f4eb87971e73f38670fe1');
   assert.equal(lower.length, 20);
   for (const z of [87, 102]) assert.equal(lower.filter(p => p.z === z).length, 10);
   assert.deepEqual(new Set(lower.map(p => p.kind)), new Set(['terrace', 'midrise']));
@@ -194,7 +197,7 @@ test('Glasgow lower-side density extends the existing neighbourhood without shif
 
 test('Glasgow outlined west and bottom edges form complete housing rows', () => {
   const all = collect().plots.filter(isNew), edge = all.filter(p => p.id.startsWith('urban-infill-glasgow-outline-'));
-  assert.equal(hash(all.slice(0, 54)), '5feae7d235e9ba6fbbfa207319d9bc9d24e894aabe3ab69f5153fbf181e41686');
+  assert.equal(hash(all.slice(0, 54)), '4e53fbc56177a5d13918cf8777be9e9a37961907465e623ce3060a06431ea77d');
   assert.equal(edge.length, 46);
   for (const z of [45, 59, 73, 87, 101, 115]) {
     const xs = edge.filter(p => p.z === z).map(p => p.x).sort((a, b) => a - b);
@@ -211,7 +214,7 @@ test('Glasgow outlined west and bottom edges form complete housing rows', () => 
 
 test('authorized neighbourhood completion covers four bounded districts and preserves previous infill', () => {
   const all = collect().plots.filter(isNew), added = all.filter(p => p.id.startsWith('urban-infill-district-'));
-  assert.equal(hash(all.slice(0, 100)), '057090e9ff4df3a7da703114f7798aa352e967a70953950a77bbe339ef870abf');
+  assert.equal(hash(all.slice(0, 100)), 'cb59c7ff1e7abc0c6982818fab76208900d859079957efa92002bda16b1356f7');
   assert.equal(added.length, 379);
   for (const [region, x0, x1, count] of [['paulista', -440, -25, 165], ['london', 1, 260, 69], ['glasgow', 261, 650, 56], ['return', 651, 911, 89]]) {
     const lots = added.filter(p => p.id.startsWith(`urban-infill-district-${region}-`));
@@ -232,7 +235,7 @@ test('authorized neighbourhood completion covers four bounded districts and pres
 
 test('owner-cropped edge strips and both post-bridge pockets are populated without moving prior lots', () => {
   const all = collect().plots.filter(isNew), gaps = all.filter(p => p.id.startsWith('urban-infill-gaps-'));
-  assert.equal(hash(all.slice(0, 479)), '49062d7ccb647539f8961cff4cea8591e367ceb02967adcd40a0bbe4e77d8ff6');
+  assert.equal(hash(all.slice(0, 479)), '43b523cc733e2bb799ce2ae3716684eeb0d19632637e658f24eecfddd9efb1ac');
   assert.equal(gaps.length, 147);
   for (const [area, count, x0, x1, z0, z1, region] of [['west', 77, -531, -453, -23, 115, 'paulista'], ['east', 56, 924, 1015, 32, 115, 'london'], ['core', 14, 275, 546, 45, 87, 'glasgow']]) {
     const lots = gaps.filter(p => p.id.startsWith(`urban-infill-gaps-${area}-`));
@@ -251,7 +254,7 @@ test('owner-cropped edge strips and both post-bridge pockets are populated witho
 
 test('owner-selected eastern stadium pocket is populated while stadium and gardens remain clear', () => {
   const all = collect().plots.filter(isNew), added = all.filter(p => p.id.startsWith('urban-infill-stadium-east-'));
-  assert.equal(hash(all.slice(0, 626)), '9303b7081ad08b0389ca98e85e4ade512ba6582a6cb3654610550f9cf7ba8aff');
+  assert.equal(hash(all.slice(0, 626)), 'f41ec03c6a95dcdc64571fd0395434aab859ed6e73a584586fe2369ba5eb2c94');
   assert.equal(added.length, 93);
   const wx = pts[stopIndex(stops, LANDMARKS.wembley)].x;
   for (const p of added) {
