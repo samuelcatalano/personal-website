@@ -31,7 +31,7 @@ Portfolio for Samuel Catalano: a voxel London where a red double-decker bus driv
 
 ```bash
 python3 -m http.server 8000      # local preview at http://localhost:8000; reuse the owner's server if it is running
-node --test tests/               # content, route/camera, geometry and audio checks (CI runs it on every push)
+node --test tests/*.test.mjs               # content, route/camera, geometry and audio checks (CI runs it on every push)
 node tools/preload-list.mjs      # modulepreload tags for index.html; tests/preload.test.mjs fails when they drift
 OUT=<dir> SHOTS="5:day,11:night" GRID=1 browser-harness < tools/capture.py   # scene capture (QUERY=weather=rain optional)
 ```

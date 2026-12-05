@@ -50,4 +50,4 @@ Check that a skill, plugin or MCP server is installed before relying on it. Use 
 
 ## Verification
 
-Run the related tests before claiming a change is done: `node --test tests/`, plus browser suites for visual changes (desktop only). Report what was not run.
+Run the related tests before claiming a change is done: `node --test tests/*.test.mjs`, plus browser suites for visual changes (desktop only). Report what was not run.
