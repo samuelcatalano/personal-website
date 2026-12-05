@@ -7,6 +7,7 @@ import { swapPlazaLights } from './swap-plaza-spots.js';
 import { PALETTE as P } from './palette.js';
 import { buildBlocks, buildGapFill } from './blocks.js';
 import { buildUrbanInfill } from './urban-infill.js';
+import { buildSpotInfill } from './spot-infill.js';
 import { buildParks } from './parks.js';
 import { buildCountry } from './country.js';
 import { hazeTone } from './backdrop.js';
@@ -98,6 +99,7 @@ export function buildCity(add, stops, pts, curve, onTree, onBuildingPlot, onArch
     emitArchitecturePlot && ((p) => emitArchitecturePlot(mv(p))), onPublicRealm && ((z) => { const d = east((z.x0 + z.x1) / 2) - (z.x0 + z.x1) / 2; onPublicRealm({ ...z, x0: z.x0 + d, x1: z.x1 + d }); }));
   buildGapFill(add, emitArchitecturePlot); // the strip SWAP_GAP opened (real coordinates, own rng)
   buildUrbanInfill(add, emitArchitecturePlot);
+  buildSpotInfill(add, emitArchitecturePlot); // owner-picked empty spots (real coordinates, own rng)
   const f = swapTunnelFrame(curve, stops); // the plaza over the tunnel (swap-plaza.js): the fingerpost's lantern lights the whole plaza
   lampPoolAt(f.x, f.z, 1.8);
   for (const [lx, lz, k] of swapPlazaLights()) lampPoolAt(f.x + f.tx * lx - f.tz * lz, f.z + f.tz * lx + f.tx * lz, k); // lamps, phone box, newsstand and cart on the plaza's rim

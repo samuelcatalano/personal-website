@@ -211,7 +211,9 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const roadQuery = qa ? new URLSearchParams(location.search).get('urbanroads') : null;
   let urbanRoads = null, urbanRoadInputs = null, urbanRoadRects = [];
   if (roadQuery !== 'off') {
-    const plots = [...new Map([...architecturePlots, ...buildingPlots].map(p => [p.id ?? `${p.x}:${p.z}:${p.width}:${p.depth}`, p])).values()];
+    // ponytail: spot-infill lots (spot-infill.js) stay out of the street planner, which is global: any new lot reshuffles side streets
+    // city-wide. They sit clear of every planned street (checked on the live scene), so no street crosses them; they get no access spur.
+    const plots = [...new Map([...architecturePlots, ...buildingPlots].filter(p => !p.id?.startsWith('spot-infill-')).map(p => [p.id ?? `${p.x}:${p.z}:${p.width}:${p.depth}`, p])).values()];
     const minX = Math.min(...plots.map(p => p.x - p.width / 2)), maxX = Math.max(...plots.map(p => p.x + p.width / 2));
     const toRect = (b) => { const c = Math.abs(Math.cos(b.ry || 0)), s = Math.abs(Math.sin(b.ry || 0)), x = (c * b.w + s * b.d) / 2, z = (s * b.w + c * b.d) / 2; return { x0: b.x - x, x1: b.x + x, z0: b.z - z, z1: b.z + z }; };
     const obstacleSources = [...list, ...distant.list, ...far.list];
