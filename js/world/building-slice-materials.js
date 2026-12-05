@@ -315,7 +315,7 @@ function materialSet(landmark,quality=!landmark) {
   const [map,normalMap,orm,emissiveMap]=quality?makeMaps(true):(legacyMaps??=makeMaps());
   const architecture=metricAtlas(new THREE.MeshStandardMaterial({name:'slice-architecture',vertexColors:true,map,normalMap,normalScale:new THREE.Vector2(.65,.65),roughnessMap:orm,metalnessMap:orm,roughness:1,metalness:1}), !landmark, quality);
   const glass=metricAtlas(new THREE.MeshStandardMaterial({name:landmark?'slice-glass-landmark':'slice-glass',vertexColors:true,map,roughness:.24,metalness:0,emissiveMap}),false,quality);
-  glass.userData={analyticReflection:true,glow:true,glowColor:new THREE.Color('#fff2dc'),glowK:1.05,uNight:night};
+  glass.userData={analyticReflection:true,glow:true,glowColor:new THREE.Color('#fff2dc'),glowK:REALISM?1.3:1.05,uNight:night}; // desktop: lit panes bright enough to catch the night bloom
   return {architecture,glass};
 }
 export function townhouseMaterials({ landmark = false } = {}) {

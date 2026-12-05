@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GLASS_REFLECTION } from './glass-reflection.js';
+import { SKY_REFLECTION } from './glass-reflection.js';
 import { streetEnvironment } from './streetscape-state.js';
 
 // Height and analytic slope share the same six impact sources in both shader stages.
@@ -56,7 +56,7 @@ export function createPlazaWater() {
           transformed.xz+=vec2(-sin(a),cos(a))*sway;
           transformed.y+=basinField(p2.xz,uPlazaTime).x*pow(t,8.0);
         }`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>'+common+'\nuniform float uPlazaNight;\n'+GLASS_REFLECTION)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>'+common+'\nuniform float uPlazaNight;\n'+SKY_REFLECTION)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if(vWater.x<.5){vec3 field=basinField(vBasin.xz,uPlazaTime);normal=normalize(mat3(viewMatrix)*vec3(-field.y,1.0,-field.z));}`)
       .replace('#include <opaque_fragment>', `
