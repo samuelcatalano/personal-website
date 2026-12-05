@@ -43,7 +43,7 @@ function setup(load, search = '') {
     updateMatrix() {}
   }
   const context = vm.createContext({ URL, URLSearchParams, location: { search },
-    ROAD: { padIn: 1 }, crowdPlan: () => [], GLTFLoader: class { loadAsync() { return load; } }, createIdleClip: () => ({ name: 'NPC_Idle' }), animationDue, createNpcPose: () => null,
+    ROAD: { padIn: 1 }, NPC_URL: 'file:///npc_pack.glb', crowdPlan: () => [], GLTFLoader: class { loadAsync() { return load; } }, createIdleClip: () => ({ name: 'NPC_Idle' }), animationDue, createNpcPose: () => null,
     buildNpcBodyAtlas: () => {}, installBodyTint: () => {}, // stage 1 body merge: the stub templates have no textured parts to merge
     SkeletonUtils: { clone: (root) => root },
     THREE: { CircleGeometry: class { rotateX() { return this; } dispose() {} }, MeshBasicMaterial: class { dispose() {} },

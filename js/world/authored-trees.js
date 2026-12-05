@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { streetEnvironment, STREET_WIND } from './streetscape-state.js';
 import { loadGlb } from './glb-loader.js';
+import { TREES_URL } from '../boot-assets.js';
 import { addTreeUnderstory } from './tree-understory.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const VERSION = '9';
 const FOLIAGE_CUTOFF = 0.42; // same cutoff as the exported leaf MASK (tools/vegetation/build_trees.py ALPHA_CUTOFF)
 const SOURCES = [
-  ['botanical', 'botanical-trees.glb', ['botanical-oak', 'botanical-plane', 'botanical-birch', 'botanical-spruce', 'botanical-ipe']],
+  ['botanical', TREES_URL, ['botanical-oak', 'botanical-plane', 'botanical-birch', 'botanical-spruce', 'botanical-ipe']],
 ];
 const rnd = (x, z, k) => { const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return s - Math.floor(s); };
 const REGIONAL_TREES = {
@@ -63,7 +63,7 @@ function setPaletteShader(material, kind) {
   };
   material.customProgramCacheKey = () => 'authored-tree-palette-' + kind + '-botanical-physical-2';
 }
-const urls = SOURCES.map(([, file]) => new URL(`../../assets/processed/vegetation/${file}?v=${VERSION}`, import.meta.url).href);
+const urls = SOURCES.map(([, url]) => url);
 
 function disposeRoots(roots) {
   const geometries = new Set(), materials = new Set(), textures = new Set();

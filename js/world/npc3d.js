@@ -5,12 +5,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { ROAD } from './layout.js';
 import { crowdPlan } from './crowd.js'; // read only: the crowd's people and paths
+import { NPC_URL } from '../boot-assets.js';
 import { createIdleClip } from './npc-idle.js';
 import { animationDue } from './npc-motion-state.js';
 import { createNpcPose } from './npc-pose.js';
 import { buildNpcBodyAtlas, installBodyTint, PLAIN_SUIT_TINT } from './npc-atlas.js';
 
-const GLB = new URL('../../assets/npc/npc_pack.glb?v=waist-1', import.meta.url).href;
 const QUERY = new URLSearchParams(location.search), NEAR = QUERY.has('npcnear'), SHOT = Number(QUERY.get('npcshot')) || 0; // debug only
 const QA = QUERY.get('qa') === '1', POOL_MAX_DISTANCE = +QUERY.get('npcfar') || (globalThis.innerWidth < 700 ? 160 : 260), FAR_ANIM = 60, FINE_DETAIL = 35, VIEW_MARGIN = 0.65, QA_EVENT_LIMIT = 256;
 const REDUCED = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; // read once at load
@@ -275,7 +275,7 @@ export async function createNpc3d(scene, { people, pts, stops, lookTargets = [],
   const plan = crowdPlan(stops, pts, 1017); // people.js seed: index i here is person i there
   let timer, expired = false;
   const gltf = await Promise.race([
-    new GLTFLoader().loadAsync(GLB).then((asset) => {
+    new GLTFLoader().loadAsync(NPC_URL).then((asset) => {
       if (expired) { disposeNpcObjects([asset.scene]); return null; }
       return asset;
     }).catch(() => null),

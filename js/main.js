@@ -5,6 +5,7 @@ import { initUI } from './ui.js';
 import { createIntro } from './intro.js';
 import { createAutoRide, travelMs } from './autoride.js';
 import { whenSettled, loadState, onLoadChange } from './world/load-progress.js';
+import { preloadBootAssets } from './boot-assets.js';
 import { introState } from './intro-state.js';
 import { makePostcard, download } from './postcard.js';
 import { setEnabled } from './audio/engine.js';
@@ -204,6 +205,7 @@ const beginWorld = (showIntro = false) => {
   if (!canRender3d) { document.body.classList.add('no-webgl'); return; }
   document.body.classList.remove('summary-mode', 'no-webgl');
   document.body.classList.add('world-loading');
+  if (matchMedia('(min-width: 768px)').matches) preloadBootAssets(); // ponytail: desktop only, phones keep the old load order (mobile work is paused)
   if (showIntro) intro.start();
   import('./world/scene.js')
     .then((m) => m.createWorld(document.getElementById('world'), stops, {
