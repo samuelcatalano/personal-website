@@ -57,7 +57,7 @@ function lightCharacter(root, figure) {
   };
 }
 
-export function buildFigure(onReady = () => {}, { reducedMotion = false } = {}) {
+export function buildFigure(onReady = () => {}, { reducedMotion = false, prepare = async () => {} } = {}) {
   const figure = new THREE.Group();
   const material = new THREE.MeshLambertMaterial({ transparent: true, opacity: 0, alphaTest: 0.3, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.55 });
   const body = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH, HEIGHT).translate(0, HEIGHT / 2, 0), material);
@@ -95,12 +95,13 @@ export function buildFigure(onReady = () => {}, { reducedMotion = false } = {}) 
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), bounds = new THREE.Sphere(new THREE.Vector3(), HEIGHT * .7);
   let waveAction = null;
   const onLoop = (event) => { if (event.action === waveAction && greeting.visible) greeting.sequence++; };
-  let requested = false, closed = false, library = null, actor = null, light = null, lookChain = [], lookYaw = 0, lookUp = 0;
+  let requested = false, early = false, ready = false, closed = false, library = null, actor = null, light = null, lookChain = [], lookYaw = 0, lookUp = 0;
   const parentTurn = new THREE.Quaternion(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), side = new THREE.Vector3();
+  figure.userData.preload = () => { early = true; }; // load and paint on the next update, whatever the distance
   figure.userData.update = (dt, camera, night = 0) => {
     figure.getWorldPosition(at);
     const dx = camera.position.x - at.x, dz = camera.position.z - at.z, distance = Math.hypot(dx, dz);
-    if (!requested && distance < LOAD_WITHIN) {
+    if (!requested && (early || distance < LOAD_WITHIN)) {
       requested = true;
       // ponytail: one character, always LOD0; add LODs back if a low-end device struggles with 28k triangles.
       loadReferenceNpcAssets({ levels: [0] }).then((assets) => {
@@ -123,7 +124,9 @@ export function buildFigure(onReady = () => {}, { reducedMotion = false } = {}) 
           const bone = actor.root.getObjectByName(name);
           return { bone, share, rest: bone.quaternion.clone() };
         });
-        onReady();
+        // Stays hidden until its shader programs exist (it loads well before it is in render range), so the first draw does not compile mid-frame.
+        actor.root.visible = false;
+        prepare(figure).finally(() => { ready = true; onReady(); });
       }).catch((error) => {
         console.warn('Reference character unavailable; showing the Memoji', error);
         if (!closed) showMemoji();
@@ -131,11 +134,11 @@ export function buildFigure(onReady = () => {}, { reducedMotion = false } = {}) 
     }
     if (!actor) return;
     light.set(night);
-    actor.root.visible = distance < RENDER_WITHIN;
+    actor.root.visible = ready && distance < RENDER_WITHIN;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     bounds.center.copy(at).y += HEIGHT / 2;
-    const visible = !!waveAction && distance < 60 && frustum.intersectsSphere(bounds), entering = visible && !greeting.visible;
+    const visible = ready && !!waveAction && distance < 60 && frustum.intersectsSphere(bounds), entering = visible && !greeting.visible;
     greeting.visible = visible;
     if (entering) {
       if (!reducedMotion) { waveAction.reset().play(); actor.mixer.update(0); }

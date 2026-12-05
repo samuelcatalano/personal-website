@@ -25,7 +25,7 @@ import { upgradeTowerBridge, towerBridgeForced } from './towerbridge-asset.js';
 import { upgradeMasp, maspForced } from './masp-asset.js';
 import { authoredLandmarksForced, upgradeAuthoredLandmark, upgradeLondonEye } from './authored-landmarks.js';
 import { resetFloodlights } from './building-slice-materials.js';
-import { onLoadChange } from './load-progress.js';
+import { onLoadChange, whenSettled } from './load-progress.js';
 import { polishLandmarkMaterials } from './landmark-materials.js';
 import { createLandmarkEnv } from './landmark-env.js';
 import { towerGlass, towerFacades } from './building-kit.js';
@@ -451,7 +451,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const ambient = createAmbient(scene, { curve, pts, stops, reducedMotion, tunnel: routeTunnel, dip: swapTunnel });
   units.push(ambient, createParked(scene, { curve, pts, stops, pilotCrossings }));
   const bridgeCars = createUnderpassTraffic(underpass.passes, { reducedMotion }); scene.add(bridgeCars.group);
-  const figure = buildFigure(wake, { reducedMotion });
+  const figure = buildFigure(wake, { reducedMotion, prepare: (root) => prepareShaders(root).then(() => uploadTextures(root)) });
   const end = curve.getPointAt(1), endTan = curve.getTangentAt(1), near = new THREE.Vector3(-endTan.z, 0, endTan.x).normalize();
   // ponytail: chosen at load; the phone's panel would cover the desktop corner, so it stays nearer the bus.
   const [spotT, spotN] = matchMedia('(max-width: 767px)').matches ? [7, 6] : [9.66, 4.24]; // desktop: the owner's plaza spot, 1.6 m inward so the closer closing shot keeps him off the frame edge
@@ -542,6 +542,22 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     applyView();
     return true;
   };
+  // Tone mapping and colour space are part of a shader program's key and depend on the render target. The composer draws into a target,
+  // so programs must be linked with it bound: linked against the screen, materials link again on their first draw.
+  function linkPrograms(root) {
+    const target = renderer.getRenderTarget(); renderer.setRenderTarget(post.composer.renderTarget1);
+    const linked = renderer.compileAsync(root, camera, scene); // the programs are built before it returns, so the target goes straight back
+    renderer.setRenderTarget(target);
+    return linked.catch(() => {});
+  }
+  // three.js reads a program's logs and uniforms on its first draw: synchronous GPU round trips that stall mid-drive. Pay them ahead of that draw.
+  function warmPrograms() { for (const program of renderer.info.programs) program.getUniforms(); }
+  // Link and warm a root's programs ahead of its first draw. ponytail: desktop only, phones keep linking on first draw (mobile work is paused).
+  function prepareShaders(root) { return mobile ? Promise.resolve() : linkPrograms(root).then(warmPrograms); }
+  // Send a hidden root's textures to the GPU now rather than on its first draw. Desktop only, as above.
+  function uploadTextures(root) {
+    if (!mobile) root.traverse((o) => { for (const material of [o.material ?? []].flat()) for (const value of Object.values(material)) if (value?.isTexture) renderer.initTexture(value); });
+  }
   const resize = () => {
     mobile = innerWidth < 768;
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1 : 1.5));
@@ -757,7 +773,15 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const cloudShadows = createCloudShadows(scene);
   landmarksReady = true;
   resize();
-  await renderer.compileAsync(scene, camera).catch(() => {}); // link the visible materials' programs before world-ready; ponytail: visible objects only, hidden LOD/kit materials still compile on first show
+  if (mobile) await renderer.compileAsync(scene, camera).catch(() => {}); // phones: as before
+  else await prepareShaders(scene); // behind the loading screen, hidden objects included
+  // Most of the vehicle fleet arrives after this and would link on its first draw: once the loads settle, prepare whatever came in.
+  // The closing character paints its textures when it loads: on desktop that happens now, behind the intro, not mid-drive. Phones keep loading it near the end.
+  whenSettled().then(() => {
+    if (disposed) return;
+    if (!mobile) { figure.userData.preload(); wake(); }
+    return prepareShaders(scene);
+  });
   return {
     get raining() { return raining; },
     get routeS() { return routeS; }, // where the bus is on the route, in stops, on the same fine knots as the picture: the sound driver times the plane from it
