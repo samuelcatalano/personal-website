@@ -39,6 +39,7 @@ import { createWetSurfaces } from './wet-surfaces.js';
 import { createCloudShadows } from './cloud-shadows.js';
 import { createSky, EXPOSURE, SUN_DIR } from './sky.js';
 import { createWater } from './water.js';
+import { markReflective } from './ssr.js';
 import { towerPierBounds } from './water-math.js';
 import { createPavementHeight, createPedestrianSpace } from './spatial-mask.js';
 import { createAmbient } from './ambient.js';
@@ -502,6 +503,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     reducedMotion, piers, boats, reflectRoots, bankPlots: architecturePlots, cover: weatherCover,
   });
   scene.add(water.mesh);
+  [[water.mesh.material, 'clamp(fres * 1.1 + uFloor, 0.0, 0.9) * bodyShow'], ...[...wetSurfaces.materials].map((m) => [m, 'wetPuddle * 0.85 + wetMask * wetRoad * 0.12'])].forEach(([m, w]) => markReflective(m, w)); // ssr.js: each surface's own reflection weight
   if (water.bankReflection) scene.add(water.bankReflection);
   ambient.boatsReady.then(() => {
     if (disposed) return;

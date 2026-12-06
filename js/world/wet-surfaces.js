@@ -205,6 +205,7 @@ export function createWetSurfaces(scene, { lamps = [], kerbs = [], reducedMotion
   state.uWetAnimate.value = reducedMotion ? 0 : 1;
   let disposed = false;
   return {
+    materials, // ground materials carrying the puddle code (ssr.js flags their reflectivity)
     reflect(renderer, camera, tier, skyObjects = []) {
       // WebGL rejects framebuffer feedback even behind a uniform-disabled shader branch.
       state.uWetReflection.value = null; state.uWetReflect.value = 0; activate();

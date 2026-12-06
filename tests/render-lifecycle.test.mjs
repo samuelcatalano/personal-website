@@ -30,12 +30,27 @@ test('postprocessing releases each pass and composer once', () => {
   const passes = [];
   class Pass { constructor() { this.disposals = 0; passes.push(this); } dispose() { this.disposals++; } }
   class ShaderPass extends Pass { constructor(shader) { super(); this.uniforms = shader.uniforms; } }
-  class Composer { constructor(_renderer, target) { this.targets = [target, new Target()]; this.passes = []; this.disposals = 0; Composer.instance = this; } addPass(pass) { this.passes.push(pass); } dispose() { this.disposals++; this.targets.forEach(target => target.dispose()); } }
+  class Composer { constructor(_renderer, target) { this.targets = [target, new Target()]; this.passes = []; this.disposals = 0; Composer.instance = this; } addPass(pass) { this.passes.push(pass); } insertPass(pass, i) { this.passes.splice(i, 0, pass); } dispose() { this.disposals++; this.targets.forEach(target => target.dispose()); } }
   class Target { dispose() { this.disposals = (this.disposals ?? 0) + 1; } }
-  class Vector2 { constructor(x = 1, y = 1) { Object.assign(this, { x, y }); } }
+  class Vector2 { constructor(x = 1, y = 1) { Object.assign(this, { x, y }); } set() { return this; } }
   class Vector3 {}
-  const c = load('post', { createLensDrops: () => ({ pass: new Pass(), setSize() {}, update() {}, dispose() {} }), THREE: { Vector2, Vector3, WebGLRenderTarget: Target, DepthTexture: class {}, HalfFloatType: 1, ShaderMaterial: class {}, Color: class {} }, EffectComposer: Composer, Pass, FullScreenQuad: class { dispose() {} render() {} }, RenderPass: Pass, AOPass: Pass, ShaderPass, UnrealBloomPass: Pass, OutputPass: Pass, URLSearchParams });
+  class Color { copy() { return this; } }
+  const FullScreenQuad = class { dispose() {} render() {} };
+  const THREE = { Vector2, Vector3, WebGLRenderTarget: Target, DepthTexture: class {}, HalfFloatType: 1, ShaderMaterial: class { dispose() {} }, Color };
+  const { createNeuralLook } = load('neural-look', { THREE, Pass, FullScreenQuad });
+  const c = load('post', { createLensDrops: () => ({ pass: new Pass(), setSize() {}, update() {}, dispose() {} }), THREE, EffectComposer: Composer, Pass, FullScreenQuad, RenderPass: Pass, AOPass: Pass, ShaderPass, UnrealBloomPass: Pass, OutputPass: Pass, URLSearchParams, createNeuralLook,
+    createSSR: (composer, neural) => { const p = new Pass(); composer.insertPass(p, composer.passes.indexOf(neural.look)); return p; } });
   const post = c.createPost({ getSize: () => new Vector2(), getPixelRatio: () => 1 }, {}, {});
+  // depth tap right after the scene render, HDR look just before bloom, film grain last (it takes renderToScreen)
+  const list = Composer.instance.passes, { tap, look, film } = post.passes.neural;
+  assert.equal(list[1], tap);
+  assert.equal(list.indexOf(look), list.indexOf(post.passes.bloom) - 1);
+  assert.equal(list.at(-1), film);
+  assert.equal(list[list.indexOf(look) - 1], post.passes.ssr); // reflections land before the look pass and bloom
+  // the display-space grade lives inside the film pass: no extra full-screen pass of its own
+  assert.ok(!list.some(p => p instanceof ShaderPass));
+  assert.deepEqual(['uSat', 'uContrast', 'uWarm'].filter(k => k in film.uniforms), ['uSat', 'uContrast', 'uWarm']);
+  assert.deepEqual([tap, look, film].map(p => p.constructor.name), ['DepthTap', 'NeuralLookPass', 'NeuralFilmPass']); // ?perf keys
   post.dispose(); post.dispose();
   assert.equal(Composer.instance.disposals, 1);
   assert.ok(Composer.instance.targets.every(target => target.disposals === 1));

@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { AOPass } from './ao-pass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createLensDrops } from './lens-drops.js';
+import { createNeuralLook } from './neural-look.js';
+import { createSSR } from './ssr.js';
 const SunRays = {
   uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uStrength: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -61,19 +62,6 @@ class SunRaysHalf extends Pass {
   }
   dispose() { super.dispose(); this.rays.dispose(); this.raysQuad.dispose(); this.addQuad.dispose(); }
 }
-// Restrained display-space grade keeps facade detail without pushing the distant city forward.
-const Grade = {
-  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.18 }, uContrast: { value: 1.07 }, uWarm: { value: new THREE.Vector3(1.03, 1.0, 0.95) } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSat, uContrast; uniform vec3 uWarm; varying vec2 vUv;
-void main(){
-vec4 c = texture2D(tDiffuse, vUv);
-float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
-vec3 g = mix(vec3(l), c.rgb, uSat);
-g = (g - 0.5) * uContrast + 0.5;
-gl_FragColor = vec4(clamp(g * uWarm, 0.0, 1.0), c.a);
-}`,
-};
 export function createPost(renderer, scene, camera, { tier = 'high', sun } = {}) {
   const size = renderer.getSize(new THREE.Vector2());
   // Keep edge coverage when desktop drops to medium; only the heavy passes should lose detail.
@@ -94,17 +82,19 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun } = {})
   lens.setSize(size.x * pr, size.y * pr);
   composer.addPass(lens.pass);
   composer.addPass(new OutputPass());
-  const grade = new ShaderPass(Grade); composer.addPass(grade);
+  const neural = createNeuralLook(composer, bloom, camera, { scene, sun }); // always on: depth tap, HDR look before bloom, grade and film last
+  const ssr = tier === 'high' ? createSSR(composer, neural, camera) : null; // river and puddle reflections of the on-screen city
+  const grade = neural.film.uniforms; // the display-space grade runs inside the film pass
   const v = new THREE.Vector3();
   let disposed = false;
   const post = {
     tier,
     composer, // read by the ?perf timing hook
     dispose() { if (disposed) return; disposed = true; lens.dispose(); composer.passes.forEach((pass) => pass.dispose()); composer.dispose(); },
-    passes: { ao: heavy.find((p) => p instanceof AOPass) ?? null, rays, bloom, grade }, // read by the QA probes (?qa)
+    passes: { ao: heavy.find((p) => p instanceof AOPass) ?? null, rays, bloom, neural, ssr }, // read by the QA probes (?qa)
     setSize(w, h) { post.setTier(post.tier); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); const r = renderer.getPixelRatio(); lens.setSize(w * r, h * r); },
-    setRain(v) { lens.update(v); },
-    setFocus(d) { post.passes.ao?.setFocus(d); },
+    setRain(v) { lens.update(v); neural.setRain(v); },
+    setFocus(d) { post.passes.ao?.setFocus(d); neural.setFocus(post.passes.ao ? d : 0); }, // no AO, no depth of field to protect
     setTier(t) {
       post.tier = t;
       heavy.forEach((p) => { p.enabled = t === 'high'; });
@@ -118,11 +108,12 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun } = {})
       }
       const day = sun ? Math.min(1, sun.intensity / 2.4) : 1; // night keeps its own cool palette
       // ponytail: key intensity approximates time of day; no additional exposure pass.
-      grade.uniforms.uContrast.value = 1.015 + 0.025 * day;
-      grade.uniforms.uSat.value = 1 + 0.08 * day; grade.uniforms.uWarm.value.set(1 + 0.015 * day, 1, 1 - 0.02 * day);
+      grade.uContrast.value = 1.015 + 0.025 * day;
+      grade.uSat.value = 1 + 0.08 * day; grade.uWarm.value.set(1 + 0.015 * day, 1, 1 - 0.02 * day);
       bloom.strength = 0.10 + 0.10 * (1 - day); // night halo on lamps and lit windows; day keeps the restrained 0.10
       // night: lamps and lit panes reach the threshold and the halo spreads wider; day stays at 0.95 and 0.2
       bloom.threshold = 0.95 - 0.18 * (1 - day); bloom.radius = 0.2 + 0.15 * (1 - day);
+      neural.update();
       composer.render(dt);
     },
   };
