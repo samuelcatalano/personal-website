@@ -882,3 +882,36 @@ body.ui-hidden #stop-request, body.intro-on #stop-request { display: none; }
 #toast[hidden] { display: none; }
 body.ui-hidden #toast { bottom: 76px; }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+
+/* closing transit diagram (js/transit-map.js): desktop only, a card in the column right of Wembley's arch, at the last stop */
+.transit { display: none; }
+@media (min-width: 1024px) {
+  .transit { display: block; position: fixed; top: 92px; right: 24px; width: 236px; box-sizing: border-box; padding: 14px 12px 12px; z-index: 2; pointer-events: none;
+    background: var(--card); border-radius: var(--surface-radius); box-shadow: var(--surface-shadow); opacity: 0; translate: 0 -8px; transition: opacity .4s ease, translate .4s ease; }
+  .transit.on { opacity: 1; translate: 0 0; }
+  .transit svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .transit .track { fill: none; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .transit .track.br { stroke: var(--br); }
+  .transit .track.uk { stroke: var(--uk); }
+  .transit .track.gap { stroke: var(--muted); stroke-width: 3; stroke-dasharray: 2 6; stroke-dashoffset: 0; opacity: 0; }
+  .transit .st { opacity: 0; }
+  .transit .tick { stroke-width: 4; }
+  .transit .br .tick { stroke: var(--br); }
+  .transit .uk .tick { stroke: var(--uk); }
+  .transit circle { fill: var(--card); stroke: var(--ink); stroke-width: 3.5; }
+  .transit circle.now { fill: var(--uk); stroke: var(--card); }
+  .transit text { dominant-baseline: central; fill: var(--muted); font: 600 13px var(--sans); }
+  .transit .city { fill: var(--ink); font: 400 15px var(--display); }
+  .transit .st:has(.now) .yr { fill: var(--accent); font-weight: 800; }
+  .transit.on .track { stroke-dashoffset: 0; }
+  .transit.on .track.gap, .transit.on .st { opacity: 1; }
+  body.ui-hidden .transit, body.no-webgl .transit, body.summary-mode .transit { display: none; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .transit.on .track.br { transition: stroke-dashoffset 1.1s ease-in-out .4s; }
+  .transit.on .track.gap { transition: opacity .3s ease 1.5s; }
+  .transit.on .track.uk { transition: stroke-dashoffset 1.6s ease-in-out 1.8s; }
+  .transit.on .st { transition: opacity .3s ease calc(.4s + var(--i) * .22s); }
+  .transit.on circle.now { animation: transit-now 1.6s ease-in-out 3.6s infinite; transform-box: fill-box; transform-origin: center; }
+}
+@keyframes transit-now { 50% { transform: scale(1.3); } }

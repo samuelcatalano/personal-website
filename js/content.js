@@ -36,6 +36,22 @@ export const boardFor = (stop, lang) => {
   const name = t.title.split(' — ')[0];
   return [stop.year.slice(-2), name.length > 14 ? name.split(' ')[0] : name]; // ponytail: first word when long; fine for the current names
 };
+// The closing transit diagram: the journey stops as one line, placed by the city he lived in (Tribal is a London job
+// taken while still in Glasgow). The start and each move are interchanges and carry the city's name; the current job is
+// "now"; every station shows its year. level 1 = the Glasgow branch.
+export const transitLine = (lang) => {
+  const ui = i18n[lang].ui, cityOf = { 'São Paulo': 'sp', London: 'ldn', Glasgow: 'gla' };
+  let city = null;
+  return stops.filter((s) => s.section === 'journey').map((s) => {
+    const first = city === null || s.milestone || s.id === 'move';
+    if (first) city = cityOf[i18n.en.stops[s.id].place];
+    const c = city;
+    return {
+      id: s.id, country: s.country, level: c === 'gla' ? 1 : 0, kind: s.current ? 'now' : first ? 'interchange' : 'station',
+      year: s.current ? `${s.year} – ${ui.ongoing}` : s.year, city: first ? ui.cities[c] : '',
+    };
+  });
+};
 // The year a stop shows. A stop that is still going (current: Tribal) reads "2024 – now/hoje"; the stored year stays a number, because it orders the route and dates the tools.
 export const yearText = (st, ui) => (st.current && ui ? `${st.year} – ${ui.ongoing}` : st.year);
 // The same year as HTML for narrow spots (journey list, intro timeline): "now" stacks under the year instead of wrapping mid-phrase.
