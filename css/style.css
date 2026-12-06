@@ -383,6 +383,7 @@ body.intro-arrive :is(.bar, .panel, #ui-restore) { animation: ui-arrive .8s ease
 body.no-webgl { background: linear-gradient(var(--sky), var(--sky2) 70%, #829078 70%); }
 body.no-webgl #world { display: none; }
 body:is(:not(.world-ready), .no-webgl) :is([data-photo], .postcard-card) { display: none; }
+@media (max-width: 1023.98px) { [data-ticket] { display: none; } } /* the ticket counts stops on desktop only; phones keep the shipped recap */
 /* Journey as a line diagram: one node per stop, green line in Brazil, red in the UK, an interchange where the line changes (the move to London) */
 .stops { list-style: none; margin: 20px 0 0; padding: 0; }
 .stops li { position: relative; --seg: var(--uk); }
@@ -806,6 +807,7 @@ body.ui-hidden #stop-request, body.intro-on #stop-request { display: none; }
 .postcard-preview[hidden] { display: none; }
 .postcard-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .postcard-card .postcard-btn { border-radius: 0; }
+.postcard-card .postcard-btn + .postcard-btn { border-top: 1px solid var(--line); }
 .nav-found { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 
 /* Desktop only: passport stamps, the validated stamp and 14px panel copy. Mobile is paused and its shipped rules are unchanged. */

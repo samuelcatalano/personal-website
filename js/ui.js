@@ -46,6 +46,7 @@ const nextButton = (t, seenSet, at) => { // desktop: the career stop after the o
 };
 export const routeStrip = (t, route) => `<ol class="route-strip" aria-label="${t.ui.recap.route}">${stops.map((st, i) => (st.section === 'journey' ? `<li class="${st.country.toLowerCase()}${route.seen.has(i) ? ' seen' : ''}"><span class="sr-only">${t.stops[st.id].title}: ${route.seen.has(i) ? t.ui.recap.visited : t.ui.recap.notVisited}</span></li>` : '')).join('')}</ol>`;
 const camera = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h3l1.5-2h7L17 7h3v12H4z"/><circle cx="12" cy="12.5" r="3.5"/></svg>';
+const ticketIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M15 7v10" stroke-dasharray="2 2"/></svg>';
 const recap = (t, route) => { // the return ticket: the route as a strip of stops, the passport stamps on the stub, then the postcard of the last view
   const r = t.ui.recap, cityKeys = Object.keys(t.ui.cities), reached = journeySeenCount(route.seen);
   const line = !reached ? r.skipped.replace('{total}', journeyTotal) : reached === journeyTotal ? t.ui.finishComplete.replace('{total}', journeyTotal) : t.ui.finishContinue.replace('{count}', reached).replace('{total}', journeyTotal);
@@ -58,7 +59,8 @@ const recap = (t, route) => { // the return ticket: the route as a strip of stop
     </div>
   </section>
   <div class="postcard-card"><figure class="postcard-preview" data-postcard-preview${postcardUrl ? '' : ' hidden'}><img src="${postcardUrl}" alt="" width="320" height="200" decoding="async" draggable="false"></figure>
-    <button type="button" class="postcard-btn" data-photo-link>${camera}${t.ui.photo}</button></div>
+    <button type="button" class="postcard-btn" data-photo-link>${camera}${t.ui.photo}</button>
+    <button type="button" class="postcard-btn" data-ticket>${ticketIcon}${t.ui.ticket.save}</button></div>
   ${reached ? `<p class="recap-reset"><button type="button" class="linkish" data-reset>${t.ui.reset}</button></p>` : ''}`;
 };
 // ponytail: innerHTML from static content.js only
@@ -460,6 +462,15 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     say,
     discover,
     stamps: () => [...cities].map((c) => i18n[prefs.lang].ui.cities[c]),
+    ticket() { // what the return ticket PNG shows (postcard.js makeTicket): the stops this visit reached, and the cities they are in
+      const L = i18n[prefs.lang], t = L.ui, count = journeySeenCount(seen), reached = [...seen].filter((i) => stops[i].section === 'journey');
+      return {
+        lang: prefs.lang, seen: new Set(reached.map((i) => stops[i].id)), count, total: journeyTotal,
+        stamps: Object.keys(t.cities).filter((c) => reached.some((i) => cityOf(stops[i]) === c)).map((c) => t.cities[c]),
+        board: `${routeNo()} ${t.led.end}`.toUpperCase(), title: t.recap.title, name: L.sections.hero.title, role: L.sections.hero.role,
+        stopsLabel: t.recap.stops, citiesLabel: t.recap.cities, validated: count === journeyTotal ? t.intro.validated.replace('{time}', clockNow()) : '',
+      };
+    },
     caption: () => `${routeNo()} · ${baseText()}`.toUpperCase(),
     speaking: whenDone,
     callingAt() { // the first sound of the ride: "This is the 83, calling at São Paulo, London and Glasgow"

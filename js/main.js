@@ -8,7 +8,7 @@ import { createAutoRide, travelMs } from './autoride.js';
 import { whenSettled, loadState, onLoadChange } from './world/load-progress.js';
 import { preloadBootAssets } from './boot-assets.js';
 import { introState } from './intro-state.js';
-import { makePostcard, download } from './postcard.js';
+import { makePostcard, makeTicket, download } from './postcard.js';
 import { setEnabled } from './audio/engine.js';
 import { createOnboarding } from './onboarding/controller.js';
 const n = stops.length;
@@ -140,6 +140,18 @@ photoBtn.addEventListener('click', async () => {
     toast((document.documentElement.lang.startsWith('pt') ? i18n.pt : i18n.en).ui.photoSaved);
     ui.discover('postcard');
   } catch (err) { console.warn('postcard failed:', err); } finally { photoBtn.disabled = false; }
+});
+// The return ticket's second button (desktop): the route as a PNG to share. It draws no 3D view.
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest?.('[data-ticket]');
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const d = ui.ticket();
+    download(await makeTicket(d, location.host + location.pathname.replace(/\/$/, '')), 'samuel-catalano-route-83.png');
+    sound?.shutter();
+    toast(i18n[d.lang].ui.ticket.saved);
+  } catch (err) { console.warn('ticket failed:', err); } finally { btn.disabled = false; }
 });
 // Sound is on by default; the visitor's choice is remembered on this device. The driver module loads on first use.
 const soundBtn = document.querySelector('[data-sound]');
