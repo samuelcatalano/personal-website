@@ -917,3 +917,35 @@ body.ui-hidden #toast { bottom: 76px; }
   .transit.on circle.now { animation: transit-now 1.6s ease-in-out 3.6s infinite; transform-box: fill-box; transform-origin: center; }
 }
 @keyframes transit-now { 50% { transform: scale(1.3); } }
+
+/* developer view (js/devmode.js, key D): desktop only, a card in the right column. It takes the transit card's place while
+   open; the theme tokens carry it through day and night, and the bar (z 5) and its menus stay above it. */
+.dev, .dev-link { display: none; }
+@media (min-width: 1024px) {
+  .dev-link { display: block; margin: 12px 0 0; }
+  .dev { --ok: var(--br); display: block; position: fixed; top: 92px; right: 24px; z-index: 3; width: 332px; max-height: calc(100vh - 116px); overflow: auto; box-sizing: border-box;
+    padding: 0 0 14px; background: var(--card); color: var(--ink); border-radius: var(--surface-radius); box-shadow: var(--surface-shadow); font: 13px/1.4 var(--sans); }
+  body.theme-night .dev { --ok: #6fcf97; } /* the brand green is under 4.5:1 on the night card */
+  body.dev-on .transit { display: none; }
+  .dev-head { display: flex; align-items: center; gap: 10px; padding: 12px 10px 12px 16px; border-bottom: 2px dashed var(--line); } /* the ticket's perforation */
+  .dev-head h2 { flex: 1; margin: 0; font: 400 19px/1.2 var(--display); }
+  .dev-close { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--control-radius); background: none; color: var(--muted); cursor: pointer; }
+  .dev-close:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+  .dev-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dev-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 12px; margin: 0; padding: 14px 16px 12px; }
+  .dev-grid dt { font: 600 11px/1.3 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .dev-grid dd { margin: 3px 0 0; font: 700 20px/1.15 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dev-grid dd.smooth { color: var(--ok); }
+  .dev-grid dd.heavy { color: var(--accent); }
+  .dev-grid dd.idle { color: var(--muted); }
+  .dev-spark { display: block; width: calc(100% - 32px); height: 52px; margin: 2px 16px 0; overflow: visible; }
+  .dev-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .dev-spark line { stroke: var(--line); stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+  .dev-axis { display: flex; justify-content: space-between; gap: 12px; margin: 6px 16px 0; font: 600 11px/1.3 var(--sans); color: var(--muted); }
+  .dev-rows { display: grid; gap: 7px; margin: 12px 16px 0; padding: 12px 0 0; list-style: none; border-top: 1px solid var(--line); }
+  .dev-rows li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .dev-rows span { color: var(--muted); }
+  .dev-rows b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+  .dev-rows b.busy { color: var(--accent); }
+  .dev-hint { margin: 12px 16px 0; font-size: 12px; color: var(--muted); }
+}

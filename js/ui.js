@@ -116,7 +116,7 @@ function sectionHTML(section, t, active, tool = null, route = { seen: new Set(),
       <p class="footer">${t.ui.footer} <button type="button" class="linkish" data-credits>${t.ui.credits.link}</button></p>`;
   }
 }
-export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {}, onFocusStop = () => {} }) {
+export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {}, onFocusStop = () => {}, onDev = () => {} }) {
   const prefs = loadPrefs(store(), { lang: navigator.language });
   const panel = document.getElementById('panel'), announce = document.getElementById('announce');
   const options = document.querySelector('[data-options]');
@@ -385,7 +385,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     if (e.target.closest('[data-credits]')) { // credits and licences for the third-party models
       const c = i18n[prefs.lang].ui.credits, d = document.getElementById('credits');
       d.innerHTML = `<h2 id="credits-title">${c.title}</h2><p>${c.intro}</p><ul class="credit-list">${credits.map(x => `<li><b>${x.name}</b> ${x.url ? `<a href="${x.url}" target="_blank" rel="noopener">${x.author}</a>` : x.author} · <a href="${x.lic[1]}" target="_blank" rel="noopener">${x.lic[0]}</a></li>`).join('')}</ul>
-        <h3>${c.built}</h3><ul>${c.items.map(i => `<li>${i}</li>`).join('')}</ul><form method="dialog"><button class="close" autofocus>${c.close}</button></form>`;
+        <h3>${c.built}</h3><ul>${c.items.map(i => `<li>${i}</li>`).join('')}</ul><p class="dev-link"><button type="button" class="linkish" data-dev>${i18n[prefs.lang].ui.dev.open}</button></p><form method="dialog"><button class="close" autofocus>${c.close}</button></form>`;
       d.showModal();
       return;
     }
@@ -440,6 +440,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     if (e.target.closest('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (document.body.classList.contains('intro-on') || document.querySelector('dialog[open]')) return; // the intro and the credits own the keys while open
     if (e.key === 'h' || e.key === 'H') { setHidden(!document.body.classList.contains('ui-hidden')); return; }
+    if (e.key === 'd' || e.key === 'D') { if (!e.repeat) onDev(); return; } // the developer view (main.js loads it)
     if (e.key === 'Escape' && document.body.classList.contains('ui-hidden')) { setHidden(false); return; }
     if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) { // the arrows scroll like the mouse wheel: a press moves the page one notch, a held key keeps it rolling (main.js eases it in and out)
       const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;

@@ -101,7 +101,10 @@ const goto = (i) => {
   unlock = setTimeout(lock.clear, 8000); // ponytail: 8 s covers the slowest observed jump (~6 s); make it distance-based if routes grow
 };
 const hash = location.hash.slice(1); // read before the UI rewrites it
-const ui = initUI({ onGoto: goto, onHold: hold, onNudge: nudge, onTheme: (t) => world?.setTheme(t), onFocusStop: (list) => world?.highlight(list.map((i) => stops[i].id)) });
+// Developer view: D, or the button in Credits, opens live telemetry of the 3D city. Desktop only; the module loads on first use.
+const devView = () => { if (world && matchMedia('(min-width: 1024px)').matches) import('./devmode.js').then((m) => m.toggle(world)); };
+document.addEventListener('click', (e) => { if (e.target.closest?.('[data-dev]')) { document.getElementById('credits')?.close(); devView(); } });
+const ui = initUI({ onGoto: goto, onHold: hold, onNudge: nudge, onTheme: (t) => world?.setTheme(t), onFocusStop: (list) => world?.highlight(list.map((i) => stops[i].id)), onDev: devView });
 for (const ev of ['wheel', 'touchstart']) addEventListener(ev, () => { glideId++; holdDir = 0; holdSpeed = 0; lock.clear(); }, { passive: true });
 const autoBtn = document.querySelector('[data-auto]'), quickBtn = document.querySelector('[data-quick]'), stopBtn = document.getElementById('stop-request');
 let quick = false;
@@ -110,7 +113,7 @@ const ride = createAutoRide({
   dwell: () => (quick ? 1600 : 3400), // quick tour with reduced motion: every stop, snapped, 1.6 s each
   cruise: () => quick && !reducedMotion, // quick tour: one steady pass over the whole route (no stops)
   hold: () => ui.speaking(),
-  keep: (e) => !!e.target?.closest?.('#stop-request, .ob') || (e.type === 'keydown' && (e.key === 'b' || e.key === 'B')),
+  keep: (e) => !!e.target?.closest?.('#stop-request, .ob, #dev') || (e.type === 'keydown' && ['b', 'B', 'd', 'D'].includes(e.key)), // B requests a stop; D and the developer view leave the ride running
   onState: (on) => { autoBtn.setAttribute('aria-pressed', String(on && !quick)); quickBtn.setAttribute('aria-pressed', String(on && quick)); stopBtn.hidden = !on || quick; }, instant: reducedMotion,
 });
 // "Request stop" (button or B) while the full auto-ride runs: the bus lingers at the next stop, like a pulled cord
@@ -239,14 +242,14 @@ const beginWorld = (showIntro = false) => {
       reducedMotion, onProgress: follow, onPick: (id) => (id === 'bus' ? ui.say('horn') : goto(stops.findIndex((s) => s.id === id))),
     }))
     .then(async (w) => {
-      world = w; w.setProgress(progress); w.setTheme(ui.theme); showBoard(); document.body.classList.add('world-ready');
+      world = w; w.setProgress(progress); w.setTheme(ui.theme); showBoard(); document.body.classList.add('world-ready'); performance.mark('world-ready'); // the developer view reads both marks
       await new Promise((resolve) => {
         const frame = () => requestAnimationFrame(() => requestAnimationFrame(resolve));
         frame(); setTimeout(resolve, 250);
       });
       if (showIntro) { logIntroTiming('first scene ready'); intro.ready(); logIntroTiming('CTA enabled'); }
       else introState.ready();
-      whenSettled().then(() => { document.body.classList.add('world-settled'); introState.ready(); logIntroTiming('all assets loaded'); if (showIntro && intro.active) ui.readyToDepart(); });
+      whenSettled().then(() => { document.body.classList.add('world-settled'); performance.mark('world-settled'); introState.ready(); logIntroTiming('all assets loaded'); if (showIntro && intro.active) ui.readyToDepart(); });
     })
     .catch((err) => { console.warn('3D world unavailable:', err); if (showIntro) intro.dismiss(); document.body.classList.add('no-webgl', 'summary-mode'); });
 };

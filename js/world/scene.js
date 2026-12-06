@@ -644,12 +644,19 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     if (shadow.visible) { shadow.position.set(plane.position.x, 0.14, plane.position.z); shadow.scale.set(34, 1, 15); shadow.scale.multiplyScalar(k); shadow.material.opacity = 0.3 * (1 - night) * present * k * Math.max(0.15, 1 - (plane.position.y - 24) / 70); } // smaller and fainter as it recedes and climbs
   };
   let scroll = { value: 0, velocity: 0 }, target = 0, clock = 0, last = 0, raining = false, flash = 0, pendingSnapshot = null;
+  // Developer view (js/devmode.js): raw frame intervals and per-frame draw totals, kept only while it is open
+  const STATS_N = 240, statsMs = new Float32Array(STATS_N), drawn = { calls: 0, triangles: 0 };
+  let statsOn = false, statsAt = 0, statsN = 0, statsHead = 0, streaming = false, gpuName = null, chunks = null;
   const lateral = new THREE.Vector3();
   function frame(now) {
     raf = 0;
-    if (document.hidden) { last = 0; return; }
+    if (document.hidden) { last = 0; statsAt = 0; return; }
     if (!innerWidth || !innerHeight) { last = 0; wake(); return; } // a 0x0 viewport has zero-size render targets: skip the frame instead of drawing into incomplete framebuffers
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    if (statsOn) { // the raw interval since the last drawn frame (dt is capped), and one info reset per frame: the composer renders several passes
+      if (statsAt) { statsMs[statsHead] = now - statsAt; statsHead = (statsHead + 1) % STATS_N; statsN = Math.min(STATS_N, statsN + 1); }
+      statsAt = now; if (!perf) renderer.info.reset();
+    }
     last = now; perf?.start();
     scroll = reducedMotion ? { value: marks[nearestStop(target, n, marks)], velocity: 0 } : spring(scroll, target, dt, SCROLL_SMOOTH);
     if (!reducedMotion) clock += dt;
@@ -731,6 +738,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     bridgeCars.update(dt);
     const architecturePending = architecture.userData.update?.(camera); perf?.mark(architecturePending ? 'arch:build' : 'arch:idle');
     const paulistaPending = details.getObjectByName('paulista-architecture')?.userData.update(camera); perf?.mark(paulistaPending ? 'paulista:build' : 'paulista:idle');
+    streaming = !!(architecturePending || paulistaPending);
     eye.rotation.z = clock * 0.1; motion.uT.value = clock;
     updatePlane(t);
     const f = { camera, time: clock, dt, progress: p, t, active: nearestStop(p, n, marks), bus: busPos };
@@ -781,6 +789,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     wetSurfaces.reflect(renderer, camera, post.tier, wetReflectionHidden); perf?.mark('wet');
     landmarkLight.apply(dt, reducedMotion);
     post.render(dt); perf?.mark('post'); perf?.end();
+    if (statsOn) { drawn.calls = renderer.info.render.calls; drawn.triangles = renderer.info.render.triangles; }
     landmarkLight.restore();
     scene.matrixWorldAutoUpdate = true;
     if (pendingSnapshot && !pendingSnapshot.started) {
@@ -846,6 +855,19 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     highlight(ids) { landmarkLight.set(ids); wake(); },
     celebrate() { if (reducedMotion) return []; wake(); return fireworks.start(); }, // fireworks over Wembley; returns each burst's time from now (s) // panel focus or hover: the landmarks of these stops glow (empty clears them)
     jump(p) { target = p; scroll = { value: p, velocity: 0 }; wake(); },
+    // Developer view. setStats starts or stops collecting (?perf keeps its own accumulate-and-reset of renderer.info).
+    setStats(on) { statsOn = on; statsAt = statsN = 0; renderer.info.autoReset = !on && !perf; wake(); },
+    stats() { // measured on this device; read a few times a second while the view is open
+      chunks ??= [architecture.getObjectByName('citywide-architecture'), details.getObjectByName('paulista-architecture')].filter(Boolean).flatMap((g) => g.children); // the streamed city cells (fixed once built)
+      gpuName ??= (() => { try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { return ''; } })();
+      return {
+        ms: Array.from({ length: statsN }, (_, i) => statsMs[(statsHead - statsN + i + STATS_N) % STATS_N]), sinceLast: statsAt ? performance.now() - statsAt : Infinity,
+        calls: drawn.calls, triangles: drawn.triangles, programs: renderer.info.programs?.length ?? 0, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
+        chunks: chunks.length, near: chunks.filter((c) => c.userData.level === 0).length, detailed: chunks.filter((c) => c.userData.near).length, streaming,
+        lods: [bigBenLod, seLod, towerBridgeLod, maspLod, ...authoredLods].filter(Boolean).length,
+        size: [renderer.domElement.width, renderer.domElement.height], ratio: renderer.getPixelRatio(), gpu: gpuName,
+      };
+    },
     setTheme(name) {
       nightTarget = name === 'night' ? 1 : 0;
       if (!themeApplied) night = nightTarget; // the first call is the saved theme: start in it, no day-to-night fade on a night visitor's first frames
