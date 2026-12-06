@@ -62,6 +62,7 @@ import { createPerf } from './perf.js';
 import { createVehicleFx } from './vehicle-fx.js';
 import { createRoadMarks } from './roadmarks.js';
 import { loadVehicleAsset, adoptVisual, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv, setVisualPreparer } from './vehicle-assets.js';
+import { fadeProxies } from './fade.js';
 import { RIVER_RUN } from './underwater-profile.js';
 import { createUnderpass, HX as UNDERPASS_HALF, W as UNDERPASS_WIDTH, H as UNDERPASS_HEIGHT, deckHeight, ROAD_HW, END as UNDERPASS_END } from './underpass.js';
 import { createUnderpassTraffic } from './underpass-traffic.js';
@@ -560,6 +561,26 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   function uploadTextures(root) {
     if (!mobile) root.traverse((o) => { for (const material of [o.material ?? []].flat()) for (const value of Object.values(material)) if (value?.isTexture) renderer.initTexture(value); });
   }
+  // Same for vertex buffers: one draw of each geometry into a 1x1 target with a plain material (three.js has no initGeometry). Desktop only.
+  const uploadScene = new THREE.Scene(), uploadTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  uploadScene.overrideMaterial = new THREE.MeshBasicMaterial();
+  function uploadGeometry(root) {
+    if (mobile) return;
+    const seen = new Set();
+    root.traverse((o) => { if (o.isMesh && o.visible && !seen.has(o.geometry)) { seen.add(o.geometry); const m = new THREE.Mesh(o.geometry, uploadScene.overrideMaterial); m.frustumCulled = false; uploadScene.add(m); } });
+    const target = renderer.getRenderTarget(); renderer.setRenderTarget(uploadTarget); renderer.render(uploadScene, camera); renderer.setRenderTarget(target);
+    uploadScene.clear();
+  }
+  // A vehicle model arriving mid-drive: link its programs (and the fade copies ambient traffic swaps in), then send its textures and buffers,
+  // so neither happens on the frame it first comes into view. Every copy uploads: London and Glasgow buses share a model, not their blinds.
+  function prepareVehicle(visual, { link, fade }) {
+    if (mobile) return;
+    const fades = fade ? new THREE.Group().add(...fadeProxies(visual.parent ?? visual)) : null;
+    Promise.all([link && linkPrograms(visual), fades && linkPrograms(fades)]).then(() => {
+      if (disposed) return;
+      warmPrograms(); uploadTextures(visual); uploadGeometry(visual);
+    });
+  }
   const resize = () => {
     mobile = innerWidth < 768;
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1 : 1.5));
@@ -775,7 +796,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const cloudShadows = createCloudShadows(scene);
   landmarksReady = true;
   resize();
-  setVisualPreparer((visual) => { if (!disposed) prepareShaders(visual); }); // set before the startup pass, so a model landing during it is not missed
+  setVisualPreparer((visual, how) => { if (!disposed) prepareVehicle(visual, how); }); // set before the startup pass, so a model landing during it is not missed
   if (mobile) await renderer.compileAsync(scene, camera).catch(() => {}); // phones: as before
   else await prepareShaders(scene); // behind the loading screen, hidden objects included
   // Most of the vehicle fleet arrives after this and would link on its first draw: once the loads settle, prepare whatever came in.

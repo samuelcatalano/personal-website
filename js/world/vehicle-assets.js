@@ -50,10 +50,20 @@ export function adoptVisual(vehicle, visual, keep) {
   });
 }
 // The scene prepares a new model's shaders when it arrives, not on its first draw: on a real link the fleet lands after the startup pass.
-// Once per model and variant, since paint colour does not change a program.
+// Programs once per model and variant, since paint colour does not change a program; ambient models also get their fade copies linked.
 let prepareVisual = null;
 const preparedVariants = new Set();
-export function setVisualPreparer(prepare) { prepareVisual = prepare; preparedVariants.clear(); }
+let unprepared = []; // models that landed before the scene could prepare them (its startup pass links programs only)
+const prepareModel = (glb, variant, hero) => {
+  if (!prepareVisual) { unprepared.push([glb, variant, hero]); return; }
+  const link = !preparedVariants.has(variant); preparedVariants.add(variant);
+  prepareVisual(glb, { link, fade: link && !hero }); // every copy: its own textures (London vs Glasgow destination blinds)
+};
+export function setVisualPreparer(prepare) {
+  prepareVisual = prepare; preparedVariants.clear();
+  const early = unprepared; unprepared = [];
+  if (prepare) for (const args of early) prepareModel(...args);
+}
 // One double-decker geometry; London/Glasgow differ only by palette. GLB material names are semantic and are replaced by the
 // project's shared materials (so night glow, cabin light and destination displays keep working through sky.update).
 export const BUS_VARIANTS = {
@@ -420,7 +430,7 @@ function upgrade(vehicle, key, v, hero, isDisposed = () => false, axles) {
     });
     adoptVisual(vehicle, glb, ['beam']);
     const variant = `${key}:${!!v.parked}:${hero}`;
-    if (prepareVisual && !preparedVariants.has(variant)) { preparedVariants.add(variant); prepareVisual(glb); }
+    prepareModel(glb, variant, hero);
     vehicle.userData.visualAsset = key;
     vehicle.userData.wheels = hero ? WHEELS.map((n) => glb.getObjectByName(n)).filter(Boolean) : wheels;
     const box = new THREE.Box3().setFromObject(glb.clone()), size = box.getSize(new THREE.Vector3()), lampY = box.min.y + size.y * 0.55, lampZ = size.z * 0.34;
