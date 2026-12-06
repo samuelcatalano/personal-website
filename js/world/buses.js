@@ -14,9 +14,7 @@ const memo = (k, f) => MEMO.get(k) ?? (MEMO.set(k, f()), MEMO.get(k));
 const BLK = '#121417', DK = '#1b1d21', WHT = '#f4f1ea', CH = '#d8dadc';
 
 // dot-matrix destination board (glows at night through the sky.update glow path, same convention as vehicles.js)
-export const destMat = (key, num, text, fg, bg = '#0b0a09') => memo('busdest' + key, () => {
-  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 104;
-  const g = cv.getContext('2d');
+const paintBoard = (g, num, text, fg, bg) => {
   g.fillStyle = bg; g.fillRect(0, 0, 320, 104);
   g.fillStyle = fg; g.textBaseline = 'middle'; g.textAlign = 'left';
   g.font = 'bold 66px sans-serif'; g.fillText(num, 14, 54);
@@ -24,12 +22,32 @@ export const destMat = (key, num, text, fg, bg = '#0b0a09') => memo('busdest' + 
   g.fillStyle = 'rgba(0,0,0,.55)';
   for (let x = 0; x < 320; x += 3) g.fillRect(x, 0, 1, 104);
   for (let y = 0; y < 104; y += 3) g.fillRect(0, y, 320, 1);
+};
+const boardMat = (num, text, fg, bg) => {
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 104;
+  paintBoard(cv.getContext('2d'), num, text, fg, bg);
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5, metalness: 0 });
   m.userData.glow = true; m.userData.glowK = 1.5; m.userData.glowColor = new THREE.Color('#ffffff');
   m.map = m.emissiveMap = map;
   return m;
-});
+};
+export const destMat = (key, num, text, fg, bg = '#0b0a09') => memo('busdest' + key, () => boardMat(num, text, fg, bg));
+// The hero bus's own board: it shows the stop the visitor is reading. One material, its canvas repainted per stop
+// (fade clones share the texture, so they follow). A change blanks the board for a beat, as a real dot-matrix sign does.
+// ponytail: blank-then-text flip, not a per-column roll; a roll would need a per-frame repaint while it runs
+export const heroBoard = (num, text, fg, { onChange = () => {}, reducedMotion = false, bg = '#0b0a09' } = {}) => {
+  const m = boardMat(num, text, fg, bg), g = m.map.image.getContext('2d');
+  let shown = num + '|' + text, timer = 0;
+  const paint = (n, t) => { paintBoard(g, n, t, fg, bg); m.map.needsUpdate = true; onChange(); };
+  m.userData.show = (n, t) => {
+    if (n + '|' + t === shown) return;
+    shown = n + '|' + t; clearTimeout(timer);
+    if (reducedMotion) return paint(n, t);
+    paint('', ''); timer = setTimeout(() => paint(n, t), 220);
+  };
+  return m;
+};
 
 // ---- per-role geometry accumulator (non-indexed; trim/matte carry vertex colours, lit carries uv) ----
 function makeAcc() {

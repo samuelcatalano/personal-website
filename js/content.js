@@ -25,6 +25,17 @@ export const stops = [
 ];
 
 export const sectionStart = (section) => stops.findIndex(s => s.section === section);
+// What the hero bus's dot-matrix destination board reads at a stop: [route number, destination]. The board fits
+// about 12 characters of destination and 2–3 of number. lang is 'en' or 'pt'; i18n[lang].stops[stop.id] has title/place.
+// Journey stops: the year's last two digits are the route number, the company (or, at a move, the city) the destination.
+// Section stops have no year: their word (HELLO, STACK, NOW…) is the destination, as on a bus that is not in service.
+export const boardFor = (stop, lang) => {
+  const t = i18n[lang]?.stops[stop.id];
+  if (!t) return ['', stop.year];
+  if (stop.milestone || stop.id === 'move') return [stop.year.slice(-2), t.place];
+  const name = t.title.split(' — ')[0];
+  return [stop.year.slice(-2), name.length > 14 ? name.split(' ')[0] : name]; // ponytail: first word when long; fine for the current names
+};
 // The year a stop shows. A stop that is still going (current: Tribal) reads "2024 – now/hoje"; the stored year stays a number, because it orders the route and dates the tools.
 export const yearText = (st, ui) => (st.current && ui ? `${st.year} – ${ui.ongoing}` : st.year);
 // The same year as HTML for narrow spots (journey list, intro timeline): "now" stacks under the year instead of wrapping mid-phrase.

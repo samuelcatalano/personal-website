@@ -1,4 +1,4 @@
-import { stops, SECTIONS, sectionStart, i18n } from './content.js';
+import { stops, SECTIONS, sectionStart, i18n, boardFor } from './content.js';
 import { watchScroll, stopMarks, nearestStop, scrollYForStop, progressFromScroll, navLock } from './scroll.js';
 import { routePoints, STOP_SPACING } from './world/layout.js';
 import { initUI } from './ui.js';
@@ -31,12 +31,14 @@ const previewPostcard = async () => { // the thumbnail on the return ticket: one
   try { await new Promise((r) => setTimeout(r, 1800)); ui.setPostcardPreview(URL.createObjectURL(await world.snapshot())); } catch { previewed = false; } // a failed frame is tried again on the next arrival
 };
 let near = -1; // the stop the bus was nearest to last time
+let active = 0; // the stop the panel shows; the hero bus's destination board reads it
+const showBoard = () => { const b = boardFor(stops[active], document.documentElement.lang.startsWith('pt') ? 'pt' : 'en'); if (b) world?.setBoard(...b); };
 let notifyRain = () => {}; // the Passenger Guide hears that it is raining (set once it exists); it shows its weather tip once, when the screen is calm
 const follow = (p) => {
   const k = nearestStop(p, n, marks), jumping = lock.pending();
   // stops the bus drives through count as visited, even one a fast scroll skipped; a menu or keyboard jump counts only where it lands
   if (k !== near) { if (!jumping) ui.passed(near < 0 ? k : near, k); near = k; }
-  const a = lock.filter(k); if (a !== null) { if (jumping) ui.passed(a, a); ui.setActive(a); if (a === n - 1) previewPostcard(); } // a menu or keyboard jump counts its landing stop once it lands
+  const a = lock.filter(k); if (a !== null) { if (jumping) ui.passed(a, a); ui.setActive(a); active = a; showBoard(); if (a === n - 1) previewPostcard(); } // a menu or keyboard jump counts its landing stop once it lands
   const m = (gapTo - gapFrom) * 0.15; // the long São Paulo to London stretch with the tunnel
   ui.note('gap', p > gapFrom + m && p < gapTo - m);
   const raining = !!world?.raining;
@@ -196,7 +198,7 @@ const paintLoadState = ({ phase, stage, progress }) => {
 };
 intro.state.subscribe(paintLoadState);
 onLoadChange(() => { const { ratio, stage } = loadState(); introState.loading(stage || 'city', ratio * 100); });
-document.addEventListener('langchange', () => paintLoadState(introState.current));
+document.addEventListener('langchange', () => { paintLoadState(introState.current); showBoard(); });
 const hasWebGL = () => { try { const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; } catch { return false; } };
 const canRender3d = hasWebGL();
 const deviceMemory = Reflect.get(navigator, 'deviceMemory');
@@ -212,7 +214,7 @@ const beginWorld = (showIntro = false) => {
       reducedMotion, onProgress: follow, onPick: (id) => (id === 'bus' ? ui.say('horn') : goto(stops.findIndex((s) => s.id === id))),
     }))
     .then(async (w) => {
-      world = w; w.setProgress(progress); w.setTheme(ui.theme); document.body.classList.add('world-ready');
+      world = w; w.setProgress(progress); w.setTheme(ui.theme); showBoard(); document.body.classList.add('world-ready');
       await new Promise((resolve) => {
         const frame = () => requestAnimationFrame(() => requestAnimationFrame(resolve));
         frame(); setTimeout(resolve, 250);

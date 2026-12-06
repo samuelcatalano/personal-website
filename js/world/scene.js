@@ -30,6 +30,7 @@ import { polishLandmarkMaterials } from './landmark-materials.js';
 import { createLandmarkEnv } from './landmark-env.js';
 import { towerGlass, towerFacades } from './building-kit.js';
 import { buildVehicle } from './vehicles.js';
+import { heroBoard } from './buses.js';
 import { planePose, smooth, PLANE_IN, PLANE_OUT, TURN_AT, HAZE } from './plane-path.js';
 import { createMood } from './mood.js';
 import { createRain } from './rain.js';
@@ -419,7 +420,11 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     const chrome = mini.getObjectByName('Body_CarChrome');
     if (chrome) wetReflectionHidden.push(chrome);
   });
-  upgradeBus(londonBus, 'london', { isDisposed: () => disposed }).then(() => refitBeams(londonBus)); upgradeBus(glasgowBus, 'glasgow', { isDisposed: () => disposed }).then(() => refitBeams(glasgowBus)); // authored shared London/Glasgow bus GLB
+  // the hero buses wear their own destination board, which follows the stop being read (setBoard); traffic keeps the shared one
+  const boardOpts = { reducedMotion, onChange: () => wake() };
+  const boards = [heroBoard('19', 'Finsbury Park', '#ffb347', boardOpts), heroBoard('6', 'Renfrew Street', '#ff7a1a', boardOpts)];
+  const fitBoard = (vehicle, board) => vehicle.traverse((o) => { if (o.isMesh && o.userData.role === 'BusDisplay') o.material = board; });
+  upgradeBus(londonBus, 'london', { isDisposed: () => disposed }).then(() => { fitBoard(londonBus, boards[0]); refitBeams(londonBus); }); upgradeBus(glasgowBus, 'glasgow', { isDisposed: () => disposed }).then(() => { fitBoard(glasgowBus, boards[1]); refitBeams(glasgowBus); }); // authored shared London/Glasgow bus GLB
   loadVehicleAsset('a330').then((glb) => { if (glb && !disposed) adoptVisual(plane, glb, ['nav', 'strobe']); }); // authored A330 (tools/vehicles/a330); procedural stays on failure
   const wake = () => { if (landmarksReady && !disposed && !raf && !document.hidden) raf = requestAnimationFrame(frame); };
   const stopLoadWake = onLoadChange(wake);
@@ -474,6 +479,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const weatherCover = createWeatherCover(footprints);
   if (qa) globalThis.__qaWeatherCover = weatherCover;
   const sky = createSky(scene, { hemi, sun, reducedMotion }), moodAt = createMood(stops, { reducedMotion }), rain = createRain(scene, { reducedMotion, lamps, cover: weatherCover });
+  boards.forEach((b) => sky.track(b));
   const kerbs = [], roadSamples = Math.ceil(curve.getLength() / 20);
   for (let i = 0; i < roadSamples; i++) {
     const a = curve.getPointAt(i / roadSamples), b = curve.getPointAt((i + 1) / roadSamples);
@@ -831,6 +837,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
       return pendingSnapshot.promise;
     },
     setProgress(p) { target = p; wake(); },
+    setBoard(num, text) { for (const b of boards) b.userData.show(num, text); },
     highlight(ids) { landmarkLight.set(ids); wake(); }, // panel focus or hover: the landmarks of these stops glow (empty clears them)
     jump(p) { target = p; scroll = { value: p, velocity: 0 }; wake(); },
     setTheme(name) {
