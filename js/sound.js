@@ -1,6 +1,6 @@
 // The intro's two synthesized sounds (no audio files). Only ever called from a click or tap, so autoplay rules allow them.
 // They play on the shared engine's direct output (js/audio/engine.js) whatever the Sound toggle says, and stop for good when the intro closes.
-import { audio, enabled, release, tone } from './audio/engine.js';
+import { audio, enabled, release, tone, noiseBuffer } from './audio/engine.js';
 let released = false;
 export const releaseSounds = () => { released = true; release(); };
 // London bell: two sine partials with a fast decay.
@@ -25,5 +25,21 @@ export const hiss = () => {
     src.buffer = buf; hp.type = 'highpass'; hp.frequency.value = 2200;
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
     src.connect(hp).connect(g).connect(a.direct); src.start(t);
+  } catch { /* no audio available */ }
+};
+// Fireworks over Wembley: one low thump per burst, scheduled on the audio clock from the burst times (s from now).
+// The bang reaches the bus a moment after the flash. UI bus, so the Sound toggle governs it.
+// ponytail: one voice per burst, capped by the plan's MAX_BURSTS; no crackle layer.
+export const fireworksBangs = (times) => {
+  if (!enabled()) return;
+  try {
+    const a = audio(); if (!a) return;
+    const c = a.c, noise = noiseBuffer(c);
+    for (const t0 of times) {
+      const t = c.currentTime + Math.max(0, t0) + 0.35, src = c.createBufferSource(), lp = c.createBiquadFilter(), g = c.createGain();
+      src.buffer = noise; lp.type = 'lowpass'; lp.frequency.setValueAtTime(1100, t); lp.frequency.exponentialRampToValueAtTime(110, t + 0.6);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+      src.connect(lp).connect(g).connect(a.bus.ui); src.start(t, Math.random(), 1.2);
+    }
   } catch { /* no audio available */ }
 };

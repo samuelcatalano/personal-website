@@ -61,6 +61,7 @@ import { disposeNpcBodyAtlas } from './npc-atlas.js';
 import { createPost } from './post.js';
 import { createPerf } from './perf.js';
 import { createVehicleFx } from './vehicle-fx.js';
+import { createFireworks } from './fireworks.js';
 import { createRoadMarks } from './roadmarks.js';
 import { loadVehicleAsset, adoptVisual, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv, setVisualPreparer } from './vehicle-assets.js';
 import { fadeProxies } from './fade.js';
@@ -487,6 +488,9 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     for (const side of [-1, 1]) kerbs.push([a.x - ta.z * ROAD.half * side, a.z + ta.x * ROAD.half * side, b.x - tb.z * ROAD.half * side, b.z + tb.x * ROAD.half * side]);
   }
   const wetSurfaces = createWetSurfaces(scene, { lamps, reducedMotion, cover: weatherCover, kerbs, reflectRoots: [mini, londonBus, glasgowBus] }), vehicleFx = createVehicleFx(scene, { reducedMotion });
+  const fireworks = createFireworks(scene, new THREE.Box3().setFromObject(details.getObjectByName('wembley-geometry'))); // hidden until celebrate()
+  if (qa) globalThis.__qaFireworks = (skip = 0) => { const times = fireworks.start(skip); wake(); return times; }; // QA: start the show, skip seconds in
+  if (qa) globalThis.__qaFireworksLive = () => fireworks.mesh.visible; // QA: is a show running
   wetReflectionHidden.push(...sky.objects);
   if (vehicleFx.points) wetReflectionHidden.push(vehicleFx.points);
   // Foam rings Tower Bridge's piers and moored boats. The river reflects landmarks and bank-side lots.
@@ -762,6 +766,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     if (qa) globalThis.__qaHero = { speed: heroSpeed, rest, rain: mood.rain, len: hl }; // QA probe for the vehicle particles
     post.setFocus?.(camera.position.distanceTo(bus.position)); // depth of field focuses on the hero vehicle
     vehicleFx.update(dt, { p: busPos, h: bus.rotation.y, len: hl, halfW: hl > 6 ? 1.3 : 0.95, speed: heroSpeed, rain: mood.rain ?? 0, cold: Math.min(1, (1 - (mood.rs ?? 0)) * 0.3 + night * 0.4) /* exhaust steam: far less in the day, so it stops reading as stray dots (audit W-02) */, night, halfH: renderer.domElement.height / 2 });
+    fireworks.update(dt, night, renderer.domElement.width, renderer.domElement.height);
     wetSurfaces.update(clock, wet, mood.rain, night, camera.position, sky.colors, bus.position, bus.rotation.y, post.tier, mood.wind);
     updateBeams(night); pools.update(night, wet); shopSpill.update(night, wet); lampPosts?.userData.setNight?.(night); if (lampField) lampField.uniforms.uLampNight.value = night; underpass.group.userData.setNight(night);
     swapTunnel?.group.userData.setNight?.(night);
@@ -838,7 +843,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     },
     setProgress(p) { target = p; wake(); },
     setBoard(num, text) { for (const b of boards) b.userData.show(num, text); },
-    highlight(ids) { landmarkLight.set(ids); wake(); }, // panel focus or hover: the landmarks of these stops glow (empty clears them)
+    highlight(ids) { landmarkLight.set(ids); wake(); },
+    celebrate() { if (reducedMotion) return []; wake(); return fireworks.start(); }, // fireworks over Wembley; returns each burst's time from now (s) // panel focus or hover: the landmarks of these stops glow (empty clears them)
     jump(p) { target = p; scroll = { value: p, velocity: 0 }; wake(); },
     setTheme(name) {
       nightTarget = name === 'night' ? 1 : 0;
@@ -870,7 +876,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
       lampField?.texture.dispose(); // night light field: one R8 texture built at startup
       disposeNpcBodyAtlas(); // pedestrian diffuse and normal arrays
       scene.environment = null; // city sky map: owned by landmarkEnv, which is disposed below
-      wetSurfaces.dispose(); vehicleFx.dispose(); water.dispose();
+      wetSurfaces.dispose(); vehicleFx.dispose(); fireworks.dispose(); water.dispose();
       cloudShadows.dispose();
       weatherCover.dispose();
       sky.dispose();

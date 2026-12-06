@@ -462,6 +462,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     say,
     discover,
     stamps: () => [...cities].map((c) => i18n[prefs.lang].ui.cities[c]),
+    complete: () => journeySeenCount(seen) === journeyTotal, // every career stop reached this visit
     ticket() { // what the return ticket PNG shows (postcard.js makeTicket): the stops this visit reached, and the cities they are in
       const L = i18n[prefs.lang], t = L.ui, count = journeySeenCount(seen), reached = [...seen].filter((i) => stops[i].section === 'journey');
       return {

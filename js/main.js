@@ -10,6 +10,7 @@ import { preloadBootAssets } from './boot-assets.js';
 import { introState } from './intro-state.js';
 import { makePostcard, makeTicket, download } from './postcard.js';
 import { setEnabled } from './audio/engine.js';
+import { fireworksBangs } from './sound.js';
 import { createOnboarding } from './onboarding/controller.js';
 const n = stops.length;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -31,6 +32,14 @@ const previewPostcard = async () => { // the thumbnail on the return ticket: one
   if (previewed || !world?.snapshot) return; previewed = true;
   try { await new Promise((r) => setTimeout(r, 1800)); ui.setPostcardPreview(URL.createObjectURL(await world.snapshot())); } catch { previewed = false; } // a failed frame is tried again on the next arrival
 };
+// Fireworks over Wembley for a visitor who reached every career stop: once per visit, desktop and full motion only
+// (phones keep their shipped behaviour; reduced motion freezes the scene clock). The panel's closing line says the same in words.
+let celebrated = false;
+const celebrate = () => {
+  if (celebrated || !world?.celebrate || reducedMotion || !matchMedia('(min-width: 1024px)').matches || !ui.complete()) return;
+  celebrated = true;
+  fireworksBangs(world.celebrate());
+};
 let near = -1; // the stop the bus was nearest to last time
 let active = 0; // the stop the panel shows; the hero bus's destination board reads it
 const lang = () => (document.documentElement.lang.startsWith('pt') ? 'pt' : 'en');
@@ -42,7 +51,7 @@ const follow = (p) => {
   const k = nearestStop(p, n, marks), jumping = lock.pending();
   // stops the bus drives through count as visited, even one a fast scroll skipped; a menu or keyboard jump counts only where it lands
   if (k !== near) { if (!jumping) ui.passed(near < 0 ? k : near, k); near = k; }
-  const a = lock.filter(k); if (a !== null) { if (jumping) ui.passed(a, a); ui.setActive(a); active = a; showBoard(); if (a === n - 1) previewPostcard(); } // a menu or keyboard jump counts its landing stop once it lands
+  const a = lock.filter(k); if (a !== null) { if (jumping) ui.passed(a, a); ui.setActive(a); active = a; showBoard(); if (a === n - 1) { previewPostcard(); celebrate(); } } // a menu or keyboard jump counts its landing stop once it lands
   const m = (gapTo - gapFrom) * 0.15; // the long São Paulo to London stretch with the tunnel
   ui.note('gap', p > gapFrom + m && p < gapTo - m);
   const raining = !!world?.raining;
