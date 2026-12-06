@@ -173,10 +173,20 @@ const setSound = (v, save = true) => {
   if (save) try { localStorage.setItem('sound', v ? 'on' : 'off'); } catch { /* storage blocked */ }
   setEnabled(v); // inside the click or key press: browsers only start audio from a gesture
   if (v && !sound) import('./audio/index.js')
-    .then((m) => { sound ||= m.createSound({ stops, marks, progress: () => progress, night: () => ui.theme === 'night', world: () => world }); })
+    .then((m) => { sound ||= m.createSound({ stops, marks, progress: () => progress, night: () => ui.theme === 'night', world: () => world, music: () => musicOn }); if (/[?&]qa\b/.test(location.search)) globalThis.__qaSound = sound; })
     .catch(() => {});
 };
 soundBtn.addEventListener('click', () => setSound(soundBtn.getAttribute('aria-pressed') !== 'true'));
+// Music (desktop): off by default and remembered on this device. It plays through the Sound mix, so turning it on turns sound on too.
+const musicBtn = document.querySelector('[data-music]');
+let musicOn = false;
+try { musicOn = localStorage.getItem('music') === 'on'; } catch { /* storage blocked */ }
+musicBtn?.setAttribute('aria-pressed', String(musicOn));
+musicBtn?.addEventListener('click', () => {
+  musicOn = !musicOn; musicBtn.setAttribute('aria-pressed', String(musicOn));
+  try { localStorage.setItem('music', musicOn ? 'on' : 'off'); } catch { /* storage blocked */ }
+  if (musicOn && soundBtn.getAttribute('aria-pressed') !== 'true') setSound(true);
+});
 let soundPref = null;
 try { soundPref = localStorage.getItem('sound'); } catch { /* storage blocked */ }
 if (soundPref !== 'off') { // on by default (nothing chosen yet counts as on); it still waits for the first click or key press of this visit

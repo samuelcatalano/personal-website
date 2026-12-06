@@ -607,6 +607,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   if (bar) observer?.observe(bar);
   if (panel) observer?.observe(panel);
   const busPos = { x: 0, y: 0, z: 0 }, prevBus = { x: null, z: 0, h: 0 }, MINI_WHEELBASE = 2.5, MAX_STEER = 0.5;
+  const audioDir = new THREE.Vector3(); // audioView's scratch vector
   if (qa) globalThis.__qaBus = busPos; // QA probe: projects the bus onto screen for framing checks (no visual effect)
   let heroSpeed = 0, steer = 0, rest = 0, cine = 0; // rest: 0..1, how long the bus has stood still at a journey stop (camera breathing)
   // Flyover at the first UK stop: the path, the pull-in that keeps it clear of the buildings and the timing live in plane-path.js.
@@ -855,6 +856,12 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     highlight(ids) { landmarkLight.set(ids); wake(); },
     celebrate() { if (reducedMotion) return []; wake(); return fireworks.start(); }, // fireworks over Wembley; returns each burst's time from now (s) // panel focus or hover: the landmarks of these stops glow (empty clears them)
     jump(p) { target = p; scroll = { value: p, velocity: 0 }; wake(); },
+    // The sound driver's ears and its hero (js/audio): camera pose, the hero vehicle's position and speed (m/s), which vehicle it is,
+    // and how wet the road is (the puddles' own lagging wetness, so tyres keep hissing after the rain stops)
+    audioView() {
+      camera.getWorldDirection(audioDir);
+      return { cam: [camera.position.x, camera.position.y, camera.position.z], fwd: [audioDir.x, audioDir.y, audioDir.z], hero: [busPos.x, busPos.y + 1, busPos.z], speed: heroSpeed, mini: shown === mini, glasgow: shown === glasgowBus, wet };
+    },
     // Developer view. setStats starts or stops collecting (?perf keeps its own accumulate-and-reset of renderer.info).
     setStats(on) { statsOn = on; statsAt = statsN = 0; renderer.info.autoReset = !on && !perf; wake(); },
     stats() { // measured on this device; read a few times a second while the view is open

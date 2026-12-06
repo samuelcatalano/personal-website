@@ -86,7 +86,7 @@ js(r"""window.__ride = (async () => {
   const { stops } = await import('./js/content.js'), { stopMarks } = await import('./js/scroll.js'), { routePoints } = await import('./js/world/layout.js');
   let p = 0, flash = 0;
   const snd = createSound({ stops, marks: stopMarks(routePoints(stops.length)), progress: () => p, night: () => false, world: () => ({ get flash() { return flash; } }) });
-  const seen = {}, t0 = performance.now(), keys = ['rain', 'wind', 'bedSp', 'bedLon', 'bedGla', 'engine', 'road', 'plane', 'crowd', 'stadium', 'bigben', 'glasgow', 'drops', 'passes'];
+  const seen = {}, t0 = performance.now(), keys = ['rain', 'wind', 'bedSp', 'bedLon', 'bedGla', ...(matchMedia('(min-width: 1024px)').matches ? ['heroEngine', 'tyres'] : ['engine', 'road']), 'plane', 'crowd', 'stadium', 'bigben', 'glasgow', 'drops', 'passes']; // desktop: the spatial hero replaces the one-voice engine and tyres
   let dull = false, bells = 0, passes = 0, thunders = 0;
   while (performance.now() - t0 < 9000) {
     const k = (performance.now() - t0) / 9000; p = k; flash = k > 0.3 && k < 0.33 ? 0.04 : 0;

@@ -4,7 +4,7 @@ const c01 = (v) => Math.min(1, Math.max(0, v));
 // Bus levels (linear). The sum of every voice at its loudest stays under the compressor's ceiling; see MASTER in engine.js.
 export const BUS = Object.freeze({ ambience: 0.8, weather: 0.9, traffic: 0.7, vehicles: 0.8, people: 0.7, landmarks: 0.9, ui: 0.6 });
 // Most one-shot voices of each family alive at once; a cue past the cap is dropped, never queued.
-export const VOICE_CAP = Object.freeze({ drops: 8, passes: 3, steps: 4, birds: 3, bells: 4, thunder: 2, ui: 4 });
+export const VOICE_CAP = Object.freeze({ drops: 8, passes: 3, steps: 4, birds: 3, bells: 4, thunder: 2, ui: 4, far: 2 }); // far: sirens, jets, trains, peals
 export const FULL_SPEED = 1.2; // stops per second the engine treats as flat out (an arrow-key hold is about 0.6, a long glide peaks near 1.5)
 
 // i: { s: route position in stops, speed: stops/s, night: 0..1, rain, storm, wind, rs, rl, rg: mood fields, world: the 3D scene is up,
@@ -54,6 +54,28 @@ export function audioState(i, o = {}) {
   // landmarks
   o.bigben = w * c01(i.bigben ?? 0) * (1 - 0.6 * tunnel);
   o.glasgow = w * c01(i.glasgow ?? 0) * (1 - 0.6 * tunnel);
+  // The spatial layer (desktop: kit.js and the voices it feeds, positioned around the camera). Levels are gains, the rest events per
+  // second. With it, the one-voice engine and tyres give way to the hero's own; the formant murmur stays as a bed under the talkers.
+  const rich = i.rich ? 1 : 0, open = 1 - tunnel, lang = rs > 0.5 ? 'pt' : 'en';
+  if (rich) { o.engine = 0; o.road = 0; o.crowd *= 0.5; }
+  o.heroEngine = rich * w * (0.045 + 0.02 * tunnel);
+  o.tyres = rich * w * 0.06;
+  o.windowRain = rich * w * rain * (1 - 0.6 * tunnel);
+  o.walla = rich * crowd * (1 - 0.5 * night) * (1 - 0.4 * rain);
+  o.lang = lang === 'pt' ? 1 : 0; // the talkers' rhythm: 1 Portuguese, 0 English
+  o.motos = rich * w * 0.14 * rs * (1 - 0.5 * night) * (0.4 + v); // São Paulo's motoboys
+  o.cabs = rich * w * 0.5 * (rl + rg); // the share of passing cars that are diesel cabs
+  o.sirens = rich * 0.011 * (1 + 0.4 * night) * open;
+  o.jets = rich * (0.014 * rl + 0.01 * rs) * open; // the Heathrow approach; Congonhas sits inside São Paulo
+  o.trains = rich * 0.008 * (rs + rl + 0.5 * rg) * open;
+  o.peals = rich * 0.006 * (rs + rl) * (1 - 0.7 * night) * open; // church bells: the Sé's pair, London's change ringing
+  o.bemtevi = rich * 0.08 * rs * day * dry;
+  o.cicadas = rich * 0.03 * rs * day * dry;
+  o.pigeons = rich * 0.05 * (rl + rg) * day * dry * open;
+  o.blackbird = rich * 0.04 * rl * day * dry * open;
+  // the space: São Paulo's open avenues are drier than London's street canyons and Glasgow's stone; a tunnel rings long
+  o.street = (0.45 * rs + 0.85 * rl + 1 * rg) * open;
+  o.tunnelVerb = tunnel;
   return o;
 }
 // 0..1 closeness of route position s to a stop index, reaching zero `reach` stops away.

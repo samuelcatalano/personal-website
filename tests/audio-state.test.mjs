@@ -103,3 +103,18 @@ test('Wembley crowd follows stadium proximity and is silent outside the 3D scene
   assert.equal(audioState({ ...base, wembley: 1, tunnel: 1 }).stadium, 0);
   assert.equal(audioState({ ...base, wembley: 2 }).stadium, atStadium.stadium);
 });
+
+test('the desktop spatial layer takes over engine and tyres, stays in range, and follows the region', () => {
+  const sp = audioState({ ...base, rich: true, speed: 0.8, rain: 0.6, night: 0 });
+  assert.equal(sp.engine, 0); assert.equal(sp.road, 0);
+  for (const k of ['heroEngine', 'tyres', 'windowRain', 'walla', 'street', 'tunnelVerb']) assert.ok(sp[k] >= 0 && sp[k] <= 1, `${k}=${sp[k]}`);
+  assert.ok(sp.heroEngine > 0 && sp.windowRain > 0 && sp.motos > 0, 'the motoboys ride in the rain');
+  assert.ok(sp.bemtevi < audioState({ ...base, rich: true, speed: 0.8 }).bemtevi, 'rain quietens the kiskadee');
+  assert.equal(sp.lang, 1);
+  const ldn = audioState({ ...base, rich: true, rs: 0, rl: 1, speed: 0.8 });
+  assert.equal(ldn.lang, 0); assert.equal(ldn.motos, 0); assert.ok(ldn.cabs > 0 && ldn.blackbird > 0 && ldn.street > sp.street, 'London is wetter-sounding than São Paulo');
+  const flat = audioState({ ...base, speed: 0.8 });
+  assert.ok(flat.engine > 0 && flat.heroEngine === 0 && flat.motos === 0, 'phones keep the shipped one-voice sound');
+  const off = audioState({ ...base, rich: true, world: false, rain: 1 });
+  for (const k of ['heroEngine', 'tyres', 'windowRain', 'motos']) assert.equal(off[k], 0, k);
+});
