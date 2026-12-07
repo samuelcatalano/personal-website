@@ -9,11 +9,13 @@ import { whenSettled, loadState, onLoadChange } from './world/load-progress.js';
 import { preloadBootAssets } from './boot-assets.js';
 import { introState } from './intro-state.js';
 import { makePostcard, makeTicket, download } from './postcard.js';
-import { setEnabled } from './audio/engine.js';
+import { setEnabled, setVeil } from './audio/engine.js';
 import { fireworksBangs } from './sound.js';
 import { createOnboarding } from './onboarding/controller.js';
+import { playOpening } from './opening.js';
 const n = stops.length;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cinematic = matchMedia('(min-width: 1024px)').matches; // the film opening is desktop only: phones keep the shipped intro (mobile work is paused)
 const introDebug = new URLSearchParams(location.search).has('debugIntro');
 const navigationStart = performance.getEntriesByType('navigation')[0]?.startTime ?? 0;
 const logIntroTiming = (event = 'event') => { if (introDebug) console.debug(`[intro-timing] ${event}: ${Math.round(performance.now() - navigationStart)}ms`); };
@@ -187,6 +189,14 @@ musicBtn?.addEventListener('click', () => {
   try { localStorage.setItem('music', musicOn ? 'on' : 'off'); } catch { /* storage blocked */ }
   if (musicOn && soundBtn.getAttribute('aria-pressed') !== 'true') setSound(true);
 });
+// The opening starts the score as the visitor boards (Start is their click), unless they turned music or sound off on an earlier visit.
+// Not saved: only the visitor's own toggle is remembered, so a stored 'off' is always their choice. Options shows it on.
+const autoMusic = () => {
+  let saved = null;
+  try { saved = localStorage.getItem('music'); } catch { /* storage blocked */ }
+  if (musicOn || !musicBtn || saved === 'off' || soundBtn.getAttribute('aria-pressed') !== 'true') return;
+  musicOn = true; musicBtn.setAttribute('aria-pressed', 'true');
+};
 let soundPref = null;
 try { soundPref = localStorage.getItem('sound'); } catch { /* storage blocked */ }
 if (soundPref !== 'off') { // on by default (nothing chosen yet counts as on); it still waits for the first click or key press of this visit
@@ -220,7 +230,13 @@ let boarded = false;
 const intro = createIntro(document.getElementById('intro'), {
   onDrive: (p) => world?.setProgress(p === null ? progress : p * DRIVE),
   onBoard: () => { boarded = true; ui.callingAt(); },
-  onClose: () => { if (boarded) onboarding.boarded(); }, // the Passenger Guide starts only after "Start the Journey", never after the CV shortcut
+  onClose: () => { setVeil(1, 0.5); if (boarded) onboarding.boarded(); }, // the Passenger Guide starts only after "Start the Journey" (and its opening), never after the CV shortcut
+  // the film opening (js/opening.js): from black, the city by ear, then the crane down to the hero shot. Returning visitors get a shorter one.
+  opening: cinematic ? ({ returning, reduced }) => {
+    if (!world?.crane) return Promise.resolve();
+    world.jump(progress); // no spring back from the toy-bus drive under the crane
+    return playOpening(document.getElementById('intro'), { kind: reduced ? 'reduced' : returning ? 'returning' : 'first', crane: (k, rise) => world.crane(k, rise), onSound: (s) => setVeil(1, s), onMusic: autoMusic });
+  } : null,
 });
 const loading = document.getElementById('loading');
 const loadingText = loading?.querySelector('[data-i18n="loading"]');
@@ -246,7 +262,7 @@ const beginWorld = (showIntro = false) => {
   document.body.classList.remove('summary-mode', 'no-webgl');
   document.body.classList.add('world-loading');
   if (matchMedia('(min-width: 768px)').matches) preloadBootAssets(); // ponytail: desktop only, phones keep the old load order (mobile work is paused)
-  if (showIntro) intro.start();
+  if (showIntro) { if (cinematic) setVeil(0); intro.start(); } // the city stays silent behind the ticket: the opening brings it in
   import('./world/scene.js')
     .then((m) => m.createWorld(document.getElementById('world'), stops, {
       reducedMotion, onProgress: follow, onPick: (id) => (id === 'bus' ? ui.say('horn') : goto(stops.findIndex((s) => s.id === id))),

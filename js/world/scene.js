@@ -53,7 +53,7 @@ import { buildFigure } from './figure.js';
 import { createLandmarkPicker } from './landmark-pick.js';
 import { createLandmarkLight } from './landmark-light.js';
 import { laneSide } from './lanes.js';
-import { SECTION_SHOT, shotFor, blendShots, spring, approach, CINE, cinePose } from './camera.js';
+import { SECTION_SHOT, shotFor, blendShots, spring, approach, CINE, cinePose, skyOf } from './camera.js';
 import { updateBeams, addBeams, refitBeams } from './beams.js';
 import { createLampPools } from './lamps.js';
 import { createLampField, applyLampField } from './lamp-field.js';
@@ -646,6 +646,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     nav.visible = plane.visible && night > 0.35; strobe.visible = nav.visible && clock % 1.3 < 0.12; // red left / green right steady, white strobe blinks
     if (shadow.visible) { shadow.position.set(plane.position.x, 0.14, plane.position.z); shadow.scale.set(34, 1, 15); shadow.scale.multiplyScalar(k); shadow.material.opacity = 0.3 * (1 - night) * present * k * Math.max(0.15, 1 - (plane.position.y - 24) / 70); } // smaller and fainter as it recedes and climbs
   };
+  let craneK = 1, craneRise = 1; // 1 = no crane; ?qa=1&crane=0.4 freezes it for captures
+  const qaCrane = qa && new URLSearchParams(location.search).has('crane') ? Math.min(1, Math.max(0, Number(new URLSearchParams(location.search).get('crane')) || 0)) : -1;
   let scroll = { value: 0, velocity: 0 }, target = 0, clock = 0, last = 0, raining = false, flash = 0, pendingSnapshot = null;
   // Developer view (js/devmode.js): raw frame intervals and per-frame draw totals, kept only while it is open
   const STATS_N = 240, statsMs = new Float32Array(STATS_N), drawn = { calls: 0, triangles: 0 };
@@ -696,6 +698,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     const cineStop = CINE[stops[Math.round(s)].id], atStop = Math.abs(s - Math.round(s)) < 0.05;
     cine = reducedMotion || heroSpeed !== 0 || !cineStop || !atStop ? Math.max(0, cine - dt / 1.5) : Math.min(1, cine + dt / 5); // ~5 s push-in once stopped, ~1.5 s ease-back when the bus moves on
     if (cine > 0 && cineStop) shot.position = cinePose(shot.position, [busPos.x, busPos.y, busPos.z], cine, cineStop);
+    const craneAt = qaCrane >= 0 ? qaCrane : craneK;
+    if (craneAt < 1) Object.assign(shot, blendShots(skyOf(shot, craneRise), shot, craneAt)); // the opening's crane down from the sky (js/opening.js)
     camera.position.fromArray(shot.position);
     camera.lookAt(shot.target[0], shot.target[1], shot.target[2]); perf?.mark('u:camera');
     if (closeUp) { camera.position.set(...closeUp.p); camera.lookAt(...closeUp.t); camera.fov = closeUp.fov; camera.updateProjectionMatrix(); } // QA only: ?qa=1&closeup=px,py,pz,tx,ty,tz,fov
@@ -864,6 +868,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     highlight(ids) { landmarkLight.set(ids); wake(); },
     celebrate() { if (reducedMotion) return []; wake(); return fireworks.start(); }, // fireworks over Wembley; returns each burst's time from now (s) // panel focus or hover: the landmarks of these stops glow (empty clears them)
     jump(p) { target = p; scroll = { value: p, velocity: 0 }; wake(); },
+    crane(k, rise = 1) { craneK = Math.min(1, Math.max(0, k)); craneRise = rise; wake(); }, // the opening: 0 high in the sky .. 1 the shot itself
     // The sound driver's ears and its hero (js/audio): camera pose, the hero vehicle's position and speed (m/s), which vehicle it is,
     // and how wet the road is (the puddles' own lagging wetness, so tyres keep hissing after the rain stops)
     audioView() {

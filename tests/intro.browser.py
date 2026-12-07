@@ -118,7 +118,7 @@ try:
           function frame(){
             if(intro.classList.contains('opening')){
               const shift=side=>new DOMMatrix(getComputedStyle(intro.querySelector('.door.'+side)).transform).m41;
-              __boardingFrames.push({opacity:Number(getComputedStyle(intro).opacity),left:shift('l'),right:shift('r')});
+              __boardingFrames.push({opacity:Number(getComputedStyle(intro.querySelector('.door.l')).opacity),left:shift('l'),right:shift('r')});  // the ticket fades into the opening's black (js/opening.js)
             }
             if(intro.open)requestAnimationFrame(frame);
           }
@@ -138,7 +138,7 @@ try:
                 if js("document.querySelector('#intro').classList.contains('opening')"): break
                 time.sleep(.03)
             assert js("document.querySelectorAll('#intro .intro-card > .door').length === 2")
-            for _ in range(80):
+            for _ in range(300):  # the film opening runs ~6.4 s inside the dialog before it closes
                 if not js("document.querySelector('#intro').open"): break
                 time.sleep(.04)
             assert js("__boardingFrames.some(f=>f.opacity===1&&f.left<0&&f.right>0)"), 'The glass panels should slide apart before the overlay fades'

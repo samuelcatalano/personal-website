@@ -22,7 +22,8 @@ export const barcode = (seed) => {
 };
 const KEY_DY = { ArrowRight: 35, ArrowLeft: -35, PageDown: 240, PageUp: -240, ' ': 240 }; // right drives forward, left goes back
 const LEDS = 48;
-export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onClose = () => {} } = {}) {
+// opening({ returning, reduced }): optional, plays the film-style opening inside this dialog after Start (js/opening.js) and resolves when it is over
+export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onClose = () => {}, opening = null } = {}) {
   let soundsPlayed = false; // the bell and the door hiss belong to the first Skip only, never again
   let p = 0, auto = 0, autoTarget = 0, raf = 0, previewUrls = [], active = false, interacted = false, previewed = false, boarding = false, returning = false, blindStep = 0, shown = 0, tipIndex = 0, lastAnnouncedStage = '', bellTimer, blindTimer, tipTimer, unsubscribe;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -146,6 +147,13 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
       onClose();
     };
     const animate = reveal && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reveal && opening) { // the ticket opens, the lights go down and the opening plays in this dialog; the site arrives when it ends
+      root.classList.add('opening');
+      if (animate && soundsPlayed !== 'hiss') { soundsPlayed = 'hiss'; hiss(); }
+      onDrive(null);
+      opening({ returning, reduced: !animate }).then(close);
+      return;
+    }
     if (!animate) { onDrive(null); close(); return; }
     root.classList.add('opening', 'leaving');
     if (soundsPlayed !== 'hiss') { soundsPlayed = 'hiss'; hiss(); }
@@ -205,7 +213,7 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
     introState.started();
     root.dataset.started = 'true';
     document.body.classList.add('journey-started');
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { onBoard(); dismiss(); return; }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { onBoard(); dismiss({ reveal: true }); return; } // no bell, no doors: the opening (if any) is a plain fade
     bellTimer = setTimeout(() => dismiss({ reveal: true }), 900);
     onDrive(null); // let the camera return while the opaque intro is still visible
     root.classList.add('bell');

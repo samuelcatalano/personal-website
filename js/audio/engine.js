@@ -4,6 +4,13 @@
 export const BUSES = ['ambience', 'weather', 'traffic', 'vehicles', 'people', 'landmarks', 'ui'];
 export const MASTER = 1.2; // net of the compressor's automatic make-up gain; the loudest reference scene peaks near -2.5 dBFS (limit -1) in tests/audio.browser.py
 let ac = null, graph = null, on = false, noise = null, held = false;
+// The veil holds the mix silent behind the intro ticket (sound on or not); the opening lifts it so the city fades in on black.
+let veil = 1;
+export function setVeil(v, seconds = 0) {
+  veil = v;
+  if (!graph || !on) return;
+  try { const g = graph.mix.gain, t = graph.c.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v, t + Math.max(0.02, seconds)); } catch { /* silent */ }
+}
 // The sound driver keeps voices on this context: once it exists the context is never closed.
 export const hold = () => { held = true; };
 
@@ -21,7 +28,7 @@ export function buildGraph(c, mixLevel = 1) {
 }
 export function audio() {
   try {
-    if (!graph) { ac = new (window.AudioContext || window['webkitAudioContext'])(); graph = buildGraph(ac, on ? 1 : 0); }
+    if (!graph) { ac = new (window.AudioContext || window['webkitAudioContext'])(); graph = buildGraph(ac, on ? veil : 0); }
     if (ac.state === 'suspended' && !document.hidden) ac.resume().catch(() => {});
     return graph;
   } catch { return null; }
@@ -32,7 +39,7 @@ export function setEnabled(v) {
   on = !!v;
   const g = on ? audio() : graph;
   if (!g) return;
-  try { g.mix.gain.cancelScheduledValues(g.c.currentTime); g.mix.gain.setTargetAtTime(on ? 1 : 0, g.c.currentTime, 0.08); } catch { /* silent */ }
+  try { g.mix.gain.cancelScheduledValues(g.c.currentTime); g.mix.gain.setTargetAtTime(on ? veil : 0, g.c.currentTime, 0.08); } catch { /* silent */ }
   if (!on) setTimeout(() => { if (!on && ac) ac.suspend().catch(() => {}); }, 600); // faded out: stop the audio clock (audio() wakes it again)
 }
 // The intro is over: with sound off nothing else needs the context, so it is closed (it is made again if sound is turned on).

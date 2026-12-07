@@ -32,6 +32,14 @@ export function cinePose(position, bus, e, { pull, orbit }) {
   const dx = position[0] - bus[0], dz = position[2] - bus[2];
   return [bus[0] + (dx * c - dz * s) * k, bus[1] + (position[1] - bus[1]) * k, bus[2] + (dx * s + dz * c) * k];
 }
+// The opening crane (js/opening.js) starts here: high above the shot, pulled back along its line of sight and swung a little round
+// its aim, looking down on the same point. blendShots(skyOf(shot), shot, k) then lowers it into the shot. rise scales all three (0 = the shot itself).
+export const CRANE = { height: 150, back: 0.7, swing: -0.45 }; // metres up, extra share of the horizontal distance, radians round the aim
+export function skyOf({ position: p, target: q }, rise = 1) {
+  const a = CRANE.swing * rise, c = Math.cos(a), s = Math.sin(a), k = 1 + CRANE.back * rise;
+  const dx = (p[0] - q[0]) * k, dz = (p[2] - q[2]) * k;
+  return { position: [q[0] + dx * c - dz * s, p[1] + CRANE.height * rise, q[2] + dx * s + dz * c], target: [...q] };
+}
 const lerp = (a, b, t) => a + (b - a) * t;
 function aim({ position: p, target: q }) {
   const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];

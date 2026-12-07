@@ -41,6 +41,7 @@
   <link rel="preload" href="assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/onboarding.css">
+  <link rel="stylesheet" href="css/cinema.css">
   <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/" } }</script>
   <link rel="modulepreload" href="js/announce.js">
   <link rel="modulepreload" href="js/audio/engine.js">
@@ -54,6 +55,7 @@
   <link rel="modulepreload" href="js/onboarding/overlay.js">
   <link rel="modulepreload" href="js/onboarding/steps.js">
   <link rel="modulepreload" href="js/onboarding/storage.js">
+  <link rel="modulepreload" href="js/opening.js">
   <link rel="modulepreload" href="js/postcard.js">
   <link rel="modulepreload" href="js/scroll.js">
   <link rel="modulepreload" href="js/sound.js">
@@ -199,6 +201,8 @@
       <i class="door l" aria-hidden="true"></i><i class="door r" aria-hidden="true"></i>
       <span class="door-gap" aria-hidden="true" data-i18n="led.gap"></span>
     </section>
+    <p class="opening-card" aria-hidden="true"><small></small><b></b></p>
+    <button type="button" class="opening-skip" hidden></button>
   </dialog>
   <button id="load-experience" type="button" data-i18n="intro.loadExperience"></button>
   <canvas id="world" aria-hidden="true"></canvas>
