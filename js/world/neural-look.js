@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { DOF } from './city-looks.js';
 // Always-on "neural look": a hand-written screen-space finish, no options. Three passes, named for the ?perf keys:
 // DepthTap (after RenderPass) keeps the scene depth, NeuralLookPass (linear HDR, before bloom) sharpens and adds local
 // contrast, bounce, shine and aerial perspective, NeuralFilmPass (display space, last) grades and adds vignette, grain and fringe.
 // Without a depth texture (medium tier) the depth-driven parts switch off and only the colour terms run.
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const LOOK_FRAG = `uniform sampler2D tDiffuse, tDepth; uniform vec2 uTexel; uniform vec3 uFog;
-uniform float uHasDepth, uNear, uFar, uFogNear, uFogFar, uFocus, uR, uSharp, uClarity, uBounce, uShine, uWet, uRain, uAerial, uDay, uBloomT;
+uniform float uHasDepth, uNear, uFar, uFogNear, uFogFar, uFocus, uLow, uR, uSharp, uClarity, uBounce, uShine, uWet, uRain, uAerial, uDay, uBloomT;
 varying vec2 vUv;
 vec3 tex(vec2 o){ return texture2D(tDiffuse, vUv + o * uTexel).rgb; }
 float raw(vec2 o){ return texture2D(tDepth, vUv + o * uTexel).x; }
@@ -26,7 +27,7 @@ void main(){
     float rel = max(max(abs(lin(dn) - zc), abs(lin(ds) - zc)), max(abs(lin(de) - zc), abs(lin(dw) - zc))) / zc;
     edge = smoothstep(0.03, 0.12, rel); // silhouettes and creases: no sharpening across them
     aer = (haze(d0) + haze(dn) + haze(ds) + haze(de) + haze(dw)) * 0.2; // averaged: the depth blit is aliased, the colour is MSAA-smooth
-    if (uFocus > 0.0) coc = 1.0 - smoothstep(uFocus * 0.25, uFocus * 0.5, zc); // AOPass blurs this near zone; do not re-sharpen it
+    if (uFocus > 0.0) coc = max(1.0 - smoothstep(uFocus * 0.25, uFocus * 0.5, zc), uLow * smoothstep(uFocus * ${DOF.farStart.toFixed(3)}, uFocus * ${DOF.farEnd.toFixed(3)}, zc)); // AOPass blurs these zones; do not re-sharpen them
   }
   // 1) CAS-style sharpening, clamped to the cross range: no overshoot for bloom to turn into halos
   vec3 sh = clamp(c + uSharp * (c - (n + s + e + w) * 0.25), mn, mx);
@@ -53,11 +54,12 @@ void main(){
   c = mix(c, uFog, aer * uAerial);
   gl_FragColor = vec4(c, c4.a);
 }`;
-const FILM_FRAG = `uniform sampler2D tDiffuse; uniform float uVig, uCA, uGrain, uSeed, uSat, uContrast; uniform vec3 uWarm; varying vec2 vUv;
-// restrained display-space grade (post.js drives it by time of day): keeps facade detail without pushing the distant city forward
+const FILM_FRAG = `uniform sampler2D tDiffuse; uniform float uVig, uCA, uGrain, uSeed, uSat, uContrast, uGamma; uniform vec3 uWarm, uLift; varying vec2 vUv;
+// restrained display-space grade (the city look, faded to night; city-looks.js): saturation, contrast, then gain (uWarm), lift and gamma
 vec3 grade(vec3 c){
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return clamp(((mix(vec3(l), c, uSat) - 0.5) * uContrast + 0.5) * uWarm, 0.0, 1.0);
+  c = clamp(((mix(vec3(l), c, uSat) - 0.5) * uContrast + 0.5) * uWarm, 0.0, 1.0);
+  return pow(c + uLift * (1.0 - c), vec3(1.0 / uGamma));
 }
 float white(uvec3 v){ // integer hash: white noise, no diagonal structure to crawl between frames
   uint h = v.x * 1973u + v.y * 9277u + v.z * 26699u; h = (h ^ 61u) ^ (h >> 16); h *= 9u; h ^= h >> 4; h *= 0x27d4eb2du; h ^= h >> 15;
@@ -73,7 +75,6 @@ void main(){
   col += (white(uvec3(gl_FragCoord.xy, uSeed)) - 0.5) * uGrain * (0.25 + 3.0 * l * (1.0 - l)); // mostly midtones
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
 }`;
-const AERIAL = 0.15; // peak extra haze, reached around the fog's midpoint
 const mat = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false });
 class DepthTap extends Pass {
   constructor() { super(); this.needsSwap = false; this.depth = null; }
@@ -89,7 +90,7 @@ class NeuralLookPass extends Pass {
     this.tap = tap;
     this.uniforms = {
       tDiffuse: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2(1, 1) }, uFog: { value: new THREE.Color() },
-      uHasDepth: { value: 0 }, uNear: { value: 1 }, uFar: { value: 1 }, uFogNear: { value: 1 }, uFogFar: { value: 2 }, uFocus: { value: 0 }, uR: { value: 8 },
+      uHasDepth: { value: 0 }, uNear: { value: 1 }, uFar: { value: 1 }, uFogNear: { value: 1 }, uFogFar: { value: 2 }, uFocus: { value: 0 }, uLow: { value: 0 }, uR: { value: 8 },
       uSharp: { value: 0.6 }, uClarity: { value: 0.35 }, uBounce: { value: 0.3 }, uShine: { value: 0.12 }, uWet: { value: 0.18 }, uRain: { value: 0 },
       uAerial: { value: 0 }, uDay: { value: 1 }, uBloomT: { value: 0.95 },
     };
@@ -111,7 +112,7 @@ class NeuralFilmPass extends Pass {
     super();
     this.uniforms = {
       tDiffuse: { value: null }, uVig: { value: 0.16 }, uCA: { value: 0.002 }, uGrain: { value: 0.03 }, uSeed: { value: 0 },
-      uSat: { value: 1.18 }, uContrast: { value: 1.07 }, uWarm: { value: new THREE.Vector3(1.03, 1.0, 0.95) },
+      uSat: { value: 1.18 }, uContrast: { value: 1.07 }, uWarm: { value: new THREE.Vector3(1.03, 1.0, 0.95) }, uLift: { value: new THREE.Vector3() }, uGamma: { value: 1 },
     };
     this.material = mat(FILM_FRAG, this.uniforms); this.quad = new FullScreenQuad(this.material);
   }
@@ -128,15 +129,17 @@ export function createNeuralLook(composer, bloom, camera, { scene, sun } = {}) {
   composer.addPass(film); // last enabled pass: the composer hands it renderToScreen
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const u = look.uniforms;
+  let aerial = 0.15; // peak extra haze around the fog's midpoint; each city look sets its own (city-looks.js)
   return {
     tap, look, film,
     setRain(v) { u.uRain.value = v; },
-    setFocus(d) { u.uFocus.value = d; },
+    setFocus(d, low = 0) { u.uFocus.value = d; u.uLow.value = low; },
+    setAerial(a) { aerial = a; },
     update() { // once per frame, before composer.render
       composer.renderTarget1.resolveDepthBuffer = composer.renderTarget2.resolveDepthBuffer = true; // RenderPass must resolve depth
       const fog = scene?.fog;
       if (fog) { u.uFog.value.copy(fog.color); u.uFogNear.value = fog.near; u.uFogFar.value = Math.max(fog.far, fog.near + 1); } // fog.color is linear (tone-inverted) like this buffer
-      u.uAerial.value = fog ? AERIAL : 0;
+      u.uAerial.value = fog ? aerial : 0;
       u.uNear.value = camera.near; u.uFar.value = camera.far;
       u.uDay.value = sun ? Math.min(1, sun.intensity / 2.4) : 1; // same day factor as post.render
       u.uBloomT.value = bloom.threshold;

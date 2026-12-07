@@ -38,7 +38,8 @@ import { createWeatherCover } from './weather-cover.js';
 import { lagWetness, weatherGust } from './weather.js';
 import { createWetSurfaces } from './wet-surfaces.js';
 import { createCloudShadows } from './cloud-shadows.js';
-import { createSky, EXPOSURE, SUN_DIR } from './sky.js';
+import { createSky, EXPOSURE, SUN_DIR, setExposure } from './sky.js';
+import { SHADOW, NIGHT_GRADE, DOF, LOOKS, PHONE_LOOKS } from './city-looks.js';
 import { createWater } from './water.js';
 import { markReflective } from './ssr.js';
 import { towerPierBounds } from './water-math.js';
@@ -131,10 +132,10 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const hemi = new THREE.HemisphereLight(0xb9d4ea, 0x8d8574, 1);
   const sun = new THREE.DirectionalLight(0xfff0d0, 2.4);
   sun.castShadow = true;
-  Object.assign(sun.shadow, { bias: -0.0002, normalBias: 0.05, intensity: 0.9 }); // day 0.9, set per frame in sky.js: cast shadows keep 10% of the key, so trees, props and facades ground without going black; night stays 0.8, where long low-sun shadows read lighter (PCFSoft ignores shadow.radius in r169)
-  sun.shadow.mapSize.set(2048, 2048); // desktop: 7.8 cm texels over the ±80 m frustum (1024 gave 15.6 cm: soft, detached small shadows)
-  Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, far: 300 });
-  const SUN = SUN_DIR.clone().multiplyScalar(95), LD = SUN.clone().normalize();
+  Object.assign(sun.shadow, { bias: SHADOW.bias, normalBias: SHADOW.normalBias, intensity: 0.9 }); // day 0.9, set per frame in sky.js: cast shadows keep 10% of the key, so trees, props and facades ground without going black; night stays 0.8, where long low-sun shadows read lighter (PCFSoft ignores shadow.radius in r169)
+  sun.shadow.mapSize.set(2048, 2048); // desktop: 7.8 cm texels across the light (1024 gave 15.6 cm: soft, detached small shadows); along it the low sun stretches them by 1/sin(elev)
+  Object.assign(sun.shadow.camera, { left: -SHADOW.halfU, right: SHADOW.halfU, top: SHADOW.halfV, bottom: -SHADOW.halfV, far: SHADOW.far }); // low sun: deeper box, shorter V keeps the ground footprint
+  const SUN = SUN_DIR.clone().multiplyScalar(SHADOW.dist), LD = SUN.clone().normalize();
   const TEXEL_X = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
   const TEXEL_Y = (sun.shadow.camera.top - sun.shadow.camera.bottom) / sun.shadow.mapSize.y;
   const LU = new THREE.Vector3(0, 1, 0).cross(LD).normalize(), LV = LD.clone().cross(LU);
@@ -479,7 +480,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   }
   const weatherCover = createWeatherCover(footprints);
   if (qa) globalThis.__qaWeatherCover = weatherCover;
-  const sky = createSky(scene, { hemi, sun, reducedMotion }), moodAt = createMood(stops, { reducedMotion }), rain = createRain(scene, { reducedMotion, lamps, cover: weatherCover });
+  const sky = createSky(scene, { hemi, sun, reducedMotion }), moodAt = createMood(stops, { reducedMotion, looks: matchMedia('(max-width: 767px)').matches ? PHONE_LOOKS : LOOKS }), rain = createRain(scene, { reducedMotion, lamps, cover: weatherCover }); // phones keep the pre-look light (same width test as the post tier)
   boards.forEach((b) => sky.track(b));
   const kerbs = [], roadSamples = Math.ceil(curve.getLength() / 20);
   for (let i = 0; i < roadSamples; i++) {
@@ -530,13 +531,14 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   });
   if (qa) globalThis.__qaWater = water;
   let wet = 0;
-  const post = createPost(renderer, scene, camera, { sun, tier: matchMedia('(max-width: 767px)').matches ? 'medium' : 'high' }); // owner rule: quality never drops at runtime (no FPS downgrade); reduced motion stops animation, not AO
+  const post = createPost(renderer, scene, camera, { sun, sunDir: sky.uniforms.uSunDir.value, tier: matchMedia('(max-width: 767px)').matches ? 'medium' : 'high' }); // owner rule: quality never drops at runtime (no FPS downgrade); reduced motion stops animation, not AO
   perf?.wrapPasses(post.composer);
   if (qa) globalThis.__qaPost = post;
   if (qa) globalThis.__qaFigure = { figure, camera, end, endTan, near };
   const stopPicker = createLandmarkPicker({ canvas, camera, details, bus, onPick, scene, water });
   const landmarkLight = createLandmarkLight(details); // panel focus lights its stop's landmark
   if (qa) globalThis.__qaLandmarkLight = landmarkLight; // QA probe: twin materials per stop
+  const camDir = new THREE.Vector3(); // per-frame view direction for the depth-of-field gate
   let night = 0, nightTarget = 0, mobile = false, themeApplied = false;
   const bar = document.querySelector('.bar'), panel = document.querySelector('#panel');
   let fitKey = '', fitHidden = false;
@@ -749,6 +751,9 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     streetEnvironment.time.value = clock;
     night = reducedMotion || dt === 0 ? nightTarget : approach(night, nightTarget, dt, 1.4);
     const mood = moodAt(t, dt);
+    const exposure = EXPOSURE * (mood.exposure + (NIGHT_GRADE.exposure - mood.exposure) * night); // the city look's exposure by day, the base at night
+    renderer.toneMappingExposure = exposure; setExposure(exposure); // before sky.update: its untone() must undo the exposure actually applied
+    post.setLook?.(mood, night);
     trees?.userData.update(camera, clock, weatherGust(clock, mood.wind ?? 1).strength);
     if (qa) globalThis.__qaWeather = mood;
     raining = mood.rain > 0.05;
@@ -759,7 +764,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     sky.update(night, dt, camera.position, camera, mood, flash);
     cloudShadows.update(clock, night, mood.cover, mood.wind); perf?.mark('u:sky');
     // Share the visible astro's azimuth with shadows and water, retaining positive elevation and texel snapping.
-    LD.copy(sky.sunDir); SUN.copy(LD).multiplyScalar(95);
+    LD.copy(sky.sunDir); SUN.copy(LD).multiplyScalar(SHADOW.dist);
     LU.set(0, 1, 0).cross(LD).normalize(); LV.copy(LD).cross(LU);
     const a = Math.round(bp.dot(LU) / TEXEL_X) * TEXEL_X, b = Math.round(bp.dot(LV) / TEXEL_Y) * TEXEL_Y;
     sun.target.position.copy(LU).multiplyScalar(a).addScaledVector(LV, b).addScaledVector(LD, bp.dot(LD));
@@ -773,7 +778,10 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     authoredLods.forEach((lod) => lod.update(camera.position)); perf?.mark('u:lods');
     const hl = (candidates.find((v) => v.visible) ?? mini).userData.length ?? 4;
     if (qa) globalThis.__qaHero = { speed: heroSpeed, rest, rain: mood.rain, len: hl }; // QA probe for the vehicle particles
-    post.setFocus?.(camera.position.distanceTo(bus.position)); // depth of field focuses on the hero vehicle
+    camera.getWorldDirection(camDir);
+    const pitch = THREE.MathUtils.radToDeg(Math.asin(camDir.y)), above = camera.position.y - bus.position.y;
+    const lowShot = THREE.MathUtils.smoothstep(pitch, DOF.pitchOff, DOF.pitchOn) * (1 - THREE.MathUtils.smoothstep(above, DOF.heightOn, DOF.heightOff)); // 0 in every overhead shot
+    post.setFocus?.(camera.position.distanceTo(bus.position), lowShot); // depth of field focuses on the hero vehicle
     vehicleFx.update(dt, { p: busPos, h: bus.rotation.y, len: hl, halfW: hl > 6 ? 1.3 : 0.95, speed: heroSpeed, rain: mood.rain ?? 0, cold: Math.min(1, (1 - (mood.rs ?? 0)) * 0.3 + night * 0.4) /* exhaust steam: far less in the day, so it stops reading as stray dots (audit W-02) */, night, halfH: renderer.domElement.height / 2 });
     fireworks.update(dt, night, renderer.domElement.width, renderer.domElement.height);
     wetSurfaces.update(clock, wet, mood.rain, night, camera.position, sky.colors, bus.position, bus.rotation.y, post.tier, mood.wind);

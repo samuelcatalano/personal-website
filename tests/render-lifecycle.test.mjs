@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { DOF, NIGHT_GRADE } from '../js/world/city-looks.js';
 
 function load(file, globals) {
   const source = readFileSync(new URL(`../js/world/${file}.js`, import.meta.url), 'utf8')
@@ -37,8 +38,8 @@ test('postprocessing releases each pass and composer once', () => {
   class Color { copy() { return this; } }
   const FullScreenQuad = class { dispose() {} render() {} };
   const THREE = { Vector2, Vector3, WebGLRenderTarget: Target, DepthTexture: class {}, HalfFloatType: 1, ShaderMaterial: class { dispose() {} }, Color };
-  const { createNeuralLook } = load('neural-look', { THREE, Pass, FullScreenQuad });
-  const c = load('post', { createLensDrops: () => ({ pass: new Pass(), setSize() {}, update() {}, dispose() {} }), THREE, EffectComposer: Composer, Pass, FullScreenQuad, RenderPass: Pass, AOPass: Pass, ShaderPass, UnrealBloomPass: Pass, OutputPass: Pass, URLSearchParams, createNeuralLook,
+  const { createNeuralLook } = load('neural-look', { THREE, Pass, FullScreenQuad, DOF });
+  const c = load('post', { NIGHT_GRADE, createLensDrops: () => ({ pass: new Pass(), setSize() {}, update() {}, dispose() {} }), THREE, EffectComposer: Composer, Pass, FullScreenQuad, RenderPass: Pass, AOPass: Pass, ShaderPass, UnrealBloomPass: Pass, OutputPass: Pass, URLSearchParams, createNeuralLook,
     createSSR: (composer, neural) => { const p = new Pass(); composer.insertPass(p, composer.passes.indexOf(neural.look)); return p; } });
   const post = c.createPost({ getSize: () => new Vector2(), getPixelRatio: () => 1 }, {}, {});
   // depth tap right after the scene render, HDR look just before bloom, film grain last (it takes renderToScreen)

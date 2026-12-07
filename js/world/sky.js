@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { moonIllumination, celestialFrame, celestialVisibility, cloudNoise } from './weather-math.js';
-export const EXPOSURE = 1.05; // renderer.toneMappingExposure, needed to undo ACES for the sky
+import { NIGHT_FILL } from './city-looks.js';
+export const EXPOSURE = 1.05; // base renderer.toneMappingExposure; each city look scales it (scene.js)
+let exposure = EXPOSURE; // live value: untone() must undo the exposure actually applied, or the sky drifts with the look
+export const setExposure = (e) => { exposure = e; };
 // Every sky colour is authored as the colour we want ON SCREEN. The composer tone-maps the whole frame in OutputPass
 // (toneMapped:false is ignored inside a render target), so we pre-invert ACES here or the sky washes out to white.
 const IN = new THREE.Matrix3().set(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777);
@@ -13,7 +16,7 @@ export function untone(c) {
     const a = 0.983729 * t - 1, b = 0.432951 * t - 0.0245786, k = 0.238081 * t + 0.000090537;
     return (-b - Math.sqrt(Math.max(b * b - 4 * a * k, 0))) / (2 * a);
   });
-  tmp.fromArray(y).applyMatrix3(INi).multiplyScalar(0.6 / EXPOSURE);
+  tmp.fromArray(y).applyMatrix3(INi).multiplyScalar(0.6 / exposure);
   return c.setRGB(Math.max(0, tmp.x), Math.max(0, tmp.y), Math.max(0, tmp.z));
 }
 const C = (h) => new THREE.Color(h);
@@ -46,7 +49,11 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   float fogT = clamp( ( vFogDepth - fogNear ) / ( fogFar - fogNear ), 0.0, 1.0 );
  #endif
  float fogFactor = ${FOG_MAX} * fogT * fogT * ( 3.0 - 2.0 * fogT ) * mix( 0.55, 1.0, exp( - max( vFogHeight, 0.0 ) / 60.0 ) );
- gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * mix( vec3( 0.9, 0.96, 1.07 ), vec3( 1.0 ), fogT ), fogFactor );
+ #ifdef FOG_ADDITIVE
+  gl_FragColor.rgb *= 1.0 - fogFactor; // additive glows fade into the fog instead of adding fog colour on top
+ #else
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * mix( vec3( 0.9, 0.96, 1.07 ), vec3( 1.0 ), fogT ), fogFactor );
+ #endif
 #endif`;
 function disc(draw) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256;
@@ -59,11 +66,11 @@ const sprite = (map, size) => {
   m.renderOrder = -8.5; // cloud alpha composites over astros, while opaque city geometry still depth-occludes them
   return m;
 };
-const LON = { zen: [0.435, 0.694, 0.91], hor: [0.725, 0.863, 0.961], cloud: [0.957, 0.976, 1], light: [1, 0.941, 0.816], sun: 1, hemi: 1, fogK: 1, cloudOp: 0, rs: 0, rl: 1, rg: 0 }; // default mood (== DAY)
+const LON = { zen: [0.435, 0.694, 0.91], hor: [0.725, 0.863, 0.961], cloud: [0.957, 0.976, 1], light: [1, 0.941, 0.816], fill: [0.725, 0.831, 0.918], sun: 1, hemi: 1, shadow: 0.9, sunElev: 23, fogNear: 150, fogFar: 740, cloudOp: 0, rs: 0, rl: 1, rg: 0 }; // default mood (== DAY, pre-look light)
 export function createSky(scene, { hemi, sun, reducedMotion = false }) {
   let frame = celestialFrame(1280, 800);
   const lightDir = SUN_DIR.clone();
-  const d1 = new THREE.Color(), day = (a, c = d1) => c.setRGB(a[0], a[1], a[2], THREE.SRGBColorSpace); // mood sRGB triplet -> working colour
+  const d1 = new THREE.Color(), d2 = new THREE.Color(), day = (a, c = d1) => c.setRGB(a[0], a[1], a[2], THREE.SRGBColorSpace); // mood sRGB triplet -> working colour
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(1100, 24, 12),
     new THREE.ShaderMaterial({
@@ -101,6 +108,7 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
     }g.putImageData(im,0,0);
   }),64);
   moonM.name='weather-moon';
+  const nightFill = C(NIGHT_FILL);
   const sunDay=C(0xfff0d1),sunSet=C(0xf69350),moonTint=C(0xe1eaff);
   moonM.material.color.copy(untone(moonTint.clone()));
   scene.add(dome,sunM,moonM,halo);
@@ -237,15 +245,15 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
       u.uClear.value = clear; u.uNight.value = night; u.uCover.value=cover;
       scene.fog.color.copy(u.uHor.value); // already tone-inverted
       scene.background?.copy(scene.fog.color);
-      scene.fog.near = (150 - 10 * night) * mood.fogK;
-      scene.fog.far = (740 - 100 * night) * mood.fogK * (1 - .14 * (mood.rain ?? 0));
+      scene.fog.near = mood.fogNear * (1 - night / 15); // night pulls the fog in a little (same ratios as before the looks)
+      scene.fog.far = mood.fogFar * (1 - .135 * night) * (1 - .14 * (mood.rain ?? 0));
       const cu=cloudMat.uniforms, deckK=smoothCover(cover);
       cu.uTop.value.lerpColors(day(mood.cloud,d1),NIGHT.cloud,night);untone(cu.uTop.value);
       cu.uBase.value.lerpColors(cloudBase,nightBase,night);untone(cu.uBase.value);
-      cu.uRim.value.lerpColors(cloudRim,coolGlow,night);untone(cu.uRim.value);
+      cu.uRim.value.copy(cloudRim).lerp(day(mood.light,d2),mood.rim??.5).lerp(coolGlow,night);untone(cu.uRim.value); // silver lining takes part of its tint from the look's key
       untone(cu.uCity.value.copy(cityGlow));
       const w=[mood.rs??0,mood.rl??1,mood.rg??0], dens=w[0]*LAYOUT[0]+w[1]*LAYOUT[1]+w[2]*LAYOUT[2];
-      cu.uCoverage.value=THREE.MathUtils.lerp(.26+(dens-.8)*.5+cover*.3,.8,deckK);
+      cu.uCoverage.value=THREE.MathUtils.lerp(.26+(dens-.8)*.5+cover*.3+(mood.clouds??0),.8,deckK); // clouds: the city look's extra cover
       cu.uDeck.value=deckK; cu.uRain.value=mood.rain??0;
       cu.uLightK.value=(1-deckK*.9)*(1-night*.45); // moonlight is the same key, dimmer; under a deck only a trace of direct light survives
       cu.uNightK.value=night;
@@ -259,7 +267,8 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
         cu.uFrame.value.set(frame[0],frame[1]);
         place(sunM, cam, ...frame); place(moonM, cam, ...frame);
         u.uSunDir.value.copy(sunM.position).sub(camPos).normalize();
-        lightDir.set(u.uSunDir.value.x,.42,u.uSunDir.value.z).normalize(); // the miniature's composed sky needs an above-ground key, even when the camera looks down
+        const sx=u.uSunDir.value.x, sz=u.uSunDir.value.z;
+        lightDir.set(sx,Math.tan(THREE.MathUtils.degToRad(mood.sunElev))*Math.hypot(sx,sz),sz).normalize(); // key keeps the framed sun's azimuth at the look's elevation (the composed sky needs an above-ground key even when the camera looks down)
         halo.position.copy(night>.5?moonM.position:sunM.position);halo.lookAt(cam.position);
       }
       sunM.material.color.lerpColors(sunDay,sunSet,sunset);untone(sunM.material.color);
@@ -269,8 +278,9 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
       halo.material.opacity=clear*.55*(1-night*.80);halo.visible=clear>.005;
       const ds = DAY.sun * mood.sun, dh = DAY.hemi * mood.hemi;
       sun.intensity = ds + (NIGHT.sun * (1-cover*.78) - ds) * night;
-      sun.shadow.intensity = 0.9 + (0.8 - 0.9) * night; // day 0.9 grounds the props; night keeps 0.8
+      sun.shadow.intensity = mood.shadow + (0.8 - mood.shadow) * night; // the look's shadow darkness by day (0.9 grounds the props); night keeps 0.8
       sun.color.lerpColors(day(mood.light, d1), NIGHT.light, night);
+      hemi.color.lerpColors(day(mood.fill, d1), nightFill, night); // cool sky fill under the warm key
       hemi.intensity = dh + (NIGHT.hemi + (mood.rain??0)*.16 - dh) * night + (reducedMotion?0:flash);
       if(!reducedMotion)starTime+=dt;
       stars.material.uniforms.uTime.value=starTime;

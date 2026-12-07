@@ -6,7 +6,7 @@ const tex = (w, h, draw) => {
   draw(cv.getContext('2d'));
   return new THREE.CanvasTexture(cv);
 };
-const mat = (map, color) => new THREE.MeshBasicMaterial({ map, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const mat = (map, color) => Object.assign(new THREE.MeshBasicMaterial({ map, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { defines: { FOG_ADDITIVE: '' } }); // additive: fog fades it (sky.js) rather than adding fog colour
 // Road light from two headlamps (texture space: u = metres ahead / L, v = lateral across W). One lobe per lamp, LAMP either side of the
 // centre line, widening and dimming with range: brightest just past the bonnet, gone by ~9 m, so it reads as light from the lamps, not a decal.
 const L = 13, W = 8, LAMP = 0.75; // pool size (m); lamp lateral offset

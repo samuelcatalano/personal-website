@@ -25,6 +25,7 @@ js/scroll.js               scroll progress, nearest stop, stop navigation positi
 js/world/scene.js          renderer, route, scene assembly, camera framing, animation, resize and lifecycle
 js/world/layout.js         route point spacing, landmark anchors, camera lifts, furniture anchors and seeded RNG
 js/world/camera.js         shot definitions, eased shot blending, spring, approach
+js/world/city-looks.js     per-city look tables (light, sun elevation, fog, exposure, grade, shadow camera, low-shot DOF gate); mood.js blends them
 js/world/voxel.js          group box data into InstancedMesh batches by material/color
 js/world/city.js           road, paving, Thames banks, street furniture, houses/trees and generation orchestration
 js/world/blocks.js         procedural city blocks, skyline and protected building regions

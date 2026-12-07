@@ -24,7 +24,7 @@ reply = cdp('Runtime.evaluate', expression=r'''(async () => {
         sky.update(night, 0, camera.position, camera, mood);
         skyline.userData.update(night, scene.fog.color);
         check(scene.fog.near > 0 && scene.fog.near < scene.fog.far, 'Invalid fog range');
-        check(scene.fog.near / mood.fogK <= 160, 'Atmosphere still starts behind the middle distance');
+        check(scene.fog.near <= 160 && scene.fog.near >= 70, 'Atmosphere still starts behind the middle distance');
         check(hemi.intensity >= .68 || night < 1, 'Night fill loses nearby detail');
         for (const row of skyline.children) {
           check(row.material.userData.horizon?.value.equals(scene.fog.color), 'Skyline does not follow the live horizon');

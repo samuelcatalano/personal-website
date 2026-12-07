@@ -8,6 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createLensDrops } from './lens-drops.js';
 import { createNeuralLook } from './neural-look.js';
 import { createSSR } from './ssr.js';
+import { NIGHT_GRADE } from './city-looks.js';
 const SunRays = {
   uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uStrength: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -62,7 +63,7 @@ class SunRaysHalf extends Pass {
   }
   dispose() { super.dispose(); this.rays.dispose(); this.raysQuad.dispose(); this.addQuad.dispose(); }
 }
-export function createPost(renderer, scene, camera, { tier = 'high', sun } = {}) {
+export function createPost(renderer, scene, camera, { tier = 'high', sun, sunDir } = {}) {
   const size = renderer.getSize(new THREE.Vector2());
   // Keep edge coverage when desktop drops to medium; only the heavy passes should lose detail.
   const pr = renderer.getPixelRatio(), msaa = t => t === 'high' || globalThis.matchMedia?.('(min-width: 768px)').matches ? 4 : 0;
@@ -94,7 +95,17 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun } = {})
     passes: { ao: heavy.find((p) => p instanceof AOPass) ?? null, rays, bloom, neural, ssr }, // read by the QA probes (?qa)
     setSize(w, h) { post.setTier(post.tier); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); const r = renderer.getPixelRatio(); lens.setSize(w * r, h * r); },
     setRain(v) { lens.update(v); neural.setRain(v); },
-    setFocus(d) { post.passes.ao?.setFocus(d); neural.setFocus(post.passes.ao ? d : 0); }, // no AO, no depth of field to protect
+    setFocus(d, low = 0) { post.passes.ao?.setFocus(d, low); neural.setFocus(post.passes.ao ? d : 0, low); }, // no AO, no depth of field to protect; low: 0..1 low-shot gate for the background blur
+    setLook(m, night) { // the city look's display grade, faded to the night grade by the theme toggle
+      const g = (k) => m[k] + (NIGHT_GRADE[k] - m[k]) * night;
+      grade.uSat.value = g('sat'); grade.uContrast.value = g('contrast'); grade.uGamma.value = g('gamma');
+      grade.uVig.value = g('vig'); grade.uGrain.value = g('grain');
+      for (let i = 0; i < 3; i++) {
+        grade.uWarm.value.setComponent(i, m.gain[i] + (NIGHT_GRADE.gain[i] - m.gain[i]) * night);
+        grade.uLift.value.setComponent(i, m.lift[i] + (NIGHT_GRADE.lift[i] - m.lift[i]) * night);
+      }
+      neural.setAerial(m.aerial);
+    },
     setTier(t) {
       post.tier = t;
       heavy.forEach((p) => { p.enabled = t === 'high'; });
@@ -102,14 +113,11 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun } = {})
     },
     render(dt) {
       if (rays && post.tier === 'high' && sun) {
-        v.copy(sun.position).sub(sun.target.position).normalize().multiplyScalar(500).add(camera.position).project(camera);
+        (sunDir ? v.copy(sunDir) : v.copy(sun.position).sub(sun.target.position).normalize()).multiplyScalar(500).add(camera.position).project(camera); // rays radiate from the visible sun disc
         rays.uniforms.uSun.value.set(v.x / 2 + 0.5, v.y / 2 + 0.5);
         rays.uniforms.uStrength.value = v.z < 1 ? 0.2 * Math.min(1, sun.intensity / 2.4) : 0;
       }
-      const day = sun ? Math.min(1, sun.intensity / 2.4) : 1; // night keeps its own cool palette
-      // ponytail: key intensity approximates time of day; no additional exposure pass.
-      grade.uContrast.value = 1.015 + 0.025 * day;
-      grade.uSat.value = 1 + 0.08 * day; grade.uWarm.value.set(1 + 0.015 * day, 1, 1 - 0.02 * day);
+      const day = sun ? Math.min(1, sun.intensity / 2.4) : 1; // ponytail: key intensity approximates daylight (overcast reads dimmer); the grade itself comes from setLook
       bloom.strength = 0.10 + 0.10 * (1 - day); // night halo on lamps and lit windows; day keeps the restrained 0.10
       // night: lamps and lit panes reach the threshold and the halo spreads wider; day stays at 0.95 and 0.2
       bloom.threshold = 0.95 - 0.18 * (1 - day); bloom.radius = 0.2 + 0.15 * (1 - day);

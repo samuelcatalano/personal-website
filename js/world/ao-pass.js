@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { DOF } from './city-looks.js';
 // Depth-only screen-space AO (high tier). Reads the depth texture of the composer's scene target, so it needs NO extra scene
 // render (GTAOPass re-renders the whole city for its normal pass: +~310 draw calls and ~2x triangles). Half-resolution AO
 // (10 spiral taps, per-pixel rotation) then a depth-aware 5-tap upsample/blur multiplied into the HDR frame before bloom/tone mapping.
@@ -34,9 +35,10 @@ void main(){
   }
   gl_FragColor = vec4(vec3(1.0 - occ / 10.0 * (1.0 - smoothstep(uFar * 0.3, uFar * 0.42, zc))), 1.0); // fades out instead of a hard cut
 }`;
-const COMP_FRAG = `${LIN} uniform sampler2D tDiffuse, tAO; uniform vec2 uTexel, uTexelFull; uniform float uStrength, uFocus, uMaxPx; varying vec2 vUv;
-// depth of field: sharp around the focus distance (the hero vehicle) and across the far background; softens only what is very near the camera; 12 golden-angle taps, only where the blur is visible
-float cocAt(float z){ return 0.8 * (1.0 - smoothstep(uFocus * 0.25, uFocus * 0.5, z)); }
+const COMP_FRAG = `${LIN} uniform sampler2D tDiffuse, tAO; uniform vec2 uTexel, uTexelFull; uniform float uStrength, uFocus, uLow, uMaxPx; varying vec2 vUv;
+// depth of field: sharp around the focus distance (the hero vehicle); always softens what is very near the camera, and the background
+// only in low, level shots (uLow, gated in scene.js; 0 overhead, where background blur reads as a miniature); 12 golden-angle taps, only where the blur is visible
+float cocAt(float z){ return 0.8 * max(1.0 - smoothstep(uFocus * 0.25, uFocus * 0.5, z), uLow * ${DOF.far.toFixed(3)} * smoothstep(uFocus * ${DOF.farStart.toFixed(3)}, uFocus * ${DOF.farEnd.toFixed(3)}, z)); }
 void main(){
   vec4 c = texture2D(tDiffuse, vUv); float zc = lz(vUv);
   float s = texture2D(tAO, vUv).r, w = 1.0;
@@ -64,11 +66,11 @@ export class AOPass extends Pass {
     const base = { depthTest: false, depthWrite: false, vertexShader: VERT };
     const shared = () => ({ tDepth: { value: null }, uNear: { value: 1 }, uFar: { value: 1 } });
     this.aoMat = new THREE.ShaderMaterial({ ...base, fragmentShader: AO_FRAG, uniforms: { ...shared(), uRadius: { value: radius }, uProj: { value: new THREE.Vector4(1, 0, 1, 0) }, uTexelFull: { value: new THREE.Vector2(1, 1) }, uAspect: { value: 1 } } });
-    this.compMat = new THREE.ShaderMaterial({ ...base, fragmentShader: COMP_FRAG, uniforms: { ...shared(), tDiffuse: { value: null }, tAO: { value: this.rt.texture }, uTexel: { value: new THREE.Vector2() }, uTexelFull: { value: new THREE.Vector2(1, 1) }, uStrength: { value: strength }, uFocus: { value: 0 }, uMaxPx: { value: 4 } } });
+    this.compMat = new THREE.ShaderMaterial({ ...base, fragmentShader: COMP_FRAG, uniforms: { ...shared(), tDiffuse: { value: null }, tAO: { value: this.rt.texture }, uTexel: { value: new THREE.Vector2() }, uTexelFull: { value: new THREE.Vector2(1, 1) }, uStrength: { value: strength }, uFocus: { value: 0 }, uLow: { value: 0 }, uMaxPx: { value: 4 } } });
     this.quad = new FullScreenQuad(this.aoMat);
   }
   setSize(w, h) { this.rt.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); this.compMat.uniforms.uTexel.value.set(1 / this.rt.width, 1 / this.rt.height); this.aoMat.uniforms.uAspect.value = w / h; this.aoMat.uniforms.uTexelFull.value.set(1 / w, 1 / h); this.compMat.uniforms.uTexelFull.value.set(1 / w, 1 / h); this.compMat.uniforms.uMaxPx.value = 4 * Math.max(1, h / 1080); }
-  setFocus(d) { this.compMat.uniforms.uFocus.value = d; } // camera-to-subject distance in metres, 0 = off
+  setFocus(d, low = 0) { this.compMat.uniforms.uFocus.value = d; this.compMat.uniforms.uLow.value = low; } // camera-to-subject distance in metres (0 = off); low: background-blur gate
   render(renderer, writeBuffer, readBuffer) {
     const cam = this.camera, e = cam.projectionMatrix.elements;
     for (const m of [this.aoMat, this.compMat]) { m.uniforms.tDepth.value = readBuffer.depthTexture; m.uniforms.uNear.value = cam.near; m.uniforms.uFar.value = cam.far; }
