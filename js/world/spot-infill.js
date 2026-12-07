@@ -58,6 +58,15 @@ export const SPOT_INFILL = [
   ['d13-0', 861, -137, 10, 9, 3, 3.2, 'terrace', 'london', 'london-bay-terrace'],
   ['d13-1', 874, -137, 10, 9, 4, 3.2, 'midrise', 'london', 'london-mansion-block'],
   ['d13-2', 887, -137, 10, 9, 3, 3.2, 'terrace', 'london', 'london-bay-terrace'],
+  // A10 / A11 (owner-marked 2026-12-07, the paved block west of the hero plaza that the opening crane looks down on): two taller
+  // flats north of the side street (the owner raised them past the 9.6 m foreground cap), set between the planned access lanes
+  // (x -343..-341, -331..-329, -319..-317), and three houses south of it, between the lanes at x -355..-353 and -342..-340.
+  // Appended last, so the shared RNG stream leaves every earlier spot as it was.
+  ['a10-0', -336, 3, 9.5, 9, 6, 3.2, 'midrise', 'paulista', 'paulista-brise-apartment'],
+  ['a10-1', -324, 3, 9.5, 9, 5, 3.2, 'midrise', 'paulista'],
+  ['a11-0', -335.5, 21, 8, 8, 2, 3.2, 'terrace', 'paulista'],
+  ['a11-1', -323, 21, 8, 8, 2, 3.2, 'terrace', 'paulista'],
+  ['a11-2', -347.5, 21, 8, 8, 2, 3.2, 'terrace', 'paulista'],
 ];
 
 const KINDS = { midrise: 0, office: 1, shop: 2, terrace: 3 };

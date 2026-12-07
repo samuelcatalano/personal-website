@@ -17,6 +17,8 @@ const curve = { getPointAt(u) {
   const i = Math.min(Math.floor(u * (pts.length - 1)), pts.length - 2), x = pts[i + 1].x - pts[i].x, z = pts[i + 1].z - pts[i].z, k = Math.hypot(x, z);
   return { x: x / k, z: z / k };
 } };
+// The owner raised these past the foreground cap (2026-12-07); the hero shot was checked with them in place.
+const RAISED = new Set(['spot-infill-a10-0', 'spot-infill-a10-1']);
 const bounds = p => [p.x - p.width / 2, p.x + p.width / 2, p.z - p.depth / 2, p.z + p.depth / 2];
 const hit = (a, b, e = 0) => a[0] < b[1] + e && b[0] - e < a[1] && a[2] < b[3] + e && b[2] - e < a[3];
 const box = b => [b[0] - b[3] / 2, b[0] + b[3] / 2, b[2] - b[5] / 2, b[2] + b[5] / 2];
@@ -41,6 +43,6 @@ test('spot infill lots stay clear of each other, fixed infill, skyline, water, p
     for (const q of plots) if (q !== p && /^(spot|urban)-infill-|^gap-fill-/.test(q.id)) assert.ok(!hit(b, bounds(q), 1.5), `${p.id} overlaps ${q.id}`);
     for (const q of backdrop) if (q[1] + q[4] > .35) assert.ok(!hit(b, box(q), 1), `${p.id} overlaps the skyline`);
     for (const r of open) assert.ok(!hit(b, r, .5), `${p.id} enters protected public space`);
-    if (p.z > -35) assert.ok(p.height <= 9.6 + 1e-9, `${p.id} blocks foreground sightlines`);
+    if (p.z > -35 && !RAISED.has(p.id)) assert.ok(p.height <= 9.6 + 1e-9, `${p.id} blocks foreground sightlines`);
   }
 });
