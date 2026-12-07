@@ -122,7 +122,7 @@ export const i18n = {
       signpost: { saoPaulo: 'São Paulo', london: 'London', km: '9,480 km' }, // 3D fingerpost on the plaza over the SP -> London tunnel
       controlHowTo: 'How to use this site',
       onboarding: {
-        boardTitle: 'All aboard!', boardBody: 'First time here? Let me show you how to enjoy the journey.', boardGroup: 'Passenger guide', guide: 'Show me around', explore: 'Explore on my own',
+        boardTitle: 'All aboard!', boardBody: 'Choose a short guide or head straight into the city.', boardGroup: 'Passenger guide', guide: 'Show me around', guideDetail: '5 steps · learn the controls at your pace.', explore: 'Explore on my own', exploreDetail: 'Skip the guide · choose a stop or scroll freely.', ridePreviewTitle: 'Ride options', autoRide: 'Auto Ride', autoRideDetail: '≈100 seconds · one steady pass with no stops.', guidedRide: 'Guided Tour', guidedRideDetail: '≈1–2 minutes · pauses at every stop; voice can add time.',
         brand: 'Passenger Guide', region: 'Route 83 passenger guide', step: 'Step {n} of {total}', next: 'Next', last: 'Finish', back: 'Back', skip: 'Skip tour', gotIt: 'Got it', closeTip: 'Dismiss tip', done: 'Done',
         steps: {
           move: { title: 'Let’s get moving', body: 'Scroll to drive forward, scroll back to reverse. The arrow keys work too.', cue: 'Scroll down or press →' },
@@ -189,7 +189,7 @@ export const i18n = {
       signpost: { saoPaulo: 'São Paulo', london: 'Londres', km: '9.480 km' },
       controlHowTo: 'Como usar este site',
       onboarding: {
-        boardTitle: 'Todos a bordo!', boardBody: 'Primeira vez aqui? Deixe eu mostrar como aproveitar a viagem.', boardGroup: 'Guia do passageiro', guide: 'Mostre-me o caminho', explore: 'Explorar sozinho',
+        boardTitle: 'Todos a bordo!', boardBody: 'Escolha uma orientação breve ou vá direto para a cidade.', boardGroup: 'Guia do passageiro', guide: 'Mostre-me o caminho', guideDetail: '5 etapas · conheça os controles no seu ritmo.', explore: 'Explorar sozinho', exploreDetail: 'Pule o guia · escolha uma parada ou role livremente.', ridePreviewTitle: 'Opções de passeio', autoRide: 'Automático', autoRideDetail: '≈100 segundos · trajeto contínuo, sem paradas.', guidedRide: 'Tour guiado', guidedRideDetail: '≈1–2 minutos · para em cada etapa; avisos de voz podem aumentar o tempo.',
         brand: 'Guia do passageiro', region: 'Guia do passageiro da linha 83', step: 'Etapa {n} de {total}', next: 'Próxima', last: 'Concluir', back: 'Voltar', skip: 'Pular guia', gotIt: 'Entendi', closeTip: 'Dispensar dica', done: 'Pronto',
         steps: {
           move: { title: 'Vamos nos mover', body: 'Role para avançar e role de volta para voltar. As setas do teclado também funcionam.', cue: 'Role para baixo ou aperte →' },

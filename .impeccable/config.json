@@ -26,6 +26,24 @@
         ],
         "createdAt": "2026-11-27T19:21:21.474Z",
         "reason": "Loading bar shimmer (index.html bar-fill, css/style.css:148): animated only while the 3D world loads; a progress indicator, not auto-scrolling content"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-07T17:35:32.832Z",
+        "reason": "Existing transit LED glow on the intro ticket; unchanged by the ride-copy update."
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-07T17:40:04.798Z",
+        "reason": "Existing city-accent panel and toast stripes are part of the transit card design; both lines predate this copy update."
       }
     ]
   }

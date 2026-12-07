@@ -175,7 +175,14 @@
         <legend class="sr-only" data-i18n="onboarding.boardGroup"></legend>
         <p class="intro-board-title" data-i18n="onboarding.boardTitle"></p>
         <p class="intro-board-body" data-i18n="onboarding.boardBody"></p>
-        <span class="intro-choices"><button type="button" class="primary" data-onb-choice="guide" aria-disabled="true"><i aria-hidden="true">◉</i><span data-i18n="onboarding.guide"></span></button><button type="button" data-onb-choice="explore" aria-disabled="true"><i aria-hidden="true">→</i><span data-i18n="onboarding.explore"></span></button></span>
+        <span class="intro-choices"><button type="button" class="primary" data-onb-choice="guide" aria-disabled="true"><i aria-hidden="true">◉</i><span class="intro-choice-label" data-i18n="onboarding.guide"></span><small class="intro-choice-detail" data-i18n="onboarding.guideDetail"></small></button><button type="button" data-onb-choice="explore" aria-disabled="true"><i aria-hidden="true">→</i><span class="intro-choice-label" data-i18n="onboarding.explore"></span><small class="intro-choice-detail" data-i18n="onboarding.exploreDetail"></small></button></span>
+        <div class="intro-ride-preview">
+          <h3 class="intro-ride-title" data-i18n="onboarding.ridePreviewTitle"></h3>
+          <dl class="intro-ride-list">
+            <div><dt data-i18n="onboarding.autoRide"></dt><dd data-i18n="onboarding.autoRideDetail"></dd></div>
+            <div><dt data-i18n="onboarding.guidedRide"></dt><dd data-i18n="onboarding.guidedRideDetail"></dd></div>
+          </dl>
+        </div>
         <span class="intro-choice-note" aria-hidden="true"></span>
       </fieldset>
       <div class="status" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="intro-status-text"><span class="leds" aria-hidden="true"></span><span class="status-line"><span id="intro-status-text" aria-live="off"></span><span class="intro-stage" aria-hidden="true"></span></span></div>
