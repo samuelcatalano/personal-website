@@ -62,6 +62,7 @@ export const links = {
   linkedin: 'https://www.linkedin.com/in/samuelcatalano',
   github: 'https://github.com/samuelcatalano',
   medium: 'https://medium.com/@samuelcatalano',
+  source: 'https://github.com/samuelcatalano/personal-website',
   cv: 'assets/samuel-catalano-cv.pdf', // address and phone redacted from the source CV
 };
 
@@ -74,11 +75,7 @@ export const articles = [
 const LANG_COLOR = { Java: '#b07219', Kotlin: '#a97bff', Go: '#00add8', Groovy: '#4298b8' };
 export const repos = [
   { name: 'quarkus-fault-tolerance', lang: 'Java · Quarkus' },
-  { name: 'quarkus-mongo-crud', lang: 'Java · Quarkus · MongoDB' },
-  { name: 'kerno-kotlin-challenge', lang: 'Kotlin' },
-  { name: 'neo4j-tech-challenge', lang: 'Java · Neo4j' },
-  { name: 'bookstore-basic-golang', lang: 'Go' },
-  { name: 'groovy-rest-crud-sample', lang: 'Groovy' },
+  { name: 'kerno-kotlin-challenge', lang: 'Kotlin · Quarkus · Kafka' },
 ].map(r => ({ ...r, url: `https://github.com/samuelcatalano/${r.name}`, color: LANG_COLOR[r.lang.split(' · ')[0]] }));
 
 // Grouped like tube lines: one colour per line, each tool a station. Names live in i18n sections.stack.groups.
@@ -142,13 +139,12 @@ export const i18n = {
       journey: { title: 'Journey', intro: 'Every stop is a chapter. Hop on the vehicle through my career.' },
       stack: { title: 'Stack', intro: 'The tools I reach for when a system has to keep working after launch.', groups: { core: 'Core', messaging: 'Messaging', cloud: 'Cloud', data: 'Data' } },
       articles: { title: 'Writing', intro: 'Practical engineering notes on Medium.', more: 'All Articles', src: 'Medium' },
-      repos: { title: 'Code', intro: 'A few public repositories worth a look.', more: 'All Repositories', descriptions: {
-        'quarkus-fault-tolerance': 'Quarkus fault tolerance example.',
-        'quarkus-mongo-crud': 'CRUD example with Quarkus and MongoDB.',
-        'kerno-kotlin-challenge': 'Kotlin coding challenge.',
-        'neo4j-tech-challenge': 'Java and Neo4j coding challenge.',
-        'bookstore-basic-golang': 'Basic bookstore example in Go.',
-        'groovy-rest-crud-sample': 'REST CRUD example in Groovy.',
+      repos: { title: 'Code', intro: 'This site first, then two repositories.', more: 'All Repositories', featured: {
+        title: 'This site', lead: 'A 3D city that drives through my career as you scroll.',
+        points: ['Three.js on native ES modules: no framework, static files on GitHub Pages.', 'Buildings are generated from lot data and batched; city cells are prepared in a Web Worker and swapped by distance.', 'The text is plain HTML and stands on its own, with reduced-motion support. Tests run on every push.'],
+        source: 'Source on GitHub', dev: 'Developer view (D)' }, descriptions: {
+        'quarkus-fault-tolerance': 'Timeouts, retries, fallbacks and a circuit breaker against a deliberately slow API.',
+        'kerno-kotlin-challenge': 'A Kafka consumer in Kotlin and Quarkus that stores workloads in PostgreSQL.',
       } },
       recs: { title: 'Recommendations', intro: 'What people I worked with say.' },
       contact: { title: 'Last stop: Wembley', intro: 'Always glad to talk about backend and platform work.', summary: 'From a Computer Science degree to senior backend and platform engineering: 17+ years building software.', email: 'Email', subject: 'Stop requested: let\'s talk', why: 'What brings you here?', reasons: [{ label: 'Hiring a senior backend engineer', subject: 'Hiring: senior backend engineer', body: 'Hi Samuel,\n\nI am hiring for a senior backend engineer and your site caught my eye. Could we talk?\n\nCompany:\nRole or link:\n' }, { label: 'Backend or platform advice', subject: 'Question about backend or platform work', body: 'Hi Samuel,\n\nI have a question about backend or platform work:\n\n' }, { label: 'Just saying hi', subject: 'Hello from the vehicle', body: 'Hi Samuel,\n\nJust stopping by to say hi from the vehicle.\n' }], linkedin: 'LinkedIn', github: 'GitHub', cv: 'Download CV' },
@@ -210,13 +206,12 @@ export const i18n = {
       journey: { title: 'Trajetória', intro: 'Cada parada, um capítulo. Embarque no veículo pela minha carreira.' },
       stack: { title: 'Stack', intro: 'As ferramentas que uso quando um sistema precisa continuar funcionando depois do lançamento.', groups: { core: 'Base', messaging: 'Mensageria', cloud: 'Nuvem', data: 'Dados' } },
       articles: { title: 'Artigos', intro: 'Notas práticas de engenharia no Medium.', more: 'Todos os artigos', src: 'Medium' },
-      repos: { title: 'Código', intro: 'Alguns repositórios públicos que valem a visita.', more: 'Todos os repositórios', descriptions: {
-        'quarkus-fault-tolerance': 'Exemplo de tolerância a falhas com Quarkus.',
-        'quarkus-mongo-crud': 'Exemplo de CRUD com Quarkus e MongoDB.',
-        'kerno-kotlin-challenge': 'Desafio de programação em Kotlin.',
-        'neo4j-tech-challenge': 'Desafio de programação com Java e Neo4j.',
-        'bookstore-basic-golang': 'Exemplo básico de livraria em Go.',
-        'groovy-rest-crud-sample': 'Exemplo de CRUD REST em Groovy.',
+      repos: { title: 'Código', intro: 'Primeiro este site, depois dois repositórios.', more: 'Todos os repositórios', featured: {
+        title: 'Este site', lead: 'Uma cidade 3D que percorre minha carreira enquanto você rola a página.',
+        points: ['Three.js em módulos ES nativos: sem framework, em arquivos estáticos no GitHub Pages.', 'Os prédios são gerados a partir de dados dos lotes e agrupados; as células da cidade são preparadas num Web Worker e trocadas pela distância.', 'O texto é HTML puro e funciona sozinho, com suporte a movimento reduzido. Os testes rodam a cada push.'],
+        source: 'Código no GitHub', dev: 'Visão de desenvolvedor (D)' }, descriptions: {
+        'quarkus-fault-tolerance': 'Timeouts, retries, fallbacks e circuit breaker contra uma API propositalmente lenta.',
+        'kerno-kotlin-challenge': 'Um consumidor Kafka em Kotlin e Quarkus que grava workloads no PostgreSQL.',
       } },
       recs: { title: 'Recomendações', intro: 'O que dizem pessoas que trabalharam comigo.' },
       contact: { title: 'Última parada: Wembley', intro: 'Sempre feliz em conversar sobre backend e plataforma.', summary: 'Da graduação em Ciência da Computação à engenharia backend e de plataforma sênior: mais de 17 anos construindo software.', email: 'E-mail', subject: 'Parada solicitada: vamos conversar', why: 'O que te traz aqui?', reasons: [{ label: 'Contratar um backend sênior', subject: 'Vaga: engenheiro backend sênior', body: 'Oi, Samuel,\n\nEstou contratando um engenheiro backend sênior e seu site chamou minha atenção. Podemos conversar?\n\nEmpresa:\nVaga ou link:\n' }, { label: 'Conselho sobre backend ou plataforma', subject: 'Pergunta sobre backend ou plataforma', body: 'Oi, Samuel,\n\nTenho uma pergunta sobre backend ou plataforma:\n\n' }, { label: 'Só dizer oi', subject: 'Um oi do veículo', body: 'Oi, Samuel,\n\nPassando só para dar um oi do veículo.\n' }], linkedin: 'LinkedIn', github: 'GitHub', cv: 'Baixar CV' },

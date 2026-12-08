@@ -975,3 +975,13 @@ body.ui-hidden #toast { bottom: 76px; }
 .panel-body::view-transition-new(panel-board) { animation: none; }
 @keyframes vt-out { to { opacity: 0; } }
 @keyframes vt-rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* Code section: this site first, on the same paper as a journey ticket; the repositories follow as plain rows */
+.panel .featured { margin: 16px 0 4px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--surface-radius, 12px); background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.featured h3 { margin: 0 0 6px; font: 400 24px/1.2 var(--display); letter-spacing: -.02em; }
+.panel .featured p { margin: 0 0 10px; font-size: 14px; font-weight: 600; line-height: 1.5; }
+.featured ul { margin: 0 0 12px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+.featured li + li { margin-top: 4px; }
+.featured li::marker { color: var(--accent); }
+.featured-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 13px; }
+@media (max-width: 1023px) { .featured [data-dev] { display: none; } } /* the developer view is desktop only */
