@@ -1,4 +1,4 @@
-// The Passenger Guide's DOM: one ring over a real control, one ticket-style card (step, tip or pass). Static copy only (js/content.js), so innerHTML is safe here.
+// The Passenger Guide's DOM: one spotlight (.ob-ring) over a real control, one ticket-style card (step, tip or pass). Static copy only (js/content.js), so innerHTML is safe here.
 // The root never blocks the page: only the card itself takes pointer events, so the real controls stay clickable under the ring.
 const GAP = 14, MARGIN = 12;
 const MODE_ICON = {
