@@ -1,5 +1,5 @@
-// The Passenger Guide's DOM: one spotlight (.ob-ring) over a real control, one ticket-style card (step, tip or pass). Static copy only (js/content.js), so innerHTML is safe here.
-// The root never blocks the page: only the card itself takes pointer events, so the real controls stay clickable under the ring.
+// The Passenger Guide's DOM: one tail (.ob-tail) aiming at a real control, one ticket-style card (step, tip or pass). Static copy only (js/content.js), so innerHTML is safe here.
+// The root never blocks the page: only the card itself takes pointer events, so the real controls stay clickable.
 const GAP = 14, MARGIN = 12;
 const MODE_ICON = {
   auto: '<svg viewBox="0 0 40 12" aria-hidden="true" focusable="false"><path d="M2 6h36" /><path d="m33 2 5 4-5 4" /></svg>',
@@ -22,17 +22,15 @@ const rectOf = (selectors) => { // union of the visible targets, clipped to the 
 export function createOverlay({ onNext, onBack, onSkip, onTipClose, onPassClose }) {
   const root = document.createElement('div');
   root.className = 'ob'; root.hidden = true;
-  root.innerHTML = '<i class="ob-ring" hidden></i><section class="ob-card" tabindex="-1" hidden></section><p class="ob-live sr-only" aria-live="polite"></p>';
+  root.innerHTML = '<i class="ob-tail" hidden></i><section class="ob-card" tabindex="-1" hidden></section><p class="ob-live sr-only" aria-live="polite"></p>';
   document.body.append(root);
-  const ring = root.querySelector('.ob-ring'), card = root.querySelector('.ob-card'), live = root.querySelector('.ob-live');
+  const tail = root.querySelector('.ob-tail'), card = root.querySelector('.ob-card'), live = root.querySelector('.ob-live');
   let current = null; // what the last show*() asked for, so reposition() can redo the placement
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const reposition = () => {
     if (!current) return;
     const r = current.targets?.length ? rectOf(current.targets) : null;
-    const big = r && root.dataset.kind === 'tip' && (r.right - r.left) * (r.bottom - r.top) > 24000; // a tip rings only small controls; its card sits beside a large area
-    ring.hidden = !r || big;
-    if (r) Object.assign(ring.style, { left: `${r.left - 6}px`, top: `${r.top - 6}px`, width: `${r.right - r.left + 12}px`, height: `${r.bottom - r.top + 12}px` });
+    const big = r && root.dataset.kind === 'tip' && (r.right - r.left) * (r.bottom - r.top) > 24000; // a tip points only at small controls; its card sits beside a large area
     const w = card.offsetWidth, h = card.offsetHeight, vw = innerWidth, vh = innerHeight;
     let x = (vw - w) / 2, y = vh - h - 76; // 'bottom': centered above the hide pill
     if (r) {
@@ -42,8 +40,17 @@ export function createOverlay({ onNext, onBack, onSkip, onTipClose, onPassClose 
       else if (current.place === 'top') { x = (vw - w) / 2; y = MARGIN + 6; }
       else if (current.place === 'right') { x = r.right + GAP + 6; y = Math.min(Math.max(cy - h / 2, 84), vh - h - MARGIN); }
     } else if (current.place === 'center') { x = (vw - w) / 2; y = (vh - h) / 2; }
-    card.style.left = `${Math.min(Math.max(x, MARGIN), vw - w - MARGIN)}px`;
-    card.style.top = `${Math.min(Math.max(y, MARGIN), vh - h - MARGIN)}px`;
+    const cl = Math.min(Math.max(x, MARGIN), vw - w - MARGIN), ct = Math.min(Math.max(y, MARGIN), vh - h - MARGIN);
+    card.style.left = `${cl}px`; card.style.top = `${ct}px`;
+    // the tail aims from the card's edge at the target's centre; the target itself is never dimmed or outlined
+    const side = r && !big && { below: 'up', above: 'down', right: 'left' }[current.place];
+    tail.hidden = !side;
+    if (side) {
+      const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+      const tx = clamp(cx, cl + 22, cl + w - 22) - 8, ty = clamp(cy, ct + 22, ct + h - 22) - 8;
+      tail.dataset.side = side;
+      Object.assign(tail.style, side === 'left' ? { left: `${cl - 8}px`, top: `${ty}px` } : { left: `${tx}px`, top: side === 'up' ? `${ct - 8}px` : `${ct + h - 8}px` });
+    }
   };
   const open = (kind, html, opts, label) => {
     current = opts; root.hidden = false; card.hidden = false;
@@ -90,7 +97,7 @@ export function createOverlay({ onNext, onBack, onSkip, onTipClose, onPassClose 
       live.textContent = `${p.title}. ${p.stamp}. ${p.line}`;
     },
     markComplete() { card.querySelector('.ob-done')?.removeAttribute('hidden'); card.querySelector('[data-ob="next"]')?.classList.add('ready'); card.querySelector('.ob-pips')?.classList.add('ok'); },
-    hide() { current = null; root.hidden = true; card.hidden = true; ring.hidden = true; card.innerHTML = ''; delete root.dataset.kind; delete root.dataset.hold; },
+    hide() { current = null; root.hidden = true; card.hidden = true; tail.hidden = true; card.innerHTML = ''; delete root.dataset.kind; delete root.dataset.hold; },
     reposition,
     get kind() { return root.dataset.kind || ''; },
     get held() { return !!root.dataset.hold || card.contains(document.activeElement); },
