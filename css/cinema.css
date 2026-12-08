@@ -1,15 +1,13 @@
 /* The film opening after Start the Journey (js/opening.js). Desktop only: phones keep the shipped intro (mobile work is paused). */
 .opening-card { display: none; }
 @media (min-width: 1024px) {
-  /* The lights go down: behind the ticket the blurred city dims to black while the doors open. When the black lifts (over --opening-fade)
+  /* Straight to black: no glass doors, no dimming city. When the black lifts (over --opening-fade)
      the city also comes back into focus, while the camera cranes down to the hero shot. */
   #intro.cinema { overflow: hidden; background: none; }
-  #intro.cinema::backdrop { background: #0a0807; transition: background .8s ease; }
+  #intro.cinema::backdrop { background: #0a0807; transition: none; }
   #intro.cinema.revealed { -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); transition: backdrop-filter var(--opening-fade, 2s) ease-out, -webkit-backdrop-filter var(--opening-fade, 2s) ease-out; }
   #intro.cinema.revealed::backdrop { background: transparent; transition: background var(--opening-fade, 2s) cubic-bezier(.45, 0, .3, 1); }
-  #intro.cinema .door { animation: opening-doors .8s ease forwards; } /* the glass parts, then fades into the dark (the rest of the card already has) */
-  @keyframes opening-doors { 0%, 50% { opacity: 1; } 100% { opacity: 0; } }
-  #intro.cinema .door-gap { display: none; } /* the title card takes the centre */
+  #intro.cinema .intro-card { visibility: hidden; } /* the ticket leaves at once: the title card takes the centre */
   .opening-card {
     position: absolute; inset: 0; z-index: 1; margin: 0; place-content: center; justify-items: center; gap: 14px;
     pointer-events: none; color: #f3ece0; opacity: 0; transition: opacity .6s ease; /* out quickly, before the picture */

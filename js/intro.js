@@ -147,9 +147,8 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
       onClose();
     };
     const animate = reveal && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reveal && opening) { // the ticket opens, the lights go down and the opening plays in this dialog; the site arrives when it ends
+    if (reveal && opening) { // a straight cut to black (no doors, no hiss) and the opening plays in this dialog; the site arrives when it ends
       root.classList.add('opening');
-      if (animate && soundsPlayed !== 'hiss') { soundsPlayed = 'hiss'; hiss(); }
       onDrive(null);
       opening({ returning, reduced: !animate }).then(close);
       return;

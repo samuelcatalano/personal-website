@@ -117,8 +117,7 @@ try:
           const intro=document.querySelector('#intro');window.__boardingFrames=[];
           function frame(){
             if(intro.classList.contains('opening')){
-              const shift=side=>new DOMMatrix(getComputedStyle(intro.querySelector('.door.'+side)).transform).m41;
-              __boardingFrames.push({opacity:Number(getComputedStyle(intro.querySelector('.door.l')).opacity),left:shift('l'),right:shift('r')});  // the ticket fades into the opening's black (js/opening.js)
+              __boardingFrames.push({ticket:getComputedStyle(intro.querySelector('.intro-card')).visibility,backdrop:getComputedStyle(intro,'::backdrop').backgroundColor});  // the ticket cuts straight to the opening's black (js/opening.js)
             }
             if(intro.open)requestAnimationFrame(frame);
           }
@@ -141,8 +140,7 @@ try:
             for _ in range(300):  # the film opening runs ~6.4 s inside the dialog before it closes
                 if not js("document.querySelector('#intro').open"): break
                 time.sleep(.04)
-            assert js("__boardingFrames.some(f=>f.opacity===1&&f.left<0&&f.right>0)"), 'The glass panels should slide apart before the overlay fades'
-            assert js("__boardingFrames.some(f=>f.opacity>0&&f.opacity<1)"), 'The intro should fade while the glass panels finish opening'
+            assert js("__boardingFrames.length>0&&__boardingFrames[0].ticket==='hidden'&&__boardingFrames[0].backdrop==='rgb(10, 8, 7)'"), 'The opening cuts straight to black: no glass panels, no dimming city'
     assert js("!document.querySelector('#intro').open && !document.body.classList.contains('no-webgl')")
     assert js("!document.querySelector('#journey-hint')"), 'The scene does not repeat the scroll instructions from the loading intro'
     if not board:
