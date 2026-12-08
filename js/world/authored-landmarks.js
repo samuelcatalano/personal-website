@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { loadGlb } from './glb-loader.js';
 
-const VERSION = '18', NEAR = 140, FAR = 170;
+const VERSION = '18';
 const ASSETS = {
-  copan: ['copan.lod0.glb', 'copan.lod1.glb'],
-  'london-eye': ['london-eye.lod0.glb', 'london-eye.lod1.glb'],
-  riverside: ['riverside.lod0.glb', 'riverside.lod1.glb'],
-  university: ['university.lod0.glb', 'university.lod1.glb'],
-  wembley: ['wembley.lod0.glb', 'wembley.lod1.glb'],
+  copan: ['copan.lod0.glb'],
+  'london-eye': ['london-eye.lod0.glb'],
+  riverside: ['riverside.lod0.glb'],
+  university: ['university.lod0.glb'],
+  wembley: ['wembley.lod0.glb'],
 };
 const pending = new Map();
 export const authoredLandmarksForced = () => typeof location !== 'undefined' && new URLSearchParams(location.search).get('landmarks') === 'procedural';
@@ -123,20 +123,6 @@ function hideStructure(group, prefix) {
   for (const child of group.children) if (new RegExp(`^${prefix}-(mass|trim|glass)$`).test(child.name)) child.visible = false;
 }
 
-function lodController(roots) {
-  const bounds = roots.map((root) => new THREE.Box3().setFromObject(root));
-  let level = 0;
-  return {
-    update(position) {
-      const d = bounds[0].distanceToPoint(position), next = d < NEAR ? 0 : d > FAR ? 1 : level;
-      if (next !== level) {
-        level = next;
-        roots.forEach((root, i) => { root.visible = i === level; });
-      }
-    },
-  };
-}
-
 export async function upgradeAuthoredLandmark(group, name, options) {
   if (!ASSETS[name]) return null;
   const source = await load(name);
@@ -152,7 +138,7 @@ export async function upgradeAuthoredLandmark(group, name, options) {
   group.add(...roots);
   group.updateWorldMatrix(true, true);
   disposeRoots(group, roots);
-  return lodController(roots);
+  return { update() {} };
 }
 
 export async function upgradeLondonEye(wheel, frame, options) {
@@ -188,15 +174,5 @@ export async function upgradeLondonEye(wheel, frame, options) {
   wheel.updateWorldMatrix(true, true);
   frame.updateWorldMatrix(true, true);
   disposeRoots(frame, frames);
-  const boxes = wheels.map((root, i) => new THREE.Box3().setFromObject(root).union(new THREE.Box3().setFromObject(frames[i])));
-  let level = 0;
-  return {
-    update(position) {
-      const d = boxes[0].distanceToPoint(position), next = d < NEAR ? 0 : d > FAR ? 1 : level;
-      if (next !== level) {
-        level = next;
-        wheels.forEach((root, i) => { root.visible = frames[i].visible = i === level; });
-      }
-    },
-  };
+  return { update() {} };
 }

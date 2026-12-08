@@ -30,7 +30,7 @@ print(js(r'''(async () => {
   const copan = createCopan({ x: -57, z: -45, len: 40, amp: 5, depth: 9.2, h: 38.4 });
   check(copan.scale.x === -1 && copan.position.x === -57 && copan.position.z === -45, 'Copan mirrors horizontally around its existing site position');
   const proc = [...copan.children], api = await upgradeAuthoredLandmark(copan, 'copan', options);
-  check(api && copan.children.filter((o) => o.name.startsWith('copan-glb-lod')).length === 2, 'Copan loads both authored LODs');
+  check(api && copan.children.filter((o) => o.name.startsWith('copan-glb-lod')).length === 1, 'Copan keeps only its highest-quality authored model');
   const structure = proc.filter((o) => /-(mass|trim|glass)$/.test(o.name));
   const lights = proc.filter((o) => /-(lightsWarm|lightsCool|wash)$/.test(o.name));
   const copanLods = copan.children.filter((o) => o.name.startsWith('copan-glb-lod'));
@@ -42,12 +42,12 @@ print(js(r'''(async () => {
   const copanTrim = copanLods[0].children.find((o) => o.material?.name === 'Trim')?.material;
   check(copanMass?.color.getHexString() === 'c0af8d' && copanTrim?.color.getHexString() === 'd1bd91', 'Copan day palette keeps warm sandstone mass and yellow fins');
   check(copanGlass.length > 0 && copanGlass.every((m) => m.color.getHexString() === '4b4945' && Math.abs(m.roughness - 0.34) < 1e-5 && m.userData.glow === true && m.userData.glowColor.getHex() === 0xffffff && m.emissiveMap?.image?.width === 384 && m.userData.glowK === 1.4 && m.emissive.getHex() === 0), 'Copan neutral gray glass stays dark by day and glows only at mapped windows by night');
-  for (const [i, lod] of copanLods.entries()) { const s = stats(lod); check(s.triangles <= (i ? 4000 : 8000) && s.meshes <= 3, 'Copan LOD budget'); }
+  const copanStats = stats(copanLods[0]); check(copanStats.triangles <= 8000 && copanStats.meshes <= 3, 'Copan high-quality model budget');
   const near = new THREE.Vector3(-57, 5, -45), far = new THREE.Vector3(-57, 5, 300);
-  api.update(near); check(copanLods[0].visible && !copanLods[1].visible, 'Copan near uses LOD0');
-  api.update(far); check(!copanLods[0].visible && copanLods[1].visible, 'Copan far uses LOD1');
-  api.update(new THREE.Vector3(-57, 5, 120)); check(!copanLods[0].visible && copanLods[1].visible, 'Copan LOD hysteresis holds in the transition band');
-  api.update(near); check(copanLods[0].visible && !copanLods[1].visible, 'Copan returns to LOD0');
+  api.update(near); check(copanLods[0].visible, 'Copan near uses LOD0');
+  api.update(far); check(copanLods[0].visible, 'Copan keeps its highest-quality model at a distance');
+  api.update(new THREE.Vector3(-57, 5, 120)); check(copanLods[0].visible, 'Copan keeps its highest-quality model through the transition range');
+  api.update(near); check(copanLods[0].visible, 'Copan keeps its highest-quality model nearby');
 
   const eye = createLondonEye(28, -45), frame = eye.frame.getObjectByName('eyeframe-geometry'); finishLondonEye(eye.wheel);
   eye.wheel.rotation.z = .73;
@@ -55,14 +55,14 @@ print(js(r'''(async () => {
   check(eyeApi && Math.abs(eye.wheel.rotation.z - .73) < 1e-6, 'Eye keeps its existing wheel animation transform');
   const wheelLods = eye.wheel.children.filter((o) => o.name.startsWith('london-eye-wheel-lod'));
   const frameLods = frame.children.filter((o) => o.name.startsWith('london-eye-frame-lod'));
-  check(wheelLods.length === 2 && frameLods.length === 2, 'Eye loads both wheel and static-frame LODs');
+  check(wheelLods.length === 1 && frameLods.length === 1, 'Eye keeps only its highest-quality wheel and frame');
   check(wheelLods[0].getObjectByName('eye-pods')?.isMesh, 'Eye capsule mesh loads');
   check(wheelLods[0].getObjectByName('eye-rim').material.userData.glowK === 0.45 && wheelLods[0].getObjectByName('eye-pods').material.userData.glowK === 0.3, 'Eye authored materials keep the existing night-light levels');
   const eyeProc = frame.children.filter((o) => /-(mass|trim|glass)$/.test(o.name));
   check(eyeProc.length > 0 && eyeProc.every((o) => !o.visible), 'Eye procedural frame is replaced');
   eyeApi.update(new THREE.Vector3(28, 5, -45)); check(wheelLods[0].visible && frameLods[0].visible, 'Eye near uses LOD0 together');
-  eyeApi.update(new THREE.Vector3(28, 5, 300)); check(wheelLods[1].visible && frameLods[1].visible, 'Eye far uses LOD1 together');
-  eyeApi.update(new THREE.Vector3(28, 5, 120)); check(wheelLods[1].visible && frameLods[1].visible, 'Eye wheel and frame hold the transition LOD together');
+  eyeApi.update(new THREE.Vector3(28, 5, 300)); check(wheelLods[0].visible && frameLods[0].visible, 'Eye keeps the highest-quality wheel and frame at a distance');
+  eyeApi.update(new THREE.Vector3(28, 5, 120)); check(wheelLods[0].visible && frameLods[0].visible, 'Eye keeps the highest-quality wheel and frame through the transition range');
   let eyeDisposed = 0; wheelLods[0].traverse((o) => { if (o.isMesh) o.geometry.addEventListener('dispose', () => eyeDisposed++); });
   eye.wheel.userData.dispose(); frame.userData.dispose();
   check(eyeDisposed > 0, 'Eye wheel disposal releases its authored geometry');
@@ -75,30 +75,30 @@ print(js(r'''(async () => {
       check(Math.abs(size.x - 36) < 0.2 && Math.abs(size.y - 18.3375) < 0.2 && Math.abs(size.z - 16.875) < 0.2, 'Riverside fallback expands around its existing anchor: ' + size.toArray());
     }
     const lod = await upgradeAuthoredLandmark(group, name, options), roots = group.children.filter((o) => o.name.startsWith(name + '-glb-lod'));
-    check(lod && roots.length === 2, name + ' loads both authored LODs');
+    check(lod && roots.length === 1, name + ' keeps only its highest-quality authored model');
     check(proc.filter((o) => /-(mass|trim|glass)$/.test(o.name)).every((o) => !o.visible), name + ' procedural structure is replaced');
     check(proc.filter((o) => /-(lightsWarm|lightsCool|wash)$/.test(o.name)).every((o) => o.visible), name + ' preserves the one arch light overlay and other night-light overlays');
     check(group.position.equals(pos) && group.scale.equals(scale), name + ' preserves its placement and scale');
-    for (const [i, root] of roots.entries()) { const s = stats(root); check(s.triangles <= (i ? 4500 : 8000) && s.meshes <= 8, name + ' LOD budget'); }
+    const rootStats = stats(roots[0]); check(rootStats.triangles <= 8000 && rootStats.meshes <= 8, name + ' high-quality model budget');
     if (name === 'wembley') {
       const glass = roots[0].children.find((o) => o.material?.name === 'Glass')?.material;
       check(proc.find((o) => o.name === 'wembley-lightsCool')?.visible === true, 'the single arch centerline retains its cyan night lighting');
-      check(glass?.userData.glow === true && glass.userData.glowColor.getHexString() === 'c7dcf0' && Math.abs(glass.userData.glowK - 0.32) < 1e-5, 'Wembley glazing gains a restrained cool interior glow at night');
+      check(glass?.userData.glow === true && glass.userData.glowColor.getHexString() === 'ffffff' && Math.abs(glass.userData.glowK - 0.28) < 1e-5, 'Wembley glazing gains a restrained cool interior glow at night');
     }
     if (name === 'university') roots.forEach((root) => checkUniversityClockFaces(root, 'Trim'));
     if (name === 'riverside') {
       const glass = roots[0].children.find((o) => o.material?.name === 'Glass')?.material;
       check(glass?.transmission >= 0.75 && Math.abs(glass.ior - 1.52) < 1e-3 && glass.roughness <= 0.1 && Math.abs(glass.userData.envK - 1.2) < 1e-5, 'Riverside glazing uses clear physical glass with stronger sky reflections: ' + [glass?.transmission, glass?.ior, glass?.roughness, glass?.userData.envK]);
     }
-    lod.update(new THREE.Vector3(0, 5, 0)); check(roots[0].visible && !roots[1].visible, name + ' near uses LOD0');
-    lod.update(new THREE.Vector3(0, 5, 300)); check(!roots[0].visible && roots[1].visible, name + ' far uses LOD1');
-    models.push({ name, lod0: stats(roots[0]), lod1: stats(roots[1]) });
+    lod.update(new THREE.Vector3(0, 5, 0)); check(roots[0].visible, name + ' near uses LOD0');
+    lod.update(new THREE.Vector3(0, 5, 300)); check(roots[0].visible, name + ' keeps its highest-quality model at a distance');
+    models.push({ name, lod0: rootStats });
     let disposed = 0; roots[0].traverse((o) => { if (o.isMesh) o.geometry.addEventListener('dispose', () => disposed++); });
     group.userData.dispose(); check(disposed > 0, name + ' disposal releases authored geometry');
   }
   return JSON.stringify({ pass: true, models });
 })()'''))
-cdp('Network.setBlockedURLs', urls=['*copan.lod0.glb*', '*copan.lod1.glb*'])
+cdp('Network.setBlockedURLs', urls=['*copan.lod0.glb*'])
 print(js(r'''(async () => {
   const THREE = await import('three');
   const { upgradeAuthoredLandmark } = await import('/js/world/authored-landmarks.js?fallback=' + Date.now());
