@@ -2,7 +2,7 @@
 // It only observes the page (events.js) and draws one ring and one card (overlay.js). Everything is released when the guide ends.
 import { i18n, stops, links } from '../content.js';
 import { arrivalDing } from '../sound.js';
-import { STEPS, TIPS, idle, reduce } from './steps.js';
+import { STEPS, TIPS, idle, reduce, tipFits } from './steps.js';
 import { loadState, saveState, parseMode } from './storage.js';
 import { watchEvents } from './events.js';
 import { createOverlay } from './overlay.js';
@@ -14,14 +14,14 @@ export function createOnboarding({ search = location.search } = {}) {
   const storage = store();
   // Owner's choice: every reload (Cmd+Shift+R included), on any host, acts as ?onboarding=force, so the boarding choice shows again. An explicit ?onboarding= still wins.
   const reloaded = performance.getEntriesByType('navigation')[0]?.type === 'reload';
-  let saved = loadState(storage, parseMode(search) ?? (reloaded ? 'force' : null)), machine = idle, watcher = null, before = null, advanceTimer = 0, tipTimer = 0, lastTip = 0, tipId = '';
+  let saved = loadState(storage, parseMode(search) ?? (reloaded ? 'force' : null)), machine = idle, watcher = null, before = null, advanceTimer = 0, tipTimer = 0, lastTip = 0, tipId = '', interrupted = '';
   const persist = (patch = {}) => { saved = { ...saved, ...patch }; saveState(storage, saved); };
   const ui = () => (document.documentElement.lang.startsWith('pt') ? i18n.pt : i18n.en).ui.onboarding;
   const eligible = () => desktop() && !document.body.classList.contains('summary-mode') && !document.body.classList.contains('no-webgl');
   const introOn = () => document.body.classList.contains('intro-on');
   const overlay = createOverlay({
     onNext: () => send({ type: 'next' }), onBack: () => send({ type: 'back' }), onSkip: () => send({ type: 'dismiss' }),
-    onTipClose: () => hideTip(), onPassClose: () => { overlay.hide(); restoreFocus(); },
+    onTipClose: () => settleTip(tipId), onPassClose: () => { overlay.hide(); restoreFocus(); },
   });
   const restoreFocus = () => {
     const target = before?.isConnected ? before : document.querySelector('#panel :is(h1, h2)');
@@ -49,6 +49,8 @@ export function createOnboarding({ search = location.search } = {}) {
     if (machine.complete && !prev.complete) { overlay.markComplete(); advanceTimer = setTimeout(() => send({ type: 'next' }), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ADVANCE_MS); }
   }
   const onEvent = (name, value) => {
+    if (name === 'use') { for (const t of TIPS) if (t.use && value.closest(t.use)) settleTip(t.id); return; }
+    syncTip(); // every change the app reports is checked first, so a tip never outlives its place
     if (machine.status === 'running') {
       send({ type: 'event', name });
       if (name === 'ui-hidden' || name === 'ui-restored') paintStep(); // the city step swaps its copy and ring while the interface is hidden
@@ -73,16 +75,26 @@ export function createOnboarding({ search = location.search } = {}) {
     arrivalDing(); // the bell, only when City Sound is on
     release();
   };
-  // ---- contextual tips: one at a time, once each, never over the tour, the intro, a dialog or the hidden interface
+  // ---- contextual tips: one at a time, once each, never over the tour, the intro, a dialog or the hidden interface.
+  // A tip is settled (not shown again this visit) when it is closed, used, or has had its full time on screen. Leaving its place only hides it.
   const hideTip = () => { clearTimeout(tipTimer); if (overlay.kind === 'tip') overlay.hide(); tipId = ''; };
-  const calm = () => !introOn() && !document.querySelector('dialog[open]') && !document.body.classList.contains('ui-hidden') && machine.status !== 'running' && overlay.kind === '';
+  function settleTip(id) {
+    if (!id) return;
+    if (id === tipId) hideTip();
+    if (!saved.tips.includes(id)) { persist({ tips: [...saved.tips, id] }); release(); }
+  }
+  const place = () => ({ section: document.getElementById('panel')?.dataset.section, uiHidden: document.body.classList.contains('ui-hidden'), requestHidden: document.getElementById('stop-request')?.hidden !== false });
+  function syncTip() { if (tipId && !tipFits(TIPS.find((t) => t.id === tipId), place())) { interrupted = tipId; hideTip(); } }
+  const paintTip = (tip) => overlay.showTip({ ui: ui(), id: tip.id, targets: tip.targets, place: tip.place });
+  const calm = () => !introOn() && !document.querySelector('dialog[open]') && machine.status !== 'running' && overlay.kind === '';
   function tipFor(name, value) {
-    if (!calm() || Date.now() - lastTip < TIP_GAP_MS) return;
-    const tip = TIPS.find((t) => !saved.tips.includes(t.id) && [].concat(t.on).includes(name) && (t.min === undefined || value >= t.min));
+    if (!calm()) return;
+    const tip = TIPS.find((t) => !saved.tips.includes(t.id) && [].concat(t.on).includes(name) && (t.min === undefined || value >= t.min) && tipFits(t, place()));
     if (!tip || (tip.targets.length && !document.querySelector(tip.targets.join(',')))) return;
-    lastTip = Date.now(); tipId = tip.id; persist({ tips: [...saved.tips, tip.id] });
-    overlay.showTip({ ui: ui(), id: tip.id, targets: tip.targets, place: tip.place });
-    const hold = () => { if (tipId !== tip.id) return; if (overlay.held) tipTimer = setTimeout(hold, 2000); else hideTip(); };
+    if (tip.id !== interrupted && Date.now() - lastTip < TIP_GAP_MS) return; // one cut short comes back without waiting
+    lastTip = Date.now(); tipId = tip.id; interrupted = '';
+    paintTip(tip);
+    const hold = () => { if (tipId !== tip.id) return; if (overlay.held) tipTimer = setTimeout(hold, 2000); else settleTip(tip.id); };
     tipTimer = setTimeout(hold, TIP_SHOW_MS);
   }
   // ponytail: one watcher serves the tour and the tips. It stays only while a tip is still unseen, and is removed for good once every tip has shown.
@@ -91,7 +103,8 @@ export function createOnboarding({ search = location.search } = {}) {
   addEventListener('resize', () => overlay.reposition());
   const choice = () => document.querySelector('.intro-guide-choice');
   const showChoice = () => { const c = choice(); if (c) c.hidden = !(saved.status === 'new' && eligible()); };
-  showChoice(); document.addEventListener('langchange', () => { if (machine.status === 'running') paintStep(); });
+  // langchange fires while the panel is being redrawn: the tip is repainted once the new content is in place
+  showChoice(); document.addEventListener('langchange', () => { if (machine.status === 'running') paintStep(); else queueMicrotask(() => { if (tipId) paintTip(TIPS.find((t) => t.id === tipId)); }); });
   document.addEventListener('click', (e) => { if (e.target.closest?.('[data-howto]')) restart(); });
   function restart() { hideTip(); clearTimeout(advanceTimer); machine = idle; overlay.hide(); begin(0); }
   if (['done', 'dismissed', 'explore'].includes(saved.status)) release();

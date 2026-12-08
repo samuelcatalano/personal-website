@@ -7,7 +7,7 @@ export function watchEvents(emit) {
   let base = scrollY, hidden = doc.body.classList.contains('ui-hidden');
   const MOVE = 60; // px: below one wheel notch or arrow press (about 100), so one deliberate move counts
   on(window, 'scroll', () => { const d = scrollY - base; if (d >= MOVE) emit('scroll-forward'); else if (d <= -MOVE) emit('scroll-back'); }, { passive: true });
-  on(doc, 'click', (e) => { if (e.target.closest?.('[data-goto], [data-next]')) emit('stop-pick'); }, true);
+  on(doc, 'click', (e) => { if (e.target.closest?.('[data-goto], [data-next]')) emit('stop-pick'); if (e.target.closest) emit('use', e.target); }, true);
   const panel = doc.getElementById('panel');
   watch(panel, { attributes: true, attributeFilter: ['data-section'] }, () => { const s = panel.dataset.section; emit(`section:${s}`); if (s === 'journey') emit('journey-open'); });
   for (const b of doc.querySelectorAll('[data-auto], [data-quick]')) watch(b, { attributes: true, attributeFilter: ['aria-pressed'] }, () => { if (b.getAttribute('aria-pressed') === 'true') emit('ride-start'); });
@@ -17,6 +17,6 @@ export function watchEvents(emit) {
   const nav = doc.querySelector('[data-nav="journey"]');
   watch(nav, { childList: true, subtree: true, characterData: true }, () => { const m = /(\d+)\/\d+/.exec(nav.textContent); if (m) emit('progress', +m[1]); });
   const request = doc.getElementById('stop-request');
-  watch(request, { attributes: true, attributeFilter: ['hidden'] }, () => { if (!request.hidden) emit('request-visible'); });
+  watch(request, { attributes: true, attributeFilter: ['hidden'] }, () => emit(request.hidden ? 'request-hidden' : 'request-visible'));
   return { rebase() { base = scrollY; }, stop() { off.forEach((f) => f()); off.length = 0; } };
 }

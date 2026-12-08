@@ -13,6 +13,7 @@ import { speak, hush, voiceSupported, hasVoice, whenDone } from './announce.js';
 import { arrivalDing } from './sound.js';
 import { QUICK_TOUR_S } from './autoride.js';
 import { tripState } from './scroll.js';
+import { createPanelTransition, changeKind } from './panel-transition.js';
 // Roundel flags for the language switch (plain SVG: emoji flags do not draw on every system). Each fills a circle, cropped from its middle.
 const FLAGS = {
   en: '<svg viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="60" height="30" fill="#1b2d6b"/><path d="M0 0 60 30M60 0 0 30" stroke="#fff" stroke-width="6"/><path d="M0 0 60 30M60 0 0 30" stroke="#c8102e" stroke-width="2"/><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/><path d="M30 0v30M0 15h60" stroke="#c8102e" stroke-width="6"/></svg>',
@@ -101,7 +102,7 @@ function sectionHTML(section, t, active, tool = null, route = { seen: new Set(),
         const previous = stops.slice(0, i).findLast((entry) => entry.section === 'journey');
         const cityStart = !previous || t.stops[previous.id].place !== c.place;
         return `<li class="${st.country.toLowerCase()}${st.id === 'move' ? ' hub' : ''}${cityStart ? ' city-start' : ''}${on ? ' on' : ''}${next ? ' next' : ''}${seenSet.has(i) ? ' seen' : ''}${tool ? (hit ? ' hit' : ' dim') : ''}"><button data-goto="${i}" aria-controls="career-detail" aria-expanded="${on}"${on ? ' aria-current="step"' : ''}>
-          <span class="yr">${yearStack(st, t.ui)}</span><span class="node" aria-hidden="true"></span>${st.brand ? `<span class="mono" style="--c:${st.brand.color}" aria-hidden="true">${st.brand.initials}</span>` : ''}<span class="name">${cityStart ? `<small class="city-label">${c.place}</small>` : ''}${c.title}</span></button>
+          <span class="yr">${yearStack(st, t.ui)}</span><span class="node" aria-hidden="true"></span>${st.brand ? `<span class="mono" style="--c:${st.brand.color}" aria-hidden="true">${st.brand.initials}</span>` : ''}<span class="name">${cityStart ? `<small class="city-label">${c.place}</small>` : ''}<span class="nm">${c.title}</span></span></button>
           </li>`;
       }).join('')}</ol>
       <p class="zones"><span class="z br">${t.ui.zones.br}</span><span class="z uk">${t.ui.zones.uk}</span></p>${journeyLine(t, seenSet)}${nextButton(t, seenSet, active)}`;
@@ -119,6 +120,11 @@ function sectionHTML(section, t, active, tool = null, route = { seen: new Set(),
 export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {}, onFocusStop = () => {}, onDev = () => {} }) {
   const prefs = loadPrefs(store(), { lang: navigator.language });
   const panel = document.getElementById('panel'), announce = document.getElementById('announce');
+  // the panel is the surface and the only scroller; its content lives in a wrapper, which is all a transition captures
+  const body = Object.assign(document.createElement('div'), { className: 'panel-body' });
+  panel.replaceChildren(body);
+  const transition = createPanelTransition(panel, body);
+  let shown = null; // { section, i } on screen: behind `active` only while a transition is about to draw it
   const options = document.querySelector('[data-options]');
   const closeOptions = () => options.setAttribute('aria-expanded', 'false');
   let renderedLang = null, greeting = false; // greeting: the "calling at" line is still being read, so the first arrival waits for it
@@ -284,9 +290,14 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     for (const el of document.querySelectorAll('.led .live')) { el.classList.remove('arrive'); void el.offsetWidth; el.classList.add('arrive'); }
     arrivalDing();
   };
+  // every redraw of the panel goes through here: a new section or stop moves, anything else is drawn at once
+  const present = (deliberate = true) => {
+    const i = Math.max(active, 0), to = { section: stops[i].section, i }, kind = changeKind(shown, to);
+    transition(kind && { kind, from: shown, to, deliberate }, render);
+  };
   const resetRoute = () => { // "Start the route again": clears this visit's progress, then redraws
     seen.clear(); stamped.clear(); cities.clear(); route.found.clear(); route.quick.clear();
-    render();
+    present();
     clearTimeout(dwellTimer); clearTimeout(quickTimer); // render() arms the stop under the bus; it counts only after the visitor moves on
   };
   // the visit timers belong to the stop under the bus, and run only once the intro is closed (the loading ride passes stops while the city loads)
@@ -300,7 +311,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   let introWasOn = false, introDone = false; // introDone: the intro has opened and closed once, so visit timers may run from now on
   // the intro closing re-arms the stop already under the bus: it was active while the intro was still up, so no render follows
   new MutationObserver(() => { const on = document.body.classList.contains('intro-on'); if (introWasOn && !on) { introDone = true; arm(); } introWasOn = on; }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-  const render = () => {
+  const render = ({ css = false } = {}) => { // css: no view transitions here, so the CSS entry animation plays
     const t = i18n[prefs.lang];
     const st = stops[Math.max(active, 0)];
     document.documentElement.lang = prefs.lang === 'pt' ? 'pt-BR' : 'en';
@@ -354,10 +365,12 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     const top = panel.dataset.section === st.section && !(st.section === 'journey' && idx !== lastIdx) ? panel.scrollTop : 0;
     const slide = lastIdx >= 0 && idx !== lastIdx && !matchMedia('(prefers-reduced-motion: reduce)').matches, sectionChanged = panel.dataset.section !== st.section, dir = idx >= lastIdx ? 1 : -1;
     lastIdx = idx;
-    panel.innerHTML = sectionHTML(st.section, t, active, tool, route);
-    if (slide) { // the ticket (or the whole pane when the section changes) slides in from the side the bus is heading to; CSS only, no page snapshot, so the 3D scene never stalls
+    body.innerHTML = sectionHTML(st.section, t, active, tool, route);
+    shown = { section: st.section, i: idx };
+    panel.classList.remove('swap-pane', 'swap-ticket');
+    if (slide && css) { // the ticket (or the whole pane when the section changes) slides in from the side the bus is heading to
       panel.style.setProperty('--sx', `${dir * 22}px`); panel.style.setProperty('--dir', dir);
-      panel.classList.remove('swap-pane', 'swap-ticket'); void panel.offsetWidth; panel.classList.add(sectionChanged ? 'swap-pane' : 'swap-ticket');
+      void panel.offsetWidth; panel.classList.add(sectionChanged ? 'swap-pane' : 'swap-ticket');
     }
     panel.scrollTop = top;
     panel.dataset.section = st.section;
@@ -392,10 +405,10 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     const station = e.target.closest('[data-tool]');
     if (station) { // pick a tool: highlight where it was used and ride to the first of those stops
       const name = station.dataset.tool; tool = tool === name ? null : name;
-      if (tool) onGoto(stops.findIndex(st => st.id === toolStops[tool][0])); else render();
+      if (tool) onGoto(stops.findIndex(st => st.id === toolStops[tool][0])); else present();
       return;
     }
-    if (e.target.closest('[data-tool-clear]')) { tool = null; render(); return; }
+    if (e.target.closest('[data-tool-clear]')) { tool = null; present(); return; }
     const nextStop = e.target.closest('[data-next]'); if (nextStop) { onGoto(+nextStop.dataset.next); return; }
     if (e.target.closest('[data-reset]')) { if (confirm(i18n[prefs.lang].ui.resetConfirm)) resetRoute(); return; }
     const go = e.target.closest('[data-goto]');
@@ -414,9 +427,9 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
       // ponytail: a short crossfade of the copy; plain swap where View Transitions are missing or motion is reduced. The page snapshot pauses the 3D scene for the 0.25 s, as the theme reveal does.
       if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const root = document.documentElement; root.dataset.vt = 'lang';
-        const vt = document.startViewTransition(render);
+        const vt = document.startViewTransition(() => present());
         vt.ready.catch(() => {}); vt.finished.finally(() => delete root.dataset.vt);
-      } else render();
+      } else present();
     }
     const themeBtn = e.target.closest('[data-theme]');
     if (themeBtn) {
@@ -458,7 +471,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   applyTheme();
   return {
     get theme() { return prefs.theme; },
-    setActive(i) { if (i !== active) { active = i; render(); } },
+    setActive(i, deliberate = false) { if (i !== active) { active = i; present(deliberate); } }, // deliberate: a click or key, not the scroll passing by
     passed,
     say,
     discover,

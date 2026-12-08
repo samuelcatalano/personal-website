@@ -97,7 +97,7 @@ const nudge = (dir) => {
 };
 const goto = (i) => {
   lock.set(i);
-  ui.setActive(i);
+  ui.setActive(i, true);
   glideTo(scrollYForStop(i, n, H(), innerHeight, marks));
   clearTimeout(unlock);
   unlock = setTimeout(lock.clear, 8000); // ponytail: 8 s covers the slowest observed jump (~6 s); make it distance-based if routes grow
