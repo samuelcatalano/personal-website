@@ -44,6 +44,15 @@
         ],
         "createdAt": "2026-12-07T17:40:04.798Z",
         "reason": "Existing city-accent panel and toast stripes are part of the transit card design; both lines predate this copy update."
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "css/style.css"
+        ],
+        "createdAt": "2026-12-08T23:24:37.016Z",
+        "reason": "City-color accents mark the active city on the reading panel and arrival banner, preserving the site's established route identity."
       }
     ]
   }

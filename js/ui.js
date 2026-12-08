@@ -121,8 +121,9 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   const prefs = loadPrefs(store(), { lang: navigator.language });
   const panel = document.getElementById('panel'), announce = document.getElementById('announce');
   // the panel is the surface and the only scroller; its content lives in a wrapper, which is all a transition captures
+  const scrollHint = Object.assign(document.createElement('p'), { className: 'scroll-hint' });
   const body = Object.assign(document.createElement('div'), { className: 'panel-body' });
-  panel.replaceChildren(body);
+  panel.replaceChildren(scrollHint, body);
   const transition = createPanelTransition(panel, body);
   let shown = null; // { section, i } on screen: behind `active` only while a transition is about to draw it
   const options = document.querySelector('[data-options]');
@@ -313,6 +314,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   new MutationObserver(() => { const on = document.body.classList.contains('intro-on'); if (introWasOn && !on) { introDone = true; arm(); } introWasOn = on; }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   const render = ({ css = false } = {}) => { // css: no view transitions here, so the CSS entry animation plays
     const t = i18n[prefs.lang];
+    scrollHint.textContent = t.ui.scrollHint;
     const st = stops[Math.max(active, 0)];
     document.documentElement.lang = prefs.lang === 'pt' ? 'pt-BR' : 'en';
     const city = cityOf(st);

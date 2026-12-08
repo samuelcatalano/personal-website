@@ -79,6 +79,7 @@ body { margin: 0; font: 15px/1.6 var(--sans); color: var(--ink); background: lin
 .panel h1 { font: 400 clamp(32px, 3.6vw, 42px)/1.1 var(--display); letter-spacing: -.01em; margin: 12px 0 8px; }
 .panel h2 { font: 400 30px/1.15 var(--display); letter-spacing: -.02em; margin: 0 0 12px; }
 .panel p { margin: 0 0 16px; }
+.panel .scroll-hint { position: sticky; top: 0; z-index: 1; margin: 0 0 14px; padding: 2px 0 8px; border-bottom: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 11px; line-height: 1.4; }
 .panel .role { font-weight: 600; margin: 0; }
 .panel .meta, .panel small { color: var(--muted); font-size: 12px; }
 .panel .tagline { margin-top: 18px; }
