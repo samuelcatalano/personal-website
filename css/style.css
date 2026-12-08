@@ -837,11 +837,9 @@ body.ui-hidden #stop-request, body.intro-on #stop-request { display: none; }
   @keyframes live-in { from { opacity: 0; } }
   .live-view { animation: live-in .45s ease-out; }
 }
-/* Desktop stop and section changes: the incoming copy only slides, it never fades. A CSS animation does not advance while the page draws no frames (a background tab, a hidden preview), so a fade left the text stuck washed out. Reduced motion keeps the animation off. */
+/* Desktop section changes without view transitions: the incoming copy only slides, it never fades. A CSS animation does not advance while the page draws no frames (a background tab, a hidden preview), so a fade left the text stuck washed out. Reduced motion keeps the animation off. */
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  @keyframes ticket-in-desk { from { transform: translateX(var(--sx, 22px)) rotate(calc(var(--dir, 1) * 1.6deg)); } }
   @keyframes pane-in-desk { from { transform: translateX(calc(var(--sx, 22px) * .6)); } }
-  #panel.swap-ticket .detail { animation-name: ticket-in-desk; }
   #panel.swap-pane > .panel-body > * { animation-name: pane-in-desk; }
 }
 /* LED blinds, desktop: a line wider than its blind shrinks to fit (ui.js led), and the roll is a fade, not a slide: a sliding line is cut by the blind and shows half a glyph */
@@ -955,49 +953,25 @@ body.ui-hidden #toast { bottom: 76px; }
 }
 @media (max-width: 1023.98px) { [data-music] { display: none; } } /* the score belongs to the desktop sound layer (js/audio/music.js) */
 
-/* ---- panel transitions (js/panel-transition.js). Only .panel-body is captured: the panel surface, the 3D canvas, the header and the arrival
-   blind stay live. The title carries over between sections; between stops, the card and a timeline row trade places. */
+/* ---- panel transitions (js/panel-transition.js). Between sections only .panel-body is captured: the panel surface, the 3D canvas, the header
+   and the arrival blind stay live, and the title carries over. Between stops nothing is captured: the marker slides along the route line. */
 .panel-body { display: flow-root; contain: layout; --vt-move: 280ms; --vt-ease: cubic-bezier(.22, 1, .36, 1); }
-.stops .nm { justify-self: start; } /* the name's box hugs its text, so it scales evenly into the card's title */
-.current-stop h3 { width: fit-content; max-width: 100%; }
-.stops button, .current-stop { position: relative; }
-.vt-surface { position: absolute; inset: 0; pointer-events: none; }
+.stops .node { position: relative; z-index: 1; } /* the travelling marker passes over the ticks, not under them */
 .panel.vt-on { scrollbar-color: transparent transparent; } /* the thumb would flash while the height changes */
 .panel.vt-on .led.board { view-transition-name: panel-board; }
 .panel-body::view-transition { pointer-events: none; }
 .panel-body::view-transition-group(*) { animation-duration: var(--vt-move); animation-timing-function: var(--vt-ease); }
-/* between sections the old copy leaves first and the new one rises after it; between stops nothing else cross-fades (the list moved by the card's
-   change of height would show twice): the new page is simply there and the list slides to its place */
-#panel[data-vt="section"] .panel-body::view-transition-old(root) { animation: vt-out 100ms ease-in both; }
-#panel[data-vt="section"] .panel-body::view-transition-new(root) { animation: vt-rise 200ms 80ms var(--vt-ease) both; }
-#panel[data-vt="stop"] .panel-body::view-transition-old(root), .panel-body::view-transition-old(stop-list) { display: none; }
-#panel[data-vt="stop"] .panel-body::view-transition-new(root), .panel-body::view-transition-new(stop-list) { animation: none; }
+/* the old copy leaves first and the new one rises after it */
+.panel-body::view-transition-old(root) { animation: vt-out 100ms ease-in both; }
+.panel-body::view-transition-new(root) { animation: vt-rise 200ms 80ms var(--vt-ease) both; }
 /* the title moves; its words are swapped, never stretched */
 .panel-body::view-transition-group(panel-title) { z-index: 3; }
 .panel-body::view-transition-old(panel-title), .panel-body::view-transition-new(panel-title) { width: auto; height: auto; }
-#panel[data-vt="section"] .panel-body::view-transition-old(panel-title) { animation: vt-out 90ms ease-in both; }
-#panel[data-vt="section"] .panel-body::view-transition-new(panel-title) { animation: vt-fade 170ms 70ms ease-out both; }
-/* a stop's name travels between the row and the card, scaled by height only */
-.panel-body::view-transition-group(*.stop-name) { z-index: 3; }
-.panel-body::view-transition-old(*.stop-name), .panel-body::view-transition-new(*.stop-name) { width: auto; height: 100%; }
-/* one lettering at a time (the two fonts overlapped as a double image): the card's large one grows from the row, or shrinks and hands over at the end */
-.panel-body::view-transition-old(*.stop-name.to-card) { display: none; }
-.panel-body::view-transition-new(*.stop-name.to-card) { animation: none; }
-.panel-body::view-transition-old(*.stop-name.to-row) { animation: vt-late-out var(--vt-move) linear both; }
-.panel-body::view-transition-new(*.stop-name.to-row) { animation: vt-late-in var(--vt-move) linear both; }
-.panel-body::view-transition-group(*.stop-box) { z-index: 1; }
-.panel-body::view-transition-image-pair(*.stop-box) { border: 1.5px solid var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--card)); /* near opaque: the travelling name never reads across other rows */ animation: vt-outline var(--vt-move) linear both; }
-.panel-body::view-transition-old(*.stop-box), .panel-body::view-transition-new(*.stop-box) { display: none; }
-/* the rest of the card follows the title */
-.panel-body::view-transition-group(*.stop-detail) { z-index: 2; }
-.panel-body::view-transition-old(*.stop-detail) { animation: vt-out 50ms ease-in both; }
-.panel-body::view-transition-new(*.stop-detail) { animation: vt-rise 180ms 100ms var(--vt-ease) both; }
+.panel-body::view-transition-old(panel-title) { animation: vt-out 90ms ease-in both; }
+.panel-body::view-transition-new(panel-title) { animation: vt-fade 170ms 70ms ease-out both; }
 /* the flipboard runs its own animation: no old copy, and the new one is the live element, held still */
 .panel-body::view-transition-group(panel-board) { animation: none; z-index: 4; }
 .panel-body::view-transition-old(panel-board) { display: none; }
 .panel-body::view-transition-new(panel-board) { animation: none; }
 @keyframes vt-out { to { opacity: 0; } }
 @keyframes vt-rise { from { opacity: 0; transform: translateY(8px); } }
-@keyframes vt-outline { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes vt-late-out { 0%, 65% { opacity: 1; } 85%, 100% { opacity: 0; } }
-@keyframes vt-late-in { 0%, 65% { opacity: 0; } 85%, 100% { opacity: 1; } }

@@ -52,6 +52,15 @@ test('a superseded transition never draws over the newer one', () => {
   assert.equal(dom.skipped.length, 1);
 });
 
+test('a stop change moves on the live page: no snapshot, with or without the API', () => {
+  for (const supported of [true, false]) {
+    const dom = fakeDom({ supported }), drawn = [];
+    createPanelTransition(dom.panel, dom.body, env)({ ...change, kind: 'stop' }, (o) => drawn.push(o.css));
+    assert.deepEqual(drawn, [false]);
+    assert.equal(dom.callbacks.length, 0);
+  }
+});
+
 test('without the API the view is drawn at once and keeps the CSS entry', () => {
   const dom = fakeDom({ supported: false }), drawn = [];
   createPanelTransition(dom.panel, dom.body, env)(change, (o) => drawn.push(o.css));

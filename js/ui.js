@@ -102,7 +102,7 @@ function sectionHTML(section, t, active, tool = null, route = { seen: new Set(),
         const previous = stops.slice(0, i).findLast((entry) => entry.section === 'journey');
         const cityStart = !previous || t.stops[previous.id].place !== c.place;
         return `<li class="${st.country.toLowerCase()}${st.id === 'move' ? ' hub' : ''}${cityStart ? ' city-start' : ''}${on ? ' on' : ''}${next ? ' next' : ''}${seenSet.has(i) ? ' seen' : ''}${tool ? (hit ? ' hit' : ' dim') : ''}"><button data-goto="${i}" aria-controls="career-detail" aria-expanded="${on}"${on ? ' aria-current="step"' : ''}>
-          <span class="yr">${yearStack(st, t.ui)}</span><span class="node" aria-hidden="true"></span>${st.brand ? `<span class="mono" style="--c:${st.brand.color}" aria-hidden="true">${st.brand.initials}</span>` : ''}<span class="name">${cityStart ? `<small class="city-label">${c.place}</small>` : ''}<span class="nm">${c.title}</span></span></button>
+          <span class="yr">${yearStack(st, t.ui)}</span><span class="node" aria-hidden="true"></span>${st.brand ? `<span class="mono" style="--c:${st.brand.color}" aria-hidden="true">${st.brand.initials}</span>` : ''}<span class="name">${cityStart ? `<small class="city-label">${c.place}</small>` : ''}${c.title}</span></button>
           </li>`;
       }).join('')}</ol>
       <p class="zones"><span class="z br">${t.ui.zones.br}</span><span class="z uk">${t.ui.zones.uk}</span></p>${journeyLine(t, seenSet)}${nextButton(t, seenSet, active)}`;
@@ -293,7 +293,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   // every redraw of the panel goes through here: a new section or stop moves, anything else is drawn at once
   const present = (deliberate = true) => {
     const i = Math.max(active, 0), to = { section: stops[i].section, i }, kind = changeKind(shown, to);
-    transition(kind && { kind, from: shown, to, deliberate }, render);
+    transition(kind && { kind, deliberate }, render);
   };
   const resetRoute = () => { // "Start the route again": clears this visit's progress, then redraws
     seen.clear(); stamped.clear(); cities.clear(); route.found.clear(); route.quick.clear();
