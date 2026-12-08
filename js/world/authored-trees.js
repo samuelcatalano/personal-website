@@ -4,7 +4,10 @@ import { loadGlb } from './glb-loader.js';
 import { TREES_URL } from '../boot-assets.js';
 import { addTreeUnderstory } from './tree-understory.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MIP_ALPHA_GLSL } from './shader-aa.js';
+import { fxOn } from './fx.js';
 
+const LEAF_MIPS = fxOn('leafmip'); // ?fx=-leafmip restores the mip-free leaves (A/B)
 const FOLIAGE_CUTOFF = 0.42; // same cutoff as the exported leaf MASK (tools/vegetation/build_trees.py ALPHA_CUTOFF)
 const SOURCES = [
   ['botanical', TREES_URL, ['botanical-oak', 'botanical-plane', 'botanical-birch', 'botanical-spruce', 'botanical-ipe']],
@@ -60,8 +63,9 @@ function setPaletteShader(material, kind) {
     }
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', PALETTE_FRAGMENT[kind]);
     if (kind === 'leaves') leafCanopy(shader);
+    if (kind === 'leaves' && LEAF_MIPS) shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + MIP_ALPHA_GLSL);
   };
-  material.customProgramCacheKey = () => 'authored-tree-palette-' + kind + '-botanical-physical-2';
+  material.customProgramCacheKey = () => 'authored-tree-palette-' + kind + '-botanical-physical-2' + (kind === 'leaves' && LEAF_MIPS ? '-mip-alpha-1' : '');
 }
 const urls = SOURCES.map(([, url]) => url);
 
@@ -79,13 +83,23 @@ function disposeRoots(roots) {
   geometries.forEach((g) => g.dispose()); materials.forEach((m) => m.dispose()); textures.forEach((t) => t.dispose());
 }
 
+// The shadow proxy's leaves keep the old mip-free sampling, so tree shadows stay exactly as they were (only the depth pass reads them).
+// Shares the image; the GPU holds a second, mip-free copy of the leaf texture.
+function shadowMaterial(material) {
+  if (!LEAF_MIPS || !material.map?.generateMipmaps) return material;
+  const shadow = material.clone(), map = material.map.clone();
+  Object.assign(map, { minFilter: THREE.LinearFilter, generateMipmaps: false, needsUpdate: true });
+  shadow.map = map; shadow.name = material.name + '-shadow';
+  return shadow;
+}
 function makeTreeMaterial(source) {
   const material = source.clone();
   if (/leaf|leaves|foliage|cluster|vine|prune|crown/i.test(source.name) || source.transparent || source.alphaTest > 0) {
     material.transparent = false; material.depthWrite = true; material.alphaTest = Math.max(FOLIAGE_CUTOFF, source.alphaTest || 0); material.side = THREE.DoubleSide;
     material.alphaToCoverage = true;
-    // Tiny leaves must not disappear when averaged alpha falls below the mask cutoff.
-    if(material.map){material.map.minFilter=THREE.LinearFilter;material.map.generateMipmaps=false;material.map.anisotropy=16;material.map.needsUpdate=true;}
+    // Tiny leaves must not disappear when averaged alpha falls below the mask cutoff: without mips (the shadow copy, see shadowMaterial) or,
+    // with mips, alpha scaled back up per mip level (MIP_ALPHA_GLSL), which stops the canopy sparkling at a distance.
+    if(material.map){material.map.minFilter=LEAF_MIPS?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;material.map.generateMipmaps=LEAF_MIPS;material.map.anisotropy=16;material.map.needsUpdate=true;}
   }
   setPaletteShader(material, /leaf|leaves|foliage/i.test(source.name) ? 'leaves' : 'trunk');
   return material;
@@ -147,8 +161,8 @@ export async function createAuthoredTrees(placements, regionOf = null) {
       let radius = 0; const pos = lod0.geometry.attributes.position;
       for (let i = 0; i < pos.count; i++) radius = Math.max(radius, Math.hypot(pos.getX(i), pos.getZ(i)));
       if (!radius) throw new Error(`Invalid authored tree bounds: ${name}`);
-      const treeMaterials = lod0.materials.map(makeTreeMaterial); treeMaterials.forEach((m) => materials.add(m));
-      return { name, radius, lod0: lod0.geometry, lod1, materials: treeMaterials };
+      const treeMaterials = lod0.materials.map(makeTreeMaterial), shadowMaterials = treeMaterials.map(shadowMaterial); [...treeMaterials, ...shadowMaterials].forEach((m) => materials.add(m));
+      return { name, radius, lod0: lod0.geometry, lod1, materials: treeMaterials, shadowMaterials };
     });
     sourceGeometries.forEach((g) => { g.dispose(); geometries.delete(g); }); sourceMaterials.forEach((m) => m.dispose());
     const group = new THREE.Group(); group.name = 'trees'; group.userData.renderer = 'botanical';
@@ -180,7 +194,7 @@ export async function createAuthoredTrees(placements, regionOf = null) {
       });
       lods.forEach((mesh) => { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingBox(); mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 0.06; });
       // Shadow proxy: physical LOD1 (~57% of LOD0 triangles) casts for both visible detail levels; drawn only inside the shadow pass (see setShadowProxies).
-      const proxy = new THREE.InstancedMesh(variant.lod1, variant.materials, trees.length);
+      const proxy = new THREE.InstancedMesh(variant.lod1, variant.shadowMaterials, trees.length);
       proxy.name = `trees-shadow-${variant.name}`; proxy.instanceMatrix = lods[1].instanceMatrix; proxy.instanceColor = lods[1].instanceColor;
       proxy.castShadow = true; proxy.visible = false; proxy.computeBoundingBox(); proxy.computeBoundingSphere(); proxy.boundingSphere.radius += 0.06; group.add(proxy);
       batches.push({ lods, proxy, bounds, level: null });

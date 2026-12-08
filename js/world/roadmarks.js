@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { swapAt, ROAD } from './layout.js';
 import { SLOT } from './bays.js';
+import { LINE_FADE_GLSL } from './shader-aa.js';
+import { fxOn } from './fx.js';
 // Painted road markings as ribbons that follow the route curve (axis-aligned boxes stair-step on bends).
 // São Paulo: double yellow centre line; UK: white dashed centre. Both: white edge lines, zebra crossings near stops.
 const Y = 0.074, HALF = ROAD.edge; // road top is at 0.07; the edge lines separate the traffic lanes from the parking bays (ROAD.edge .. ROAD.curb)
+const LINE_FADE = fxOn('linefade');
 const YELLOW = new THREE.Color('#e9b93a'), WHITE = new THREE.Color('#ece8de');
 export function createRoadMarks(curve, stops, { bays, sample, pilotCrossings = [] }) {
-  const pos = [], col = [], swap = swapAt(stops), len = curve.getLength(), n = Math.ceil(len / 1.2);
-  const quad = (a, b, c, d, color) => { // a,b,c,d: [x,z] counter-clockwise from above
-    for (const [x, z] of [a, b, c, a, c, d]) { pos.push(x, Y, z); col.push(color.r, color.g, color.b); }
+  const pos = [], col = [], acr = [], swap = swapAt(stops), len = curve.getLength(), n = Math.ceil(len / 1.2);
+  const quad = (a, b, c, d, color, k = [1, 1, -1, -1]) => { // a,b,c,d: [x,z] counter-clockwise from above; k: across-the-line coordinate per corner
+    for (const [i, [x, z]] of [[0, a], [1, b], [2, c], [0, a], [2, c], [3, d]]) { pos.push(x, Y, z); col.push(color.r, color.g, color.b); acr.push(k[i]); }
   };
   const frame = (u) => { const p = curve.getPointAt(u), t = curve.getTangentAt(u); return { p, t, nx: -t.z, nz: t.x }; };
   // strip from u0 to u1 at lateral offset o, width w
@@ -67,7 +70,7 @@ export function createRoadMarks(curve, stops, { bays, sample, pilotCrossings = [
     for (let s = -ROAD.half + 0.25; s <= ROAD.half - 0.24; s += 0.95) { // across the whole carriageway, parking lanes included
       const c = [F.p.x + F.nx * s, F.p.z + F.nz * s], h = 1.4, w = 0.27;
       const ax = [F.t.x * h, F.t.z * h], bx = [F.nx * w, F.nz * w];
-      quad([c[0] - ax[0] - bx[0], c[1] - ax[1] - bx[1]], [c[0] + ax[0] - bx[0], c[1] + ax[1] - bx[1]], [c[0] + ax[0] + bx[0], c[1] + ax[1] + bx[1]], [c[0] - ax[0] + bx[0], c[1] - ax[1] + bx[1]], WHITE);
+      quad([c[0] - ax[0] - bx[0], c[1] - ax[1] - bx[1]], [c[0] + ax[0] - bx[0], c[1] + ax[1] - bx[1]], [c[0] + ax[0] + bx[0], c[1] + ax[1] + bx[1]], [c[0] - ax[0] + bx[0], c[1] - ax[1] + bx[1]], WHITE, [-1, -1, 1, 1]);
     }
   }
   // bay separators: a short tick across each parking lane at both ends of every bay that has a car slot (no bays at zebras, stops, junctions, plazas, bridges)
@@ -78,7 +81,7 @@ export function createRoadMarks(curve, stops, { bays, sample, pilotCrossings = [
     for (const side of [-1, 1]) {
       const c = [p.x - t.z * side * ROAD.bayMid, p.z + t.x * side * ROAD.bayMid], h = (ROAD.bay - 0.2) / 2, w = 0.06;
       const nx = -t.z * side * h, nz = t.x * side * h, tx = t.x * w, tz = t.z * w;
-      quad([c[0] - nx - tx, c[1] - nz - tz], [c[0] + nx - tx, c[1] + nz - tz], [c[0] + nx + tx, c[1] + nz + tz], [c[0] - nx + tx, c[1] - nz + tz], WHITE);
+      quad([c[0] - nx - tx, c[1] - nz - tz], [c[0] + nx - tx, c[1] + nz - tz], [c[0] + nx + tx, c[1] + nz + tz], [c[0] - nx + tx, c[1] - nz + tz], WHITE, [-1, -1, 1, 1]);
     }
   }
   // Flush inspection covers use the same batched surface as the road markings.
@@ -90,15 +93,26 @@ export function createRoadMarks(curve, stops, { bays, sample, pilotCrossings = [
     for (let i = 0; i < 12; i++) {
       const a = i * Math.PI / 6, b = (i + 1) * Math.PI / 6;
       for (const [dx, dz] of [[0, 0], [Math.cos(a) * r, Math.sin(a) * r], [Math.cos(b) * r, Math.sin(b) * r]]) {
-        pos.push(x + dx, Y, z + dz); col.push(cover.r, cover.g, cover.b);
+        pos.push(x + dx, Y, z + dz); col.push(cover.r, cover.g, cover.b); acr.push(0); // 0: never faded
       }
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aAcross', new THREE.Float32BufferAttribute(acr, 1));
   g.computeVertexNormals();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  if (LINE_FADE) { // far lines thinner than a pixel or two fade by coverage instead of flickering (phase A, tools/qa/look-probe.py)
+    Object.assign(mat, { transparent: true, depthWrite: false });
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAcross; varying float vAcross;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAcross = aAcross;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAcross;' + LINE_FADE_GLSL)
+        .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.a *= lineCoverage(vAcross);');
+    };
+    mat.customProgramCacheKey = () => 'road-markings-line-fade-1';
+  }
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'road-markings'; mesh.receiveShadow = true;
   mesh.userData.dispose = () => { g.dispose(); mat.dispose(); };

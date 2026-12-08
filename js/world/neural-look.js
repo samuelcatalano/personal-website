@@ -1,10 +1,15 @@
 import * as THREE from 'three';
+import { fxOn } from './fx.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { DOF } from './city-looks.js';
 // Always-on "neural look": a hand-written screen-space finish, no options. Three passes, named for the ?perf keys:
 // DepthTap (after RenderPass) keeps the scene depth, NeuralLookPass (linear HDR, before bloom) sharpens and adds local
 // contrast, bounce, shine and aerial perspective, NeuralFilmPass (display space, last) grades and adds vignette, grain and fringe.
 // Without a depth texture (medium tier) the depth-driven parts switch off and only the colour terms run.
+// Sharpening adapts like AMD CAS: full strength on low-contrast texture detail, none where the 5-tap cross has a relative contrast above
+// SHARP_RC[1] (pixel-scale aliasing that sharpening turned into motion sparkle; measured with tools/qa/look-probe.py MODE=flicker).
+const SHARP_ADAPT = fxOn('casadapt'), SHARP_RC = [0.3, 0.8];
+const CLARITY_SMOOTH = fxOn('claritysmooth'); // local contrast gain read from the 5-tap mean, not the single pixel (same motion-sparkle reason)
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const LOOK_FRAG = `uniform sampler2D tDiffuse, tDepth; uniform vec2 uTexel; uniform vec3 uFog;
 uniform float uHasDepth, uNear, uFar, uFogNear, uFogFar, uFocus, uLow, uR, uSharp, uClarity, uBounce, uShine, uWet, uRain, uAerial, uDay, uBloomT;
@@ -31,7 +36,9 @@ void main(){
   }
   // 1) CAS-style sharpening, clamped to the cross range: no overshoot for bloom to turn into halos
   vec3 sh = clamp(c + uSharp * (c - (n + s + e + w) * 0.25), mn, mx);
-  c = mix(c, sh, (1.0 - sky) * (1.0 - edge) * (1.0 - coc));
+  ${SHARP_ADAPT ? `float mnL = luma(mn), mxL = luma(mx), rc = (mxL - mnL) / max(mxL, 1e-4); // CAS's adaptivity: pixel-scale high contrast (aliased
+  float casAmp = 1.0 - smoothstep(${SHARP_RC[0].toFixed(2)}, ${SHARP_RC[1].toFixed(2)}, rc);     // leaf, mullion and wire edges) is not sharpened, so it does not sparkle in motion` : 'float casAmp = 1.0;'}
+  c = mix(c, sh, (1.0 - sky) * (1.0 - edge) * (1.0 - coc) * casAmp);
   // 2) local contrast in log2 luminance against a depth-weighted ring (bilateral: silhouettes do not bleed)
   float L = log2(max(luma(c), 1e-4)), acc = L, wsum = 1.0; vec3 avg = c;
   for (int i = 0; i < 8; i++) {
@@ -41,7 +48,8 @@ void main(){
   }
   float La = acc / wsum; avg /= wsum;
   // gain 0.87..1.32; the darkening side fades out in deep shadow, which otherwise fell to display black at night
-  float k = max(clamp(uClarity * (L - La), -0.2, 0.4), -0.2 * smoothstep(0.01, 0.08, luma(c)));
+  ${CLARITY_SMOOTH ? 'float Lk = log2(max(luma(c4.rgb + n + s + e + w) * 0.2, 1e-4)); // gain from the 5-tap mean: one-pixel features are not boosted on their own (motion sparkle)' : 'float Lk = L;'}
+  float k = max(clamp(uClarity * (Lk - La), -0.2, 0.4), -0.2 * smoothstep(0.01, 0.08, luma(c)));
   c *= mix(1.0, exp2(k), 1.0 - sky);
   // 3) fake bounce: shadows take on their surroundings' hue at almost their own brightness (a pure lift read as haze)
   float Lc = luma(c);

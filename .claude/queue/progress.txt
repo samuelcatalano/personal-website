@@ -1,0 +1,46 @@
+PROGRESS (graphics mission) - update as you go
+Baseline (day, flicker d2): sp_street 2.3514, sp_facade 2.2325, ldn_rail 0.8998, ldn_water 3.1818, gla_trees 4.1325. Noise floor (MOVE=0) = 0.
+Baseline shots day+night: /private/tmp/claude-503/s/491629283353/scratchpad/base/*.png (also flicker-day.json)
+Phase A so far (all behind ?fx kill switches, js/world/fx.js):
+ - leafmip (authored-trees.js: leaf mips + MIP_ALPHA_GLSL; shadow proxy keeps mip-free copy) trees 4.13->3.31
+ - specaa (shader-aa.js installSpecularAA, scene.js) small: street -2%, water -2%
+ - casadapt (neural-look.js, CAS adaptivity) small
+ - claritysmooth (neural-look.js) -> combined: street 2.14, facade 2.02, rail 0.87, water 2.80, trees 3.03
+Findings: post AO pass (DOF blur) REDUCES tree flicker; clarity was main post amplifier; clipped captureScreenshot returns stale frames (fixed: full+crop); must disable cache in probe.
+Next: Copan mullions (thin vertical geometry), road marks far fade, railings, then night run, perf A/B, then phases B-E.
+--- 03:45 checkpoint (usage limit hit) ---
+Added since: linefade (roadmarks.js aAcross + LINE_FADE_GLSL, transparent fade under 1.5 px): street 2.14->2.11. Static image: PSNR 31 dB vs base (difference = pedestrians differ per load: pre-existing NPC pool non-determinism, report it).
+look-probe MODE=perf added; first numbers suspicious (gpu total 130-170 ms p50 on demand frames, tris 14-37M) -> check gpu.total summing in perf.js (frame id) before trusting.
+Background run /private/tmp/claude-503/s/491629283353/scratchpad/runA.sh -> results in scratchpad/A/*.json and runA.log (perf off/on x2, night flicker off/on, day flicker on).
+Phase A status: -9..-27% flicker per framing, below the 50% target; remaining = MSAA edge floor + thin geometry (Copan mullions are an authored landmark). Decide: report honestly, move on.
+Phase B plan (not started): in building-finish.js identifyBuilding, per axis-aligned procedural quad (buckets 0/1), flag sides on the coplanar-region boundary; per-vertex Int16 normalized vec4 of distances to the 4 sides (meters/256, interior side = max); fragment tilts normal by surface gradient of each distance within bevel radius, fade by fwidth; behind fxOn('bevel'); rebuild worker bundle (node tools/build-cell-worker.mjs), bump customProgramCacheKey, run preload-list + node tests.
+Not committed (owner said no commits). Untracked: js/world/fx.js, js/world/shader-aa.js, tools/qa/look-probe.py, tools/qa/framings.json, tools/perf/ride-profile.py, .claude/queue/ (do not commit .claude/queue).
+Known failing test at checkpoint: see above (likely preload drift from new modules fx.js/shader-aa.js)
+--- runA results ---
+sp_street {'gpu': [129.986, 224.421], 'cpu': [24.3, 28.9], 'draws': 1742, 'tris': 28592632, 'mem': {'geometries': 999, 'textures': 314}}
+ldn_crowd {'gpu': [113.555, 200.819], 'cpu': [24, 28.8], 'draws': 920, 'tris': 14352132, 'mem': {'geometries': 1100, 'textures': 322}}
+gla_trees {'gpu': [168.602, 266.578], 'cpu': [25.1, 29.4], 'draws': 1986, 'tris': 37155335, 'mem': {'geometries': 1221, 'textures': 327}}
+sp_street {'gpu': [127.82, 212.895], 'cpu': [25.7, 30.6], 'draws': 1743, 'tris': 28598458, 'mem': {'geometries': 998, 'textures': 316}}
+ldn_crowd {'gpu': [104.994, 180.595], 'cpu': [27.2, 32.1], 'draws': 921, 'tris': 14357958, 'mem': {'geometries': 1100, 'textures': 324}}
+gla_trees {'gpu': [178.696, 276.563], 'cpu': [26.1, 32.7], 'draws': 1986, 'tris': 37155335, 'mem': {'geometries': 1221, 'textures': 329}}
+sp_street {'gpu': [128.418, 211.962], 'cpu': [26.3, 31.8], 'draws': 1742, 'tris': 28592632, 'mem': {'geometries': 998, 'textures': 314}}
+ldn_crowd {'gpu': [113.194, 182.399], 'cpu': [25.9, 30.8], 'draws': 920, 'tris': 14352132, 'mem': {'geometries': 1100, 'textures': 322}}
+gla_trees {'gpu': [172.13, 274.54], 'cpu': [25.3, 32.7], 'draws': 1986, 'tris': 37155335, 'mem': {'geometries': 1221, 'textures': 327}}
+sp_street {'gpu': [127.992, 212.797], 'cpu': [27.6, 33.2], 'draws': 1743, 'tris': 28598458, 'mem': {'geometries': 998, 'textures': 316}}
+ldn_crowd {'gpu': [110.043, 179.51], 'cpu': [26.9, 33.2], 'draws': 921, 'tris': 14357958, 'mem': {'geometries': 1098, 'textures': 324}}
+gla_trees {'gpu': [166.569, 245.284], 'cpu': [26, 32.6], 'draws': 1986, 'tris': 37155335, 'mem': {'geometries': 1219, 'textures': 329}}
+sp_street {'d1': 0.9674, 'd2': 1.4467}
+sp_facade {'d1': 1.2536, 'd2': 1.8918}
+ldn_rail {'d1': 0.2507, 'd2': 0.6598}
+ldn_water {'d1': 1.4843, 'd2': 2.4703}
+gla_trees {'d1': 1.5948, 'd2': 2.4738}
+sp_street {'d1': 0.9143, 'd2': 1.2899}
+sp_facade {'d1': 1.2059, 'd2': 1.771}
+ldn_rail {'d1': 0.2414, 'd2': 0.638}
+ldn_water {'d1': 1.3214, 'd2': 2.1682}
+gla_trees {'d1': 1.2651, 'd2': 1.7792}
+sp_street {'d1': 1.5543, 'd2': 2.1063}
+sp_facade {'d1': 1.6064, 'd2': 2.0219}
+ldn_rail {'d1': 0.3667, 'd2': 0.8688}
+ldn_water {'d1': 1.7403, 'd2': 2.7936}
+gla_trees {'d1': 2.239, 'd2': 3.0305}

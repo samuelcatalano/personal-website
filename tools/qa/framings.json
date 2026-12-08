@@ -1,0 +1,13 @@
+{
+  "_note": "Fixed QA cameras for tools/qa/look-probe.py. stop: route position scrolled to first (cells and LODs load around it). p/t: camera and target (world m), fov: degrees. roi: [x, y, w, h] as viewport fractions for the flicker metric (null = whole frame). flicker: part of the flicker set.",
+  "sp_roofs": {"stop": 5, "p": [-30, 75, 45], "t": [-60, 0, -30], "fov": 40, "roi": null, "flicker": false},
+  "ldn_roofs": {"stop": 9.5, "p": [140, 70, 50], "t": [110, 0, -25], "fov": 40, "roi": null, "flicker": false},
+  "gla_roofs": {"stop": 12, "p": [485, 70, 55], "t": [455, 0, -20], "fov": 40, "roi": null, "flicker": false},
+  "sp_corner": {"stop": 5, "p": [-40, 9, 6], "t": [-80, 12, -30], "fov": 45, "roi": null, "flicker": false},
+  "sp_street": {"stop": 5, "p": [-30, 3, -4], "t": [-70, 0, -6], "fov": 40, "roi": [0, 0.45, 1, 0.55], "flicker": true},
+  "sp_facade": {"stop": 5, "p": [-10, 25, 40], "t": [-90, 30, -80], "fov": 30, "roi": [0.4, 0.1, 0.45, 0.8], "flicker": true},
+  "ldn_rail": {"stop": 8, "p": [30, 4, 15], "t": [40, 0.6, 22], "fov": 40, "roi": [0, 0.15, 1, 0.45], "flicker": true},
+  "gla_trees": {"stop": 12, "p": [470, 1.7, 28], "t": [455, 8, 10], "fov": 50, "roi": [0.15, 0.1, 0.4, 0.7], "flicker": true},
+  "ldn_water": {"stop": 9.5, "p": [140, 70, 50], "t": [110, 0, -25], "fov": 40, "roi": [0, 0.15, 1, 0.35], "flicker": true},
+  "ldn_crowd": {"stop": 9.5, "p": [135, 10, 30], "t": [115, 0, -5], "fov": 45, "roi": null, "flicker": false}
+}

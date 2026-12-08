@@ -28,6 +28,8 @@ import { resetFloodlights } from './building-slice-materials.js';
 import { onLoadChange, whenSettled } from './load-progress.js';
 import { polishLandmarkMaterials } from './landmark-materials.js';
 import { createLandmarkEnv } from './landmark-env.js';
+import { installSpecularAA } from './shader-aa.js';
+import { fxOn } from './fx.js';
 import { towerGlass, towerFacades } from './building-kit.js';
 import { buildVehicle } from './vehicles.js';
 import { heroBoard } from './buses.js';
@@ -80,6 +82,7 @@ import { PARKS, PLAZAS, SQUARES } from './parks.js';
 import { walkPaths } from './crowd.js';
 import { planUrbanRoads } from './urban-roads.js';
 import { createUrbanRoadMeshes, roadCoverageBoxes, roadGrassPlots, sampleRoadAnchors, inscribedAnchorWidth, subtractRect, URBAN_ROAD_LEVELS } from './urban-road-mesh.js';
+if (fxOn('specaa')) installSpecularAA(); // before any program links: every PBR material widens roughness by its normal's pixel footprint
 const BUS_LANE = 1.75, SCROLL_SMOOTH = 0.18, ARC = 10;
 const LANDMARK_STARTUP_TIMEOUT = 5000; // ponytail: slower landmark GLBs use procedural geometry for this visit
 export const createHeroGroup = (candidates) => new THREE.Group().add(...candidates);
@@ -357,7 +360,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const bus = createHeroGroup(candidates), swap = swapAt(stops), swapFrame = swapTunnelFrame(curve, stops);
   candidates.forEach((v) => { v.visible = false; });
   // Glasgow livery between the two railway underpasses (each within 7 m of its scotRange boundary); the visible swap happens inside the tunnel (see frame())
-  const closeUp = qa && new URLSearchParams(location.search).get('closeup') ? (() => { const v = new URLSearchParams(location.search).get('closeup').split(',').map(Number); return v.length === 7 && v.every(Number.isFinite) ? { p: v.slice(0, 3), t: v.slice(3, 6), fov: v[6] } : null; })() : null; // QA probe: fixed close-up camera
+  let closeUp = qa && new URLSearchParams(location.search).get('closeup') ? (() => { const v = new URLSearchParams(location.search).get('closeup').split(',').map(Number); return v.length === 7 && v.every(Number.isFinite) ? { p: v.slice(0, 3), t: v.slice(3, 6), fov: v[6] } : null; })() : null; // QA probe: fixed close-up camera
   const underpass = createUnderpass(curve, stops, qa && new URLSearchParams(location.search).has('noriver') ? null : { x0: riverStart(stops, pts), x1: riverEnd(stops, pts), z: RIVER_Z, width: 22 }), [ARCH_IN, ARCH_OUT] = underpass.passes.map((a) => a.t);
   if (qa) globalThis.__qaUnderpass = underpass.passes; // QA probe: pass centres and frames for the river survey (no visual effect)
   scene.add(underpass.group);
@@ -454,6 +457,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     if (eyeFrame) startupLandmarks.push(upgradeLondonEye(eye, eyeFrame, options).then((lod) => { if (lod) authoredLods.push(lod); wake(); }));
   }
   if (new URLSearchParams(location.search).has('qa')) globalThis.__qaLandmarks = { se, masp, startupLandmarks };
+  if (qa) globalThis.__qaView = (view) => { closeUp = view; wake(); }; // QA: move the fixed camera ({ p, t, fov } or null) and draw a frame; the flicker probe (tools/qa/flicker.py) steps it
   const wellington = details.getObjectByName('wellington-geometry');
   if (wellington) upgradeWellington(wellington, () => disposed).then(wake);
   // Request startup landmarks first; all ambient/parked models still load at full quality.
