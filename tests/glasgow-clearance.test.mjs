@@ -7,6 +7,7 @@ import { buildBlocks } from '../js/world/blocks.js';
 import { routePoints, stopIndex, regions, glasgowSites, legacyStops } from '../js/world/layout.js';
 import { PALETTE as P } from '../js/world/palette.js';
 import { buildSaoPaulo } from '../js/world/saopaulo.js';
+import { SPOT_INFILL } from '../js/world/spot-infill.js';
 
 const pts = routePoints(stops.length);
 const curve = {
@@ -121,5 +122,7 @@ test('nothing tall sits behind the Riverside Museum (countryside hills and the U
   const boxes = [], { museum, uni } = glasgowSites(stops, pts), green = [P.hill, P.field, P.field2];
   buildCity((x, y, z, w, h, d, c) => boxes.push({ x, y, z, w, h, d, c }), stops, pts, curve);
   const behind = boxes.filter((b) => b.h > 1 && !green.includes(b.c) && b.x - b.w / 2 < museum.x + museum.w / 2 && b.x + b.w / 2 > museum.x - museum.w / 2 && b.z < museum.z - 8 && !(Math.abs(b.x - uni.x) < uni.w / 2 + 6 && Math.abs(b.z - uni.z) < 15));
-  assert.deepEqual(behind.map(({ x, z, h }) => ({ x: +x.toFixed(1), z: +z.toFixed(1), h })), []);
+  // The owner filled the block behind the museum (spot-infill G8, 2026-12-08); every other box still has to stay out.
+  const g8 = SPOT_INFILL.filter(([id]) => id.startsWith('g8')), inG8 = (b) => g8.some(([, x, z, w, d]) => Math.abs(b.x - x) <= w / 2 + 0.5 && Math.abs(b.z - z) <= d / 2 + 0.5);
+  assert.deepEqual(behind.filter((b) => !inG8(b)).map(({ x, z, h }) => ({ x: +x.toFixed(1), z: +z.toFixed(1), h })), []);
 });

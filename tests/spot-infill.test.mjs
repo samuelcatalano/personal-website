@@ -19,6 +19,8 @@ const curve = { getPointAt(u) {
 } };
 // The owner raised these past the foreground cap (2026-12-07); the hero shot was checked with them in place.
 const RAISED = new Set(['spot-infill-a10-0', 'spot-infill-a10-1']);
+// The owner filled the block behind the Glasgow museum (2026-12-08), inside its and the university's setbacks; nothing else is relaxed for it.
+const setbackOk = id => /^spot-infill-g8/.test(id);
 const bounds = p => [p.x - p.width / 2, p.x + p.width / 2, p.z - p.depth / 2, p.z + p.depth / 2];
 const hit = (a, b, e = 0) => a[0] < b[1] + e && b[0] - e < a[1] && a[2] < b[3] + e && b[2] - e < a[3];
 const box = b => [b[0] - b[3] / 2, b[0] + b[3] / 2, b[2] - b[5] / 2, b[2] + b[5] / 2];
@@ -33,16 +35,16 @@ test('spot infill lots stay clear of each other, fixed infill, skyline, water, p
   const open = [...PARKS, ...SQUARES].map(p => { const d = east((p.x0 + p.x1) / 2) - (p.x0 + p.x1) / 2; return [p.x0 + d, p.x1 + d, p.z0, p.z1]; });
   open.push(...walkPaths(stops, pts).filter(p => p.rect).map(({ rect: r }) => [r.x0, r.x1, r.z0, r.z1]),
     [X('masp') - 27, X('masp') + 27, -80, 12], [X('se') - 25, X('se') + 25, -80, 40],
-    [museum.x - museum.w / 2 - 6, museum.x + museum.w / 2 + 6, -145, museum.z + museum.d / 2 + 5],
+    Object.assign([museum.x - museum.w / 2 - 6, museum.x + museum.w / 2 + 6, -145, museum.z + museum.d / 2 + 5], { setback: true }),
     [riverStart(stops, pts), riverEnd(stops, pts), RIVER_Z - RIVER_WIDTH / 2, RIVER_Z + RIVER_WIDTH / 2], // water
-    [uni.x - uni.w / 2 - 17, uni.x + uni.w / 2 + 17, uni.z - uni.d / 2 - 17, uni.z + uni.d / 2 + 17]);
+    Object.assign([uni.x - uni.w / 2 - 17, uni.x + uni.w / 2 + 17, uni.z - uni.d / 2 - 17, uni.z + uni.d / 2 + 17], { setback: true }));
   for (const p of added) {
     const b = bounds(p);
     // ponytail: legacy lots, trees and props follow this fixture's straight-line route (metres off the real curve), so only
     // fixed-coordinate lots are checked here; clearance from legacy lots, urban roads and the bridge street was checked on the live scene.
     for (const q of plots) if (q !== p && /^(spot|urban)-infill-|^gap-fill-/.test(q.id)) assert.ok(!hit(b, bounds(q), 1.5), `${p.id} overlaps ${q.id}`);
     for (const q of backdrop) if (q[1] + q[4] > .35) assert.ok(!hit(b, box(q), 1), `${p.id} overlaps the skyline`);
-    for (const r of open) assert.ok(!hit(b, r, .5), `${p.id} enters protected public space`);
+    for (const r of open) if (!(r.setback && setbackOk(p.id))) assert.ok(!hit(b, r, .5), `${p.id} enters protected public space`);
     if (p.z > -35 && !RAISED.has(p.id)) assert.ok(p.height <= 9.6 + 1e-9, `${p.id} blocks foreground sightlines`);
   }
 });
