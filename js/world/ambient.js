@@ -262,8 +262,8 @@ export function createAmbient(scene, { curve, pts, stops, reducedMotion = false,
         const inRegion = (!regionBus || sameRegion) && (v.range || v.uk === undefined || (t >= swap) === v.uk) && (v.scot === undefined || (t >= scotIn && t < scotOut) === v.scot);
         const want = inside && !v.hold && (inRegion || keepNearby);
         // Region borders can share a frame. An active vehicle stays through the swap while near the player, then fades once it has driven out of range.
-        if (v.tun == null && (jump || !inside || v.relative || v.hold || regionBus || curve.getPointAt(t).distanceTo(here) > HIDE)) { // tunnel cars stay on: their t is pinned at the route start, so this lane check would see the entrance, not them
-          // Clearance blocks a new appearance; it does not hide a vehicle already near the player.
+        if (v.tun == null && (jump || !inside || v.relative || v.hold || regionBus || (!v.active && want) || curve.getPointAt(t).distanceTo(here) > HIDE)) { // tunnel cars stay on: their t is pinned at the route start, so this lane check would see the entrance, not them
+          // Clearance retries wanted inactive cars until a lane opens; it never hides an already active nearby vehicle.
           v.active = want && (v.relative || keepNearby || !traffic.some((o) => o !== v && (o.active || o.fade > 0) && o.lane === v.lane && Math.hypot(o.x - lanePos(t, lat(t, v)).x, o.z - lanePos(t, lat(t, v)).z) < (v.len + o.len) / 2 + GAP) && !bridge.some((b) => Math.hypot(b.x - lanePos(t, lat(t, v)).x, b.z - lanePos(t, lat(t, v)).z) < (v.len + b.len) / 2 + GAP));
         }
         if (v.fade !== +v.active) { // toggle instantly while off screen (its new place if appearing, its last place otherwise); fade only if it is in view
