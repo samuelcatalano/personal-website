@@ -39,7 +39,9 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
   const isReady = () => ['ready', 'started'].includes(introState.current.phase);
   const fraction = i => i / (JOURNEY.length - 1);
   const border = JOURNEY.findIndex(st => st.id === 'move');
-  const glasgow = JOURNEY.findIndex(st => st.id === 'glasgow');
+  const glasgow = JOURNEY.findIndex(st => st.id === 'toGlasgow');
+  const returnLondon = JOURNEY.findIndex(st => st.id === 'backLondon');
+  previewStops.forEach(stop => stop.style.setProperty('--f', fraction(JOURNEY.findIndex(st => st.id === stop.dataset.stop))));
   root.style.setProperty('--border-stop', `${100 * fraction(border)}%`);
   const years = yearLabels(JOURNEY, t().ui);
   nodesEl.innerHTML = JOURNEY.map((st, i) => `<i class="node ${st.country.toLowerCase()}${i === border ? ' hub' : ''}" style="--f:${fraction(i)}">${years[i] === '' ? '' : `<b>${years[i]}</b>`}</i>`).join('');
@@ -118,14 +120,15 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
     root.style.setProperty('--p', shown);
     const at = journeyIndex(shown);
     road.setAttribute('aria-valuemax', String(JOURNEY.length - 1)); road.setAttribute('aria-valuenow', String(at)); road.setAttribute('aria-valuetext', careerLabel(JOURNEY[at], t()));
-    const preview = at >= glasgow ? 'glasgow' : at >= border ? 'london' : 'sp';
+    const preview = at >= returnLondon ? 'london' : at >= glasgow ? 'glasgow' : at >= border ? 'london' : 'sp';
+    const currentStop = at >= returnLondon ? 'backLondon' : at >= glasgow ? 'toGlasgow' : at >= border ? 'move' : 'puc';
     if (root.dataset.preview !== preview) {
       root.dataset.preview = preview;
-      previewStops.forEach(stop => {
-        if (stop.dataset.previewStop === preview) stop.setAttribute('aria-current', 'location');
-        else stop.removeAttribute('aria-current');
-      });
     }
+    previewStops.forEach(stop => {
+      if (stop.dataset.stop === currentStop) stop.setAttribute('aria-current', 'location');
+      else stop.removeAttribute('aria-current');
+    });
     const moving = interacted || auto > 0.01;
     nodes.forEach((n, i) => { n.classList.toggle('passed', moving && i <= at); n.classList.toggle('here', moving && i === at); });
     paintBlind();

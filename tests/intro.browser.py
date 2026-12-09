@@ -47,8 +47,15 @@ try:
       return true;
     })()""")
     assert js("getComputedStyle(document.querySelector('#intro')).backdropFilter.includes('blur(9px)')")
-    assert js("document.querySelector('.intro-stations').children.length === 3"), 'Expected three illustrated stops'
+    assert js("document.querySelector('.intro-stations').children.length === 4"), 'Expected four illustrated stops'
     assert js("document.querySelector('.intro-stations [aria-current]').dataset.previewStop === 'sp'")
+    assert js("[...document.querySelectorAll('.intro-stations li')].map(e => e.dataset.stop).join(',') === 'puc,move,toGlasgow,backLondon'")
+    assert js("""(() => {
+      const labels = [...document.querySelectorAll('.intro-stations li')], nodes = document.querySelectorAll('.road .node');
+      return labels.every((label, i) => Math.abs((label.getBoundingClientRect().left + label.getBoundingClientRect().width / 2) - (nodes[[0, 6, 10, 13][i]].getBoundingClientRect().left + nodes[[0, 6, 10, 13][i]].getBoundingClientRect().width / 2)) < 1);
+    })()"""), 'City labels align with their route stops'
+    assert js("""(() => { const slider = document.querySelector('#intro [role=slider]'); slider.focus(); slider.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true})); return document.querySelector('.intro-stations [aria-current]').dataset.stop === 'backLondon' && document.querySelector('#intro').dataset.preview === 'london'; })()"""), 'The last stop returns to London'
+    js("document.querySelector('#intro [role=slider]').dispatchEvent(new KeyboardEvent('keydown', {key: 'Home', bubbles: true, cancelable: true})); document.activeElement.blur()")
     assert js("document.querySelector('.intro-mouse-reference').getBoundingClientRect().height > 0")
     assert js("document.querySelector('.intro-mouse-reference').complete && document.querySelector('.intro-mouse-reference').naturalWidth > 0"), 'Mouse reference image must load'
     assert js("!document.querySelector('.intro-scroll-arrows') && getComputedStyle(document.querySelector('.intro-mouse-reference')).animationName === 'none'"), 'The mouse hint uses the supplied artwork without CSS animation or added arrows'

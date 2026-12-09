@@ -21,6 +21,7 @@ const FLAGS = {
 };
 const flag = (c) => (c === 'BR' ? '🇧🇷' : '🇬🇧');
 const journeyTotal = stops.filter(st => st.section === 'journey').length;
+const seenMark = '<span class="seen-mark" aria-hidden="true"></span>';
 const journeySeenCount = (seenSet) => tripState(stops, -1, seenSet).count; // the one count the header, the panel and the LED share
 let postcardUrl = ''; // the thumbnail of the last stop's view, set by main.js once the bus has arrived
 const FOUND = ['hide', 'postcard']; // small finds: hiding the interface, saving a postcard
@@ -100,9 +101,9 @@ function sectionHTML(section, t, active, tool = null, route = { seen: new Set(),
         if (st.section !== 'journey') return '';
         const c = t.stops[st.id], on = i === active, next = i === active + 1, hit = tool && toolStops[tool].includes(st.id);
         const previous = stops.slice(0, i).findLast((entry) => entry.section === 'journey');
-        const cityStart = !previous || t.stops[previous.id].place !== c.place;
-        return `<li class="${st.country.toLowerCase()}${st.id === 'move' ? ' hub' : ''}${cityStart ? ' city-start' : ''}${on ? ' on' : ''}${next ? ' next' : ''}${seenSet.has(i) ? ' seen' : ''}${tool ? (hit ? ' hit' : ' dim') : ''}"><button data-goto="${i}" aria-controls="career-detail" aria-expanded="${on}"${on ? ' aria-current="step"' : ''}>
-          <span class="yr">${yearStack(st, t.ui)}</span><span class="node" aria-hidden="true"></span>${st.brand ? `<span class="mono" style="--c:${st.brand.color}" aria-hidden="true">${st.brand.initials}</span>` : ''}<span class="name">${cityStart ? `<small class="city-label">${c.place}</small>` : ''}${c.title}</span></button>
+        const cityStart = !previous || t.stops[previous.id].place !== c.place, visited = seenSet.has(i);
+        return `<li class="${st.country.toLowerCase()}${st.id === 'move' ? ' hub' : ''}${cityStart ? ' city-start' : ''}${on ? ' on' : ''}${next ? ' next' : ''}${visited ? ' seen' : ''}${tool ? (hit ? ' hit' : ' dim') : ''}"><button data-goto="${i}" aria-controls="career-detail" aria-expanded="${on}"${on ? ' aria-current="step"' : ''}>
+          <span class="yr">${yearStack(st, t.ui)}</span><span class="node" aria-hidden="true"></span>${st.brand ? `<span class="mono" style="--c:${st.brand.color}" aria-hidden="true">${st.brand.initials}</span>` : ''}<span class="name">${cityStart ? `<small class="city-label">${c.place}</small>` : ''}${c.title}</span>${visited ? seenMark : ''}</button>
           </li>`;
       }).join('')}</ol>
       <p class="zones"><span class="z br">${t.ui.zones.br}</span><span class="z uk">${t.ui.zones.uk}</span></p>${journeyLine(t, seenSet)}${nextButton(t, seenSet, active)}`;
@@ -230,14 +231,20 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     }
     return t.speak.replace('{title}', c.title) + change;
   };
+  const markVisitedRow = (idx) => {
+    const button = panel.querySelector(`[data-goto="${idx}"]`);
+    const row = button?.closest('li');
+    if (!row || row.classList.contains('seen')) return;
+    row.classList.add('seen');
+    button.insertAdjacentHTML('beforeend', seenMark);
+  };
   const confirmStop = (idx) => {
     if (document.body.classList.contains('intro-on')) return; // nothing runs while the intro is up, even a timer armed before it opened // the bus has stayed on a stop: speak it, punch its ticket, stamp a new city
     const city = cityOf(stops[idx]), newCity = !cities.has(city), t = i18n[prefs.lang].ui;
     stamped.add(idx); seen.add(idx); cities.add(city);
     const spoken = voiceOn && announceLine(idx);
     if (spoken) { if (greeting) whenDone().then(() => talk(spoken)); else talk(spoken); }
-    const li = panel.querySelector(`[data-goto="${idx}"]`)?.closest('li');
-    if (li) li.classList.add('seen');
+    markVisitedRow(idx);
     const ticket = panel.querySelector(`.current-stop[data-stop="${idx}"]`);
     if (ticket) { ticket.classList.add('seen'); ticket.querySelector('.punch')?.classList.add('fresh'); }
     refreshCounts();
@@ -271,7 +278,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     let changed = false;
     for (let i = Math.min(a, b); i <= Math.max(a, b); i++) if (stops[i].section === 'journey' && !seen.has(i)) {
       seen.add(i); changed = true;
-      panel.querySelector(`[data-goto="${i}"]`)?.closest('li')?.classList.add('seen'); // the stop list shows the same marks as the counts
+      markVisitedRow(i);
     }
     if (changed) refreshCounts();
   };
