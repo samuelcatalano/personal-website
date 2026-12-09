@@ -52,7 +52,7 @@
           "css/style.css"
         ],
         "createdAt": "2026-12-08T23:24:37.016Z",
-        "reason": "City-color accents mark the active city on the reading panel and arrival banner, preserving the site's established route identity."
+        "reason": "Codex: existing city-color rails on the panel and arrival banner are intentional route and location markers, retained during this scroll-hint redesign."
       }
     ]
   }
