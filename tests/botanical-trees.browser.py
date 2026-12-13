@@ -29,6 +29,12 @@ print(js(r'''(async()=>{
  forest.userData.setShadowProxies(true);check(sample.proxy.visible,'near foliage does not cast detailed shadows');forest.userData.setShadowProxies(false);check(!sample.proxy.visible,'shadow proxies leak into colour pass');
  forest.userData.update({position:new T.Vector3(sample.bounds.max.x+180,center.y,center.z)});check(sample.level===1,'mid view loses physical branches too early');
  forest.userData.update({position:center.clone().add(new T.Vector3(1500,0,0))});check(sample.level===1&&sample.lods[1].geometry.attributes.position.count>1000,'far range must retain physical leaves and branches');
+ const view=new T.PerspectiveCamera(45,1,.1,50);view.position.set(0,4,10);view.updateMatrixWorld();
+ forest.userData.cull(view);
+ const visible=()=>batches.reduce((n,b)=>n+b.lods[b.level].count,0);
+ check(visible()>0&&visible()<placements.length,'view must omit offscreen trees');
+ forest.userData.cull(null);
+ check(visible()===placements.length,'full reflection needs every tree');
  const allowed={sp:['oak','plane','ipe'],london:['oak','plane','birch'],glasgow:['oak','plane','birch','spruce']},species=[];
  for(const batch of batches)for(const index of batch.lods[0].userData.sourceIndices){
   const region=regionAt(placements[index].x);check(allowed[region].some(kind=>batch.lods[0].name.includes('botanical-'+kind+'-')),'tree family ignores regional planting');

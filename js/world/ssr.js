@@ -22,7 +22,11 @@ export function markReflective(material, weight) {
   material.needsUpdate = true;
 }
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-const TRACE = `uniform sampler2D tDiffuse, tDepth; uniform mat4 uProj, uInvProj, uCamWorld, uView; uniform float uNear, uFar, uTime;
+// Both the reflected hit and the direct view see the shafts of light before the reflection mix.
+const RAYS = `uniform sampler2D tRays; uniform bool uHasRays;
+vec3 raysAt(vec2 uv){ return uHasRays ? texture2D(tRays, uv).rgb : vec3(0.0); }`;
+const TRACE = `${RAYS}
+uniform sampler2D tDiffuse, tDepth; uniform mat4 uProj, uInvProj, uCamWorld, uView; uniform float uNear, uFar, uTime;
 varying vec2 vUv;
 float lin(float d){ float z = d * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -55,32 +59,36 @@ void main(){
   }
   vec2 e = smoothstep(0.0, 0.06, uv) * smoothstep(0.0, 0.06, 1.0 - uv);
   float conf = e.x * e.y * (1.0 - smoothstep(uFar * 0.25, uFar * 0.42, -P.z)); // AOPass's depth-precision limit
-  gl_FragColor = vec4(texture2D(tDiffuse, uv).rgb * conf, conf);
+  gl_FragColor = vec4((texture2D(tDiffuse, uv).rgb + raysAt(uv)) * conf, conf);
 }`;
-const COMPOSE = `uniform sampler2D tDiffuse, tRefl; uniform float uStrength; varying vec2 vUv;
+const COMPOSE = `${RAYS}
+uniform sampler2D tDiffuse, tRefl; uniform float uStrength; varying vec2 vUv;
 void main(){
   vec4 c = texture2D(tDiffuse, vUv); float w = clamp(-c.a * uStrength, 0.0, 1.0);
+  c.rgb += raysAt(vUv);
   if (w > 0.0) { vec4 r = texture2D(tRefl, vUv); c.rgb = mix(c.rgb, r.rgb / max(r.a, 1e-3), r.a * w); }
   gl_FragColor = vec4(c.rgb, 1.0);
 }`;
 const mat = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false });
 class SSRPass extends Pass {
-  constructor(tap, camera) {
+  constructor(tap, camera, rays) {
     super();
-    this.tap = tap; this.camera = camera;
+    this.tap = tap; this.camera = camera; this.rays = rays;
     this.reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.refl = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.u = { tDiffuse: { value: null }, tDepth: { value: null }, uProj: { value: new THREE.Matrix4() }, uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uNear: { value: 1 }, uFar: { value: 1 }, uTime: { value: 0 } };
+    const light = { tRays: { value: rays.rays.texture }, uHasRays: { value: false } };
+    Object.assign(this.u, light);
     this.trace = new FullScreenQuad(mat(TRACE, this.u));
-    this.compose = new FullScreenQuad(mat(COMPOSE, { tDiffuse: { value: null }, tRefl: { value: this.refl.texture }, uStrength: { value: 1 } }));
+    this.compose = new FullScreenQuad(mat(COMPOSE, { ...light, tDiffuse: { value: null }, tRefl: { value: this.refl.texture }, uStrength: { value: 1 } }));
   }
   render(renderer, writeBuffer, readBuffer) {
     const u = this.u, cam = this.camera, depth = this.tap.enabled ? this.tap.depth : null;
-    const ok = !!depth && !(writeBuffer.samples === 0 && writeBuffer.depthTexture === depth); // same guard as NeuralLookPass
+    u.uHasRays.value = this.rays.enabled;
     const w = Math.max(1, readBuffer.width >> 1), h = Math.max(1, readBuffer.height >> 1);
     if (this.refl.width !== w || this.refl.height !== h) this.refl.setSize(w, h);
-    this.compose.material.uniforms.uStrength.value = ok ? 1 : 0;
-    if (ok) {
+    this.compose.material.uniforms.uStrength.value = depth ? 1 : 0;
+    if (depth) {
       u.tDiffuse.value = readBuffer.texture; u.tDepth.value = depth;
       u.uProj.value.copy(cam.projectionMatrix); u.uInvProj.value.copy(cam.projectionMatrixInverse);
       u.uCamWorld.value.copy(cam.matrixWorld); u.uView.value.copy(cam.matrixWorldInverse);
@@ -94,8 +102,8 @@ class SSRPass extends Pass {
   dispose() { super.dispose(); this.refl.dispose(); this.trace.dispose(); this.compose.dispose(); this.trace.material.dispose(); this.compose.material.dispose(); }
 }
 // Inserted right before NeuralLook (after AO and sun rays), so reflected highlights still reach bloom.
-export function createSSR(composer, neural, camera) {
-  const pass = new SSRPass(neural.tap, camera), scenePass = composer.passes[0], draw = scenePass.render.bind(scenePass);
+export function createSSR(composer, neural, camera, rays) {
+  const pass = new SSRPass(neural.tap, camera, rays), scenePass = composer.passes[0], draw = scenePass.render.bind(scenePass);
   scenePass.render = (...args) => { gate.value = pass.enabled ? 1 : 0; draw(...args); gate.value = 0; };
   composer.insertPass(pass, composer.passes.indexOf(neural.look));
   return pass;

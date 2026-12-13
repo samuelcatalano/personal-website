@@ -9,6 +9,8 @@ export function createBoxes() {
   return { list, add }; // ry: optional yaw (rad) about the box centre axis; kerbs and pavement slabs follow the route tangent
 }
 const MATS = new Map(), PLANT_MATS = new Map(), PLANT_GEOS = new Map(), UP = new THREE.Vector3(0, 1, 0);
+// These backdrop surfaces have their own pavement or wet-weather shaders.
+const SEPARATE_BACKDROP = new Set([P.pave, P.roof, P.stone, P.concreteMid]);
 const LAWN = new Set([P.patch, P.grass, P.hill]), GRASS_STEP = 0.58, GRASS_HEIGHT = 0.36, GRASS_CELL = 2;
 const hash = (x, z, k = 0) => { const n = Math.sin(x * 127.1 + z * 311.7 + k * 74.7) * 43758.5453; return n - Math.floor(n); };
 function grassInstances(boxes, plants, { trees = [], plots = [], lamps = [], kiosks = [] }) {
@@ -48,11 +50,16 @@ function grassInstances(boxes, plants, { trees = [], plots = [], lamps = [], kio
   }
   return [...grass.values()];
 }
-export function buildMeshes(list, { glow = [], glowK = {}, grass = false } = {}) {
+export function buildMeshes(list, { glow = [], glowK = {}, grass = false, backdrop = false } = {}) {
   const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const sourcePlants = list.filter(b => b.plant), boxes = sourcePlants.length ? list.filter(b => !b.plant) : list;
   const plants = grass ? [...sourcePlants, ...grassInstances(boxes, sourcePlants, typeof grass === 'object' ? grass : {})] : sourcePlants, byColor = new Map(), byPlant = new Map();
-  for (const b of boxes) (byColor.get(b.color) ?? byColor.set(b.color, []).get(b.color)).push(b);
+  // Within each backdrop cell, walls, frames and panes share the same box and
+  // noise shader. Batch by depth band and keep the original tint per instance.
+  for (const b of boxes) {
+    const key = backdrop && !SEPARATE_BACKDROP.has(b.color) ? Math.floor(b.z / 64) : b.color;
+    (byColor.get(key) ?? byColor.set(key, []).get(key)).push(b);
+  }
   // Spatial batches let each render camera reject off-screen plants without changing their detail.
   for (const b of plants) {
     const key = `${b.plant}:${Math.floor(b.x / 40)}:${Math.floor(b.z / 40)}`;
@@ -60,11 +67,19 @@ export function buildMeshes(list, { glow = [], glowK = {}, grass = false } = {})
   }
   const group = new THREE.Group();
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
-  for (const [color, boxes] of byColor) {
+  const tints = new Map();
+  for (const [batch, boxes] of byColor) {
+    const tinted = backdrop && typeof batch === 'number', color = tinted ? '#ffffff' : batch;
     const k = glowK[color], key = color + glow.includes(color) + k;
     const mat = MATS.get(key) ?? MATS.set(key, blockMaterial(color, { glow: glow.includes(color), k })).get(key);
     const mesh = new THREE.InstancedMesh(geo, mat, boxes.length);
-    boxes.forEach((b, i) => mesh.setMatrixAt(i, m.compose(p.set(b.x, b.y, b.z), b.ry ? q.setFromAxisAngle(UP, b.ry) : q.identity(), s.set(b.w, b.h, b.d))));
+    boxes.forEach((b, i) => {
+      mesh.setMatrixAt(i, m.compose(p.set(b.x, b.y, b.z), b.ry ? q.setFromAxisAngle(UP, b.ry) : q.identity(), s.set(b.w, b.h, b.d)));
+      if (tinted) {
+        if (!tints.has(b.color)) tints.set(b.color, new THREE.Color(b.color));
+        mesh.setColorAt(i, tints.get(b.color));
+      }
+    });
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
   }

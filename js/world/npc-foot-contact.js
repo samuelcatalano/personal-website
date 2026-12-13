@@ -20,15 +20,20 @@ export function createFootContact(root, find) {
   if(legs.some(l=>!l))return null;
   const state={contacts:0,steps:0,maxCorrection:0};
   let stepping=-1,stepTime=0,nextFoot=0;
+  // Reading the ankle refreshes its full parent chain. Each aim then propagates the
+  // correction down that leg, so subsequent reads can use the matrices directly.
+  const translation=new THREE.Vector3(),scaleScratch=new THREE.Vector3();
+  const rotationOf=(bone,q)=>bone.matrixWorld.decompose(translation,q,scaleScratch);
   const aim=(bone,child,target)=>{
-    bone.getWorldPosition(a);child.getWorldPosition(b);
+    a.setFromMatrixPosition(bone.matrixWorld);b.setFromMatrixPosition(child.matrixWorld);
     from.copy(b).sub(a).normalize();to.copy(target).sub(a).normalize();
-    delta.setFromUnitVectors(from,to);bone.getWorldQuaternion(world);bone.parent.getWorldQuaternion(parent);
+    delta.setFromUnitVectors(from,to);rotationOf(bone,world);rotationOf(bone.parent,parent);
     bone.quaternion.copy(parent.invert().multiply(delta.multiply(world)));bone.updateWorldMatrix(false,true);
   };
   const solve=(leg,target)=>{
-    leg.hip.getWorldPosition(a);leg.shin.getWorldPosition(b);leg.foot.getWorldPosition(c);leg.foot.getWorldQuaternion(footRotation);
+    c.copy(leg.raw);
     if(c.distanceToSquared(target)<.00000025)return;
+    a.setFromMatrixPosition(leg.hip.matrixWorld);b.setFromMatrixPosition(leg.shin.matrixWorld);rotationOf(leg.foot,footRotation);
     const upper=a.distanceTo(b),lower=b.distanceTo(c);
     direction.copy(target).sub(a);const distance=THREE.MathUtils.clamp(direction.length(),Math.abs(upper-lower)+.005,upper+lower-.002);direction.normalize();
     reachable.copy(a).addScaledVector(direction,distance);
@@ -38,7 +43,7 @@ export function createFootContact(root, find) {
     knee.copy(a).addScaledVector(direction,along).addScaledVector(bend,Math.sqrt(Math.max(0,upper*upper-along*along)));
     aim(leg.hip,leg.shin,knee);aim(leg.shin,leg.foot,reachable);
     // Solving the knee must not tip the animated shoe or erase its heel/toe roll.
-    leg.foot.parent.getWorldQuaternion(parent);leg.foot.quaternion.copy(parent.invert().multiply(footRotation));
+    rotationOf(leg.foot.parent,parent);leg.foot.quaternion.copy(parent.invert().multiply(footRotation));
     leg.foot.updateWorldMatrix(false,true);
   };
   return {
@@ -46,7 +51,7 @@ export function createFootContact(root, find) {
     reset(){for(const l of legs){l.locked=false;l.weight=0;l.previousY=null;l.roll=0;}stepping=-1;stepTime=0;nextFoot=0;state.contacts=state.steps=state.maxCorrection=0;},
     update({dt,ground,speed,yaw,turnRate}){
       if(dt<=0)return;
-      root.updateMatrixWorld(true);forward.set(Math.sin(yaw),0,Math.cos(yaw));
+      forward.set(Math.sin(yaw),0,Math.cos(yaw));
       for(const l of legs)l.foot.getWorldPosition(l.raw);
       const turning=speed<.18&&Math.abs(turnRate)>.35;
       if(turning&&stepping<0){stepping=nextFoot;nextFoot=1-nextFoot;stepTime=0;const l=legs[stepping];l.start.copy(l.raw);l.locked=false;l.weight=0;state.steps++;}
@@ -61,7 +66,7 @@ export function createFootContact(root, find) {
           if(t>=1){l.previousY=null;stepping=-1;}
           continue;
         }
-        l.foot.localToWorld(l.heel.copy(l.heelOffset));
+        l.heel.copy(l.heelOffset).applyMatrix4(l.foot.matrixWorld);
         if(l.ball)l.ball.localToWorld(l.toe.copy(l.toeOffset));else l.toe.copy(l.heel);
         const soleY=Math.min(l.heel.y,l.toe.y),height=soleY-ground,scale=root.scale.y;
         const vertical=l.previousY===null?0:(soleY-l.previousY)/dt;
@@ -75,7 +80,7 @@ export function createFootContact(root, find) {
           l.anchor.x+=(l.toe.x-l.heel.x)*(roll-l.roll);
           l.anchor.z+=(l.toe.z-l.heel.z)*(roll-l.roll);
         }else if(height<.018*scale&&(speed<.18||vertical<.10)){
-          l.anchor.copy(l.pivot);l.foot.getWorldQuaternion(l.rotation);l.locked=true;
+          l.anchor.copy(l.pivot);rotationOf(l.foot,l.rotation);l.locked=true;
         }
         l.roll=roll;
         l.weight+=(Number(l.locked)-l.weight)*(1-Math.exp(-18*dt));
@@ -86,7 +91,7 @@ export function createFootContact(root, find) {
         l.goal.y-=height*(height<0?1:l.weight);
         state.maxCorrection=Math.max(state.maxCorrection,l.goal.distanceTo(l.raw));
         solve(l,l.goal);
-        if(turning&&l.locked){l.foot.parent.getWorldQuaternion(parent);l.foot.quaternion.copy(parent.invert().multiply(l.rotation));l.foot.updateWorldMatrix(false,true);}
+        if(turning&&l.locked){rotationOf(l.foot.parent,parent);l.foot.quaternion.copy(parent.invert().multiply(l.rotation));l.foot.updateWorldMatrix(false,true);}
         if(l.locked)state.contacts++;
       }
     },

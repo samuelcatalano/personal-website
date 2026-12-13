@@ -47,6 +47,7 @@ import { markReflective } from './ssr.js';
 import { towerPierBounds } from './water-math.js';
 import { createPavementHeight, createPedestrianSpace } from './spatial-mask.js';
 import { createAmbient } from './ambient.js';
+import { cacheStaticShadows } from './static-shadows.js';
 import { createParked } from './parked.js';
 import { parkingBays } from './bays.js';
 import { createPeople } from './people.js';
@@ -138,6 +139,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   Object.assign(sun.shadow, { bias: SHADOW.bias, normalBias: SHADOW.normalBias, intensity: 0.9 }); // day 0.9, set per frame in sky.js: cast shadows keep 10% of the key, so trees, props and facades ground without going black; night stays 0.8, where long low-sun shadows read lighter (PCFSoft ignores shadow.radius in r169)
   sun.shadow.mapSize.set(2048, 2048); // desktop: 7.8 cm texels across the light (1024 gave 15.6 cm: soft, detached small shadows); along it the low sun stretches them by 1/sin(elev)
   Object.assign(sun.shadow.camera, { left: -SHADOW.halfU, right: SHADOW.halfU, top: SHADOW.halfV, bottom: -SHADOW.halfV, far: SHADOW.far }); // low sun: deeper box, shorter V keeps the ground footprint
+  sun.shadow.camera.updateProjectionMatrix();
   const SUN = SUN_DIR.clone().multiplyScalar(SHADOW.dist), LD = SUN.clone().normalize();
   const TEXEL_X = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
   const TEXEL_Y = (sun.shadow.camera.top - sun.shadow.camera.bottom) / sun.shadow.mapSize.y;
@@ -181,7 +183,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const backdropCells = new Map();
   for (const b of distant.list) { const k = Math.floor(b.x / 160); (backdropCells.get(k) ?? backdropCells.set(k, []).get(k)).push(b); }
   for (const cell of backdropCells.values()) {
-    const part = buildMeshes(cell);
+    const part = buildMeshes(cell, { backdrop: true });
     part.traverse((o) => { if (o.isInstancedMesh) o.computeBoundingSphere(); }); // explicit sphere per cell: frustum test needs it before the first render
     backdrop.add(part);
   }
@@ -346,15 +348,22 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   let trees;
   if (forest.status === 'fulfilled') { trees = forest.value; scene.add(trees); }
   else treePlacements.forEach(({ x, z, ...shape }) => tree(cornerAdd, x, z, shape)); // retain trees if the texture cannot load
-  // Tree shadow proxies exist only for the shadow pass: three checks the main camera's layers there, so visibility is switched around it.
-  const shadowRender = renderer.shadowMap.render.bind(renderer.shadowMap); // render reads this.type
-  renderer.shadowMap.render = (...args) => { trees?.userData.setShadowProxies?.(true); shadowRender(...args); trees?.userData.setShadowProxies?.(false); }; // the procedural fallback has no proxies
   const [phones, lampPosts, propsGroup] = streetAssembly.map(result => {
     if (result.status === 'rejected') throw result.reason;
     if (result.value) scene.add(result.value); // preserve source order, before createSky collects the Belisha globes
     return result.value;
   });
   const architecture = await realCity;scene.add(architecture);
+  // The botanical shadow proxies are static even while the leaf shader sways.
+  let streaming = false;
+  const cachedShadows = cacheStaticShadows(renderer, sun, scene, camera, trees?.userData.setShadowProxies ? [architecture, trees] : [architecture]);
+  renderer.shadowMap.render = (lights, world, view) => {
+    // The compositor and mirrors do not request a shadow pass.
+    if (!lights.length || !renderer.shadowMap.enabled || (!renderer.shadowMap.autoUpdate && !renderer.shadowMap.needsUpdate)) return;
+    trees?.userData.setShadowProxies?.(true);
+    try { cachedShadows.render(lights, world, view, streaming); }
+    finally { trees?.userData.setShadowProxies?.(false); }
+  };
   const mini = buildVehicle('mini', { hero: true }), londonBus = buildVehicle('london', { hero: true }), glasgowBus = buildVehicle('glasgow', { hero: true });
   const candidates = [mini, londonBus, glasgowBus], heroVehicles = { mini, london: londonBus, glasgow: glasgowBus };
   const bus = createHeroGroup(candidates), swap = swapAt(stops), swapFrame = swapTunnelFrame(curve, stops);
@@ -433,6 +442,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   loadVehicleAsset('a330').then((glb) => { if (glb && !disposed) adoptVisual(plane, glb, ['nav', 'strobe']); }); // authored A330 (tools/vehicles/a330); procedural stays on failure
   const wake = () => { if (landmarksReady && !disposed && !raf && !document.hidden) raf = requestAnimationFrame(frame); };
   const stopLoadWake = onLoadChange(wake);
+  const paulista = details.getObjectByName('paulista-architecture');
+  const fullMirror = new URLSearchParams(location.search).get('reflect') === '1';
   const startupLandmarks = [];
   const authoredLods = [];
   let bigBenLod = null; // authored Big Ben LOD0/LOD1 (tools/landmarks/bigben); the procedural group stays hidden underneath as fallback
@@ -564,7 +575,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   // Tone mapping and colour space are part of a shader program's key and depend on the render target. The composer draws into a target,
   // so programs must be linked with it bound: linked against the screen, materials link again on their first draw.
   function linkPrograms(root) {
-    const target = renderer.getRenderTarget(); renderer.setRenderTarget(post.composer.renderTarget1);
+    const target = renderer.getRenderTarget(); renderer.setRenderTarget(post.composer.sceneTarget);
     const linked = renderer.compileAsync(root, camera, scene); // the programs are built before it returns, so the target goes straight back
     renderer.setRenderTarget(target);
     return linked.catch(() => {});
@@ -574,27 +585,44 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   // Link and warm a root's programs ahead of its first draw. ponytail: desktop only, phones keep linking on first draw (mobile work is paused).
   function prepareShaders(root) { return mobile ? Promise.resolve() : linkPrograms(root).then(warmPrograms); }
   // Send a hidden root's textures to the GPU now rather than on its first draw. Desktop only, as above.
+  // Fleet copies share buffers and textures. Distinct destination blinds still upload.
+  const uploadedGeometry = new WeakSet(), uploadedTexture = new WeakSet();
   function uploadTextures(root) {
-    if (!mobile) root.traverse((o) => { for (const material of [o.material ?? []].flat()) for (const value of Object.values(material)) if (value?.isTexture) renderer.initTexture(value); });
+    if (mobile) return;
+    root.traverse(o => {
+      if (!o.material) return;
+      for (const material of [].concat(o.material)) for (const value of Object.values(material)) {
+        if (!value?.isTexture || uploadedTexture.has(value)) continue;
+        renderer.initTexture(value);
+        uploadedTexture.add(value);
+      }
+    });
   }
   // Same for vertex buffers: one draw of each geometry into a 1x1 target with a plain material (three.js has no initGeometry). Desktop only.
   const uploadScene = new THREE.Scene(), uploadTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   uploadScene.overrideMaterial = new THREE.MeshBasicMaterial();
   function uploadGeometry(root) {
     if (mobile) return;
-    const seen = new Set();
-    root.traverse((o) => { if (o.isMesh && o.visible && !seen.has(o.geometry)) { seen.add(o.geometry); const m = new THREE.Mesh(o.geometry, uploadScene.overrideMaterial); m.frustumCulled = false; uploadScene.add(m); } });
+    root.traverse(o => {
+      if (!o.isMesh || !o.visible || uploadedGeometry.has(o.geometry)) return;
+      uploadedGeometry.add(o.geometry);
+      const mesh = new THREE.Mesh(o.geometry, uploadScene.overrideMaterial);
+      mesh.frustumCulled = false;
+      uploadScene.add(mesh);
+    });
+    if (!uploadScene.children.length) return;
     const target = renderer.getRenderTarget(); renderer.setRenderTarget(uploadTarget); renderer.render(uploadScene, camera); renderer.setRenderTarget(target);
     uploadScene.clear();
   }
   // A vehicle model arriving mid-drive: link its programs (and the fade copies ambient traffic swaps in), then send its textures and buffers,
-  // so neither happens on the frame it first comes into view. Every copy uploads: London and Glasgow buses share a model, not their blinds.
+  // so neither happens on the frame it first comes into view.
   function prepareVehicle(visual, { link, fade }) {
     if (mobile) return;
     const fades = fade ? new THREE.Group().add(...fadeProxies(visual.parent ?? visual)) : null;
     Promise.all([link && linkPrograms(visual), fades && linkPrograms(fades)]).then(() => {
       if (disposed) return;
-      warmPrograms(); uploadTextures(visual); uploadGeometry(visual);
+      if (link) warmPrograms();
+      uploadTextures(visual); uploadGeometry(visual);
     });
   }
   const resize = () => {
@@ -655,7 +683,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   let scroll = { value: 0, velocity: 0 }, target = 0, clock = 0, last = 0, raining = false, flash = 0, pendingSnapshot = null;
   // Developer view (js/devmode.js): raw frame intervals and per-frame draw totals, kept only while it is open
   const STATS_N = 240, statsMs = new Float32Array(STATS_N), drawn = { calls: 0, triangles: 0 };
-  let statsOn = false, statsAt = 0, statsN = 0, statsHead = 0, streaming = false, gpuName = null, chunks = null;
+  let statsOn = false, statsAt = 0, statsN = 0, statsHead = 0, gpuName = null, chunks = null;
   const lateral = new THREE.Vector3();
   function frame(now) {
     raf = 0;
@@ -748,12 +776,12 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     }
     bridgeCars.update(dt);
     const architecturePending = architecture.userData.update?.(camera); perf?.mark(architecturePending ? 'arch:build' : 'arch:idle');
-    const paulistaPending = details.getObjectByName('paulista-architecture')?.userData.update(camera); perf?.mark(paulistaPending ? 'paulista:build' : 'paulista:idle');
+    const paulistaPending = paulista?.userData.update(camera); perf?.mark(paulistaPending ? 'paulista:build' : 'paulista:idle');
     streaming = !!(architecturePending || paulistaPending);
     eye.rotation.z = clock * 0.1; motion.uT.value = clock;
     updatePlane(t);
     const f = { camera, time: clock, dt, progress: p, t, active: nearestStop(p, n, marks), bus: busPos };
-    people.update(dt, camera.position, { x: busPos.x, z: busPos.z, speed: heroSpeed });
+    people.advance(dt, camera.position, { x: busPos.x, z: busPos.z, speed: heroSpeed });
     figure.userData.update(dt, camera, night);
     for (const u of units) u.update(f); perf?.mark('u:actors');
     streetEnvironment.time.value = clock;
@@ -801,6 +829,12 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     scene.environment = night > 0.5 ? landmarkEnv.night : landmarkEnv.day; scene.environmentIntensity = CITY_ENV * (1 - 0.7 * night); // swap the map, ramp the strength: no new PMREM per frame
     // One matrix pass per frame: both mirror renders and the main render reuse these world matrices (nothing moves between them).
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
+    if (renderer.shadowMap.enabled) sun.shadow.updateMatrices(sun);
+    if (trees?.userData.cull) {
+      camera.updateMatrixWorld();
+      // Only the full-city diagnostic mirror includes trees. Keep every instance for it.
+      trees.userData.cull(fullMirror ? null : camera, renderer.shadowMap.enabled && sun.shadow.getFrustum());
+    }
     perf?.mark('u:matrix'); perf?.gpu('water');
     water.reflect(renderer, scene, camera, post.tier, sky.objects); perf?.mark('water'); perf?.gpu('wet');
     wetSurfaces.reflect(renderer, camera, post.tier, wetReflectionHidden); perf?.mark('wet');
@@ -882,7 +916,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     // Developer view. setStats starts or stops collecting (?perf keeps its own accumulate-and-reset of renderer.info).
     setStats(on) { statsOn = on; statsAt = statsN = 0; renderer.info.autoReset = !on && !perf; wake(); },
     stats() { // measured on this device; read a few times a second while the view is open
-      chunks ??= [architecture.getObjectByName('citywide-architecture'), details.getObjectByName('paulista-architecture')].filter(Boolean).flatMap((g) => g.children); // the streamed city cells (fixed once built)
+      chunks ??= [architecture.getObjectByName('citywide-architecture'), paulista].filter(Boolean).flatMap((g) => g.children); // the streamed city cells (fixed once built)
       gpuName ??= (() => { try { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { return ''; } })();
       return {
         ms: Array.from({ length: statsN }, (_, i) => statsMs[(statsHead - statsN + i + STATS_N) % STATS_N]), sinceLast: statsAt ? performance.now() - statsAt : Infinity,
@@ -930,8 +964,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
       phones?.userData.dispose(); lampPosts?.userData.dispose();
       for (const name of ['wembley', 'bigben', 'masp', 'se', 'estaiada', 'towerbridge', 'eyeframe', 'copan', 'riverside', 'university', 'chambers', 'wellington']) details.getObjectByName(name + '-geometry')?.userData.dispose();
       details.getObjectByName('hero-background')?.userData.dispose();
-      details.getObjectByName('paulista-architecture')?.userData.dispose();
-      post.dispose(); landmarkEnv.dispose();
+      paulista?.userData.dispose();
+      cachedShadows.dispose(); post.dispose(); landmarkEnv.dispose();
       renderer.dispose();
     },
   };

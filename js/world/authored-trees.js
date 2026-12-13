@@ -7,6 +7,34 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MIP_ALPHA_GLSL } from './shader-aa.js';
 import { fxOn } from './fx.js';
 
+// Keep the full batch bounds for Three's coarse test. Compact only the draw buffers,
+// preserving placement order and tint. Colour and shadow passes have different views.
+function instanceFilter(mesh) {
+  const matrix = new THREE.Matrix4(), matrices = mesh.instanceMatrix.clone(), colors = mesh.instanceColor.clone();
+  const indices = mesh.userData.sourceIndices?.slice();
+  const bounds = Array.from({ length: mesh.count }, (_, i) => {
+    mesh.getMatrixAt(i, matrix);
+    return mesh.geometry.boundingBox.clone().applyMatrix4(matrix).expandByScalar(.06); // wind
+  });
+  const slots = bounds.map((_, i) => i);
+  return (frustum) => {
+    let count = 0, changed = false;
+    for (let i = 0; i < bounds.length; i++) {
+      if (frustum && !frustum.intersectsBox(bounds[i])) continue;
+      if (slots[count] !== i) {
+        slots[count] = i;
+        mesh.instanceMatrix.copyAt(count, matrices, i);
+        mesh.instanceColor.copyAt(count, colors, i);
+        if (indices) mesh.userData.sourceIndices[count] = indices[i];
+        changed = true;
+      }
+      count++;
+    }
+    mesh.count = count;
+    if (changed) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+  };
+}
+
 const LEAF_MIPS = fxOn('leafmip'); // ?fx=-leafmip restores the mip-free leaves (A/B)
 const FOLIAGE_CUTOFF = 0.42; // same cutoff as the exported leaf MASK (tools/vegetation/build_trees.py ALPHA_CUTOFF)
 const SOURCES = [
@@ -195,13 +223,22 @@ export async function createAuthoredTrees(placements, regionOf = null) {
       lods.forEach((mesh) => { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingBox(); mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 0.06; });
       // Shadow proxy: physical LOD1 (~57% of LOD0 triangles) casts for both visible detail levels; drawn only inside the shadow pass (see setShadowProxies).
       const proxy = new THREE.InstancedMesh(variant.lod1, variant.shadowMaterials, trees.length);
-      proxy.name = `trees-shadow-${variant.name}`; proxy.instanceMatrix = lods[1].instanceMatrix; proxy.instanceColor = lods[1].instanceColor;
+      proxy.name = `trees-shadow-${variant.name}`; proxy.instanceMatrix.copy(lods[1].instanceMatrix); proxy.instanceColor = lods[1].instanceColor.clone();
       proxy.castShadow = true; proxy.visible = false; proxy.computeBoundingBox(); proxy.computeBoundingSphere(); proxy.boundingSphere.radius += 0.06; group.add(proxy);
-      batches.push({ lods, proxy, bounds, level: null });
+      batches.push({ lods, proxy, bounds, level: null, filter: lods.map(instanceFilter), filterShadow: instanceFilter(proxy) });
     });
 
     const shrubs = addTreeUnderstory(group, placements);
     group.userData.batches = batches;
+    const view = new THREE.Frustum(), pv = new THREE.Matrix4(), filterShrubs = shrubs && instanceFilter(shrubs);
+    group.userData.cull = (camera, light) => {
+      const frustum = camera && view.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      filterShrubs?.(frustum);
+      for (const batch of batches) {
+        batch.filter[batch.level](frustum);
+        if (light) batch.filterShadow(light);
+      }
+    };
     // Keep actual foliage silhouettes in shadows; proxies are hidden during the colour pass.
     group.userData.setShadowProxies = (on) => { for (const b of batches) b.proxy.visible = on && (b.level === 0 || b.level === 1); };
     group.userData.update = (camera, time = 0) => {

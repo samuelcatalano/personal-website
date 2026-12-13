@@ -48,26 +48,48 @@ class SunRaysHalf extends Pass {
     this.rays = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.raysQuad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: SunRays.vertexShader, fragmentShader: RAYS_ONLY }));
     this.addQuad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, tRays: { value: this.rays.texture } }, vertexShader: SunRays.vertexShader, fragmentShader: RAYS_ADD }));
-    this.clearColor = new THREE.Color(); // not `clear`: Pass uses that flag
   }
   render(renderer, writeBuffer, readBuffer) {
     const w = Math.max(1, readBuffer.width >> 1), h = Math.max(1, readBuffer.height >> 1);
     if (this.rays.width !== w || this.rays.height !== h) this.rays.setSize(w, h);
     this.uniforms.tDiffuse.value = readBuffer.texture;
     renderer.setRenderTarget(this.rays);
-    if (this.uniforms.uStrength.value > 0) { renderer.clear(); this.raysQuad.render(renderer); } // sun behind the camera: skip the 40 taps, add black
-    else { renderer.getClearColor(this.clearColor); const alpha = renderer.getClearAlpha(); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.setClearColor(this.clearColor, alpha); }
+    renderer.clear(); this.raysQuad.render(renderer);
+    if (!this.needsSwap) return; // SSR adds the rays in its own composite. Keep this fallback for the SSR-off probe.
     this.addQuad.material.uniforms.tDiffuse.value = readBuffer.texture;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.addQuad.render(renderer);
   }
   dispose() { super.dispose(); this.rays.dispose(); this.raysQuad.dispose(); this.addQuad.dispose(); }
 }
+// RenderPass draws into readBuffer. After the first effect consumes the resolved
+// scene, alternate only the two colour buffers so scene depth stays intact.
+class SceneComposer extends EffectComposer {
+  constructor(renderer, sceneTarget) {
+    super(renderer, new THREE.WebGLRenderTarget(sceneTarget.width, sceneTarget.height, { type: THREE.HalfFloatType, depthBuffer: false }));
+    this.sceneTarget = sceneTarget;
+  }
+  render(dt) {
+    this.readBuffer = this.sceneTarget;
+    this.writeBuffer = this.renderTarget1;
+    super.render(dt);
+  }
+  swapBuffers() {
+    if (this.readBuffer === this.sceneTarget) this.readBuffer = this.renderTarget2;
+    super.swapBuffers();
+  }
+  setSize(w, h) {
+    super.setSize(w, h);
+    this.sceneTarget.setSize(this.renderTarget1.width, this.renderTarget1.height);
+  }
+  dispose() { this.sceneTarget.dispose(); super.dispose(); }
+}
 export function createPost(renderer, scene, camera, { tier = 'high', sun, sunDir } = {}) {
   const size = renderer.getSize(new THREE.Vector2());
   // Keep edge coverage when desktop drops to medium; only the heavy passes should lose detail.
   const pr = renderer.getPixelRatio(), msaa = t => t === 'high' || globalThis.matchMedia?.('(min-width: 768px)').matches ? 4 : 0;
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples: msaa(tier), depthTexture: tier === 'high' ? new THREE.DepthTexture(size.x * pr, size.y * pr) : null }));
+  const sceneTarget = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples: msaa(tier), depthTexture: tier === 'high' ? new THREE.DepthTexture(size.x * pr, size.y * pr) : null });
+  const composer = new SceneComposer(renderer, sceneTarget);
   composer.addPass(new RenderPass(scene, camera));
   const heavy = [];
   let rays = null;
@@ -84,7 +106,7 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun, sunDir
   composer.addPass(lens.pass);
   composer.addPass(new OutputPass());
   const neural = createNeuralLook(composer, bloom, camera, { scene, sun }); // always on: depth tap, HDR look before bloom, grade and film last
-  const ssr = tier === 'high' ? createSSR(composer, neural, camera) : null; // river and puddle reflections of the on-screen city
+  const ssr = tier === 'high' ? createSSR(composer, neural, camera, rays) : null; // river and puddle reflections of the on-screen city
   const grade = neural.film.uniforms; // the display-space grade runs inside the film pass
   const v = new THREE.Vector3();
   let disposed = false;
@@ -109,13 +131,18 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun, sunDir
     setTier(t) {
       post.tier = t;
       heavy.forEach((p) => { p.enabled = t === 'high'; });
-      for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== msaa(t)) { rt.samples = msaa(t); rt.dispose(); }
+      const samples = msaa(t);
+      if (sceneTarget.samples !== samples) { sceneTarget.samples = samples; sceneTarget.dispose(); }
     },
     render(dt) {
       if (rays && post.tier === 'high' && sun) {
         (sunDir ? v.copy(sunDir) : v.copy(sun.position).sub(sun.target.position).normalize()).multiplyScalar(500).add(camera.position).project(camera); // rays radiate from the visible sun disc
         rays.uniforms.uSun.value.set(v.x / 2 + 0.5, v.y / 2 + 0.5);
         rays.uniforms.uStrength.value = v.z < 1 ? 0.2 * Math.min(1, sun.intensity / 2.4) : 0;
+      }
+      if (rays) {
+        rays.enabled = post.tier === 'high' && rays.uniforms.uStrength.value > 0;
+        rays.needsSwap = !ssr.enabled;
       }
       const day = sun ? Math.min(1, sun.intensity / 2.4) : 1; // ponytail: key intensity approximates daylight (overcast reads dimmer); the grade itself comes from setLook
       bloom.strength = 0.10 + 0.10 * (1 - day); // night halo on lamps and lit windows; day keeps the restrained 0.10

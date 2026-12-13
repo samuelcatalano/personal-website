@@ -27,21 +27,32 @@ export function createNpcPose(root, idleClip) {
   const elbows=[find('lowerarm_l'),find('lowerarm_r')];
   const knees=[find('calf_l'),find('calf_r')], kneePosition=[new THREE.Vector3(),new THREE.Vector3()];
   const hip=new THREE.Vector3(),kneeDirection=new THREE.Vector3();
+  // Only these joints receive procedural or foot-contact edits after the mixer runs.
+  const edited = new Set([head, neck, chest, pelvis, ...arms, ...elbows, ...hands, ...knees,
+    ...fingers.map(f=>f.bone), find('thigh_l'), find('thigh_r'), find('foot_l'), find('foot_r')]);
+  const overlay = saved.filter(s=>edited.has(s.bone));
+  const pelvisPosition = new THREE.Vector3();
   const state={profile:'relaxed',lookYaw:0,attention:false};
   let id=0,clock=0,applied=false,target=null,weightTransfer=0;
   const rotate=(bone,worldAxis,angle)=>{
     if(!bone||Math.abs(angle)<1e-6)return;
-    bone.parent.updateWorldMatrix(true,false);bone.parent.getWorldQuaternion(parent);
+    bone.parent.getWorldQuaternion(parent);
     axis.copy(worldAxis).applyQuaternion(parent.invert());delta.setFromAxisAngle(axis,angle);bone.quaternion.premultiply(delta);
   };
-  const restore=()=>{if(applied){for(const s of saved){s.bone.quaternion.copy(s.q);s.bone.position.copy(s.p);}applied=false;}};
+  const restore=()=>{
+    if(!applied)return;
+    for(const s of overlay)if(!s.bone.quaternion.equals(s.q))s.bone.quaternion.copy(s.q);
+    pelvis.position.copy(pelvisPosition);
+    applied=false;
+  };
   return {
     state,feet,restore,
     suspend(){restore();target=null;weightTransfer=0;state.lookYaw=0;state.attention=false;feet?.reset();},
     reset(identity){restore();id=identity;clock=(id*.731)%17;target=null;weightTransfer=0;state.lookYaw=0;state.attention=false;state.profile=motionProfile(id).name;feet?.reset();},
     update({dt,ground,speed,yaw,gaitWeight=0,walkPhase=0,turnRate=0,contact=false,bus,busInterest,people=[],landmarks=[],greeting=false}){
       if(dt<=0)return;
-      for(const s of saved){s.q.copy(s.bone.quaternion);s.p.copy(s.bone.position);}applied=true;
+      for(const s of overlay)s.q.copy(s.bone.quaternion);
+      pelvisPosition.copy(pelvis.position);applied=true;
       clock+=dt;const profile=motionProfile(id),idle=1-gaitWeight,phase=id*2.399,cycle=10+(id%7),attending=busInterest===true||clock%cycle<2.5;
       right.set(Math.cos(yaw),0,-Math.sin(yaw));forward.set(Math.sin(yaw),0,Math.cos(yaw));
       rotate(chest,right,profile.lean*gaitWeight);
@@ -84,7 +95,7 @@ export function createNpcPose(root, idleClip) {
       }
       if(idle>.01){
         const restPhase=(clock+phase)%(14+id%5),shift=restPhase<5?Math.sin(Math.PI*restPhase/5)**2*(id%2?1:-1):0;
-        pelvis.parent.updateWorldMatrix(true,false);pelvis.getWorldPosition(point);point.addScaledVector(right,profile.shift*idle*shift);
+        pelvis.getWorldPosition(point);point.addScaledVector(right,profile.shift*idle*shift);
         pelvis.position.copy(pelvis.parent.worldToLocal(point));
         rotate(chest,forward,-.018*idle*shift);
         if(!greeting)for(let i=0;i<hands.length;i++)rotate(hands[i],forward,.025*idle*shift*(i?1:-1));

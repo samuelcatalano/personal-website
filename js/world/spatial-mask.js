@@ -1,5 +1,8 @@
 const overlaps = (a, b) => a.x0 < b.x1 - 1e-6 && a.x1 > b.x0 + 1e-6 && a.z0 < b.z1 - 1e-6 && a.z1 > b.z0 + 1e-6;
 
+// Integer cell coordinates pack exactly inside these bounds. Keep larger pairs distinct.
+const cellKey = (x, z) => Math.abs(x) < 32768 && Math.abs(z) < 32768 ? x * 65536 + z : `${x},${z}`;
+
 // Index low walkable slabs once. Query the actual rotated footprint, not its bounding rectangle.
 export function createPavementHeight(slabs) {
   const cells = new Map(), size = 8;
@@ -11,13 +14,13 @@ export function createPavementHeight(slabs) {
     const slab = { x, z, top, c, s, hw, hd };
     for (let i = Math.floor((x - dx) / size); i <= Math.floor((x + dx) / size); i++)
       for (let j = Math.floor((z - dz) / size); j <= Math.floor((z + dz) / size); j++) {
-        const key = `${i}:${j}`;
+        const key = cellKey(i, j);
         if (!cells.has(key)) cells.set(key, []);
         cells.get(key).push(slab);
       }
   }
   return (x, z, ground) => {
-    const nearby = cells.get(`${Math.floor(x / size)}:${Math.floor(z / size)}`);
+    const nearby = cells.get(cellKey(Math.floor(x / size), Math.floor(z / size)));
     if (nearby) for (const slab of nearby) {
       if (slab.top <= ground) continue;
       const dx = x - slab.x, dz = z - slab.z;
@@ -28,37 +31,36 @@ export function createPavementHeight(slabs) {
 }
 
 export function createRectMask(rectangles, cellSize = 16) {
-  // Numeric cell keys and one reused Set: a lookup builds no strings, key arrays or empty fallbacks.
-  // ponytail: key = x * 2^26 + z is unique for |z| < 2^25 cells; a wider world needs a pair key.
-  const STRIDE = 67108864, cells = new Map(), found = new Set();
+  // Queries spanning cells deduplicate rectangles in traversal order.
+  const cells = new Map(), found = new Set();
   for (const r of rectangles) if (r.x1 - r.x0 > 1e-6 && r.z1 - r.z0 > 1e-6)
     for (let x = Math.floor(r.x0 / cellSize); x <= Math.floor(r.x1 / cellSize); x++)
       for (let z = Math.floor(r.z0 / cellSize); z <= Math.floor(r.z1 / cellSize); z++) {
-        const k = x * STRIDE + z, list = cells.get(k);
+        const k = cellKey(x, z), list = cells.get(k);
         if (list) list.push(r); else cells.set(k, [r]);
       }
   return { intersects(r) {
     if (r.x1 - r.x0 <= 1e-6 || r.z1 - r.z0 <= 1e-6) return false;
     for (let x = Math.floor(r.x0 / cellSize); x <= Math.floor(r.x1 / cellSize); x++)
       for (let z = Math.floor(r.z0 / cellSize); z <= Math.floor(r.z1 / cellSize); z++) {
-        const list = cells.get(x * STRIDE + z);
+        const list = cells.get(cellKey(x, z));
         if (list) for (const q of list) if (overlaps(r, q)) return true;
       }
     return false;
-  }, query(r) {
+  }, query(r, out = []) {
     found.clear();
     for (let x = Math.floor(r.x0 / cellSize); x <= Math.floor(r.x1 / cellSize); x++)
       for (let z = Math.floor(r.z0 / cellSize); z <= Math.floor(r.z1 / cellSize); z++) {
-        const list = cells.get(x * STRIDE + z);
+        const list = cells.get(cellKey(x, z));
         if (list) for (const q of list) if (overlaps(r, q)) found.add(q);
       }
-    return [...found];
+    out.length = 0;
+    for (const q of found) out.push(q);
+    return out;
   }, contains(r) {
-    for (let x = Math.floor(r.x0 / cellSize); x <= Math.floor(r.x1 / cellSize); x++)
-      for (let z = Math.floor(r.z0 / cellSize); z <= Math.floor(r.z1 / cellSize); z++) {
-        const list = cells.get(x * STRIDE + z);
-        if (list) for (const q of list) if (r.x0 >= q.x0 && r.x1 <= q.x1 && r.z0 >= q.z0 && r.z1 <= q.z1) return true;
-      }
+    // Every containing rectangle is indexed in the cell of the first corner.
+    const list = cells.get(cellKey(Math.floor(r.x0 / cellSize), Math.floor(r.z0 / cellSize)));
+    if (list) for (const q of list) if (r.x0 >= q.x0 && r.x1 <= q.x1 && r.z0 >= q.z0 && r.z1 <= q.z1) return true;
     return false;
   } };
 }
@@ -120,17 +122,23 @@ export function createPedestrianSpace({ solids = [], boxes = [], circles = [], w
     }
     return false;
   };
+  // The results stay local to a synchronous footprint check.
+  const grass = [], slabs = [], supports = [];
   const reason = (x,z,radius) => {
     const body={x0:x-radius,x1:x+radius,z0:z-radius,z1:z+radius};
     if(blocked.intersects(body))return 'solid';
-    const grass=lawnMask.query(body);
-    if(!grass.length&&support.contains(body))return null;
-    const slabs=paving.query(body);
+    lawnMask.query(body, grass);
+    if(!grass.length && (!walkable.length || support.contains(body)))return null;
+    paving.query(body, slabs);
     for(const lawn of grass){
       const overlap={x0:Math.max(body.x0,lawn.x0),x1:Math.min(body.x1,lawn.x1),z0:Math.max(body.z0,lawn.z0),z1:Math.min(body.z1,lawn.z1)};
       if(!covered(overlap,slabs.filter(p=>p.top+.001>=lawn.top)))return 'lawn';
     }
-    if(walkable.length&&!covered(body,[...support.query(body),...slabs.filter(p=>p.box.ry)]))return 'edge';
+    if(walkable.length){
+      support.query(body, supports);
+      for(const p of slabs)if(p.box.ry)supports.push(p);
+      if(!covered(body,supports))return 'edge';
+    }
     return null;
   };
   return {reason,allows:(x,z,radius)=>reason(x,z,radius)===null};

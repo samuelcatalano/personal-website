@@ -347,7 +347,8 @@ export async function createNpc3d(scene, { people, pts, stops, lookTargets = [],
   Object.assign(shadow, { name: 'npc3d-shadow', frustumCulled: false, renderOrder: 0 });
   scene.add(shadow);
   const dummy = new THREE.Object3D(), fwd = new THREE.Vector3();
-  const vis = people.visible, route = people.route, N = plan.length;
+  const vis = people.visible, N = plan.length;
+  let route = people.route, untilAssignment = 0;
   const groundOf = (i) => {
     const base = plan[i].path.y ?? (plan[i].path.type === 'lane' ? PAVE_TOP : FEET);
     return pavementHeight?.(route.x[i], route.z[i], base) ?? base;
@@ -444,10 +445,17 @@ export async function createNpc3d(scene, { people, pts, stops, lookTargets = [],
   return {
     update(f) {
       const dt = REDUCED ? 0 : f.dt;
+      route = people.renderRoute ?? people.route;
       for(const w of walkers)w.pose?.restore(); // Action changes and generated greetings must see the unmodified mixer pose.
       const cp = f.camera.position, jump = Math.hypot(cp.x - lastCam.x, cp.z - lastCam.z) > 15; // a fast scroll: hand the bodies over now
       if (QA) viewCamera = f.camera;
-      if (tick++ % 12 === 0 || jump) { assign(f.camera); lastCam.copy(cp); }
+      tick++;
+      untilAssignment -= dt;
+      if (untilAssignment <= 1e-8 || jump || !dt) {
+        assign(f.camera);
+        lastCam.copy(cp);
+        untilAssignment = jump || !dt ? .2 : untilAssignment + .2; // 12 frames at 60 Hz
+      }
       greetingClock += dt;
       if (greeting && (greeting.who !== greeting.waveWho || greetingClock >= greeting.waveEnd)) {
         greeting.waveAction.stop();
@@ -505,9 +513,10 @@ export async function createNpc3d(scene, { people, pts, stops, lookTargets = [],
             w.idleAction.setEffectiveWeight(1 - w.gaitWeight);
           } else w.idleAction?.stop();
         }
-        const near = (NEAR && w === walkers[SHOT % walkers.length]) || Math.hypot(w.x - cp.x, w.z - cp.z) < FINE_DETAIL;
+        const distance = Math.hypot(w.x - cp.x, w.z - cp.z);
+        const near = (NEAR && w === walkers[SHOT % walkers.length]) || distance < FINE_DETAIL;
         if (near !== w.near) { w.near = near; for (const o of w.fine) o.visible = near; }
-        if (animationDue(w,dt,poseSlots.has(w)||Math.hypot(w.x-cp.x,w.z-cp.z)<FAR_ANIM,w.fresh,n)) { w.mixer.update(w.acc); w.acc = 0; }
+        if (animationDue(w,dt,poseSlots.has(w)||distance<FAR_ANIM,w.fresh,n)) { w.mixer.update(w.acc); w.acc = 0; }
         w.inst.position.set(w.x, w.y, w.z);
         w.inst.rotation.y = w.yaw;
         if(poseSlots.has(w)&&!REDUCED){

@@ -6,6 +6,26 @@ import { HX as UNDERPASS_HALF_LENGTH, ARCH_HALF_WIDTH } from './underpass.js';
 // Pedestrian simulation (no rendering): every person's route position, heading and walk pace; npc3d.js draws the 3D walkers from it. Paths come from crowd.js (pure data).
 const SEP_NEAR = 140, SEP_FAR = 150, INSET = 0.6, SEED = 1017;
 const TURN_DISTANCE = 1.2;
+// Pack signed cell coordinates in the city. Outside the packed range use a distinct string key.
+const cellKey = (x, z) => Math.abs(x) < 32768 && Math.abs(z) < 32768 ? x * 65536 + z : `${x},${z}`;
+const EMPTY_CELL = [];
+function grid() {
+  const cells = new Map(), buckets = [];
+  return {
+    clear() { cells.clear(); },
+    add(x, z, i) {
+      const key = cellKey(x, z);
+      let bucket = cells.get(key);
+      if (!bucket) {
+        bucket = buckets[cells.size] ??= [];
+        bucket.length = 0;
+        cells.set(key, bucket);
+      }
+      bucket.push(i);
+    },
+    get(x, z) { return cells.get(cellKey(x, z)) ?? EMPTY_CELL; },
+  };
+}
 const GLANCE_RANGE = 9, GLANCE_TURN = 0.5; // m within which walkers glance at a moving bus; fraction of the full turn towards it
 const CROWD_CELL = 0.9, CROWD_GAP = 0.82, CROWD_PUSH = 0.55; // shortcut: plaza sidesteps cap at 0.55 m, raise only if visual review still shows overlaps
 const KIOSK_CLEARANCE = 1.3; // Kiosk half-diagonal, walker radius and one maximum lane crowd push
@@ -104,7 +124,7 @@ export function createPeople({ curve, pts, stops, obstacles = [], space = null, 
 
   const walkPace = new Float32Array(N), visible = new Uint8Array(N);
   const st = plan.map((q) => ({ s: (laneRuns.get(q.path)?.phase ?? q.s0) * perim(q.path), pace: 1, direction: 1, partner: -1, passSide: 1, clearance: CROWD_PUSH, curvature: 0, trackFlip: 0, progressAge: 0, anchorX: 0, anchorZ: 0, mode: q.path.type === 'idle' ? 'idle' : 'walk', blocked: 0, recoveries: 0, recoveryTime: 0, busPhase: 'idle', busTime: 0, busInterest: false, group: -1, formation: 'solo', groupWaiting: false, detour: null, detourIndex: 0, retryAt: 0, reachedWaypoint: false, wantsPath: false }));
-  const px = new Float32Array(N), pz = new Float32Array(N), fx = new Float32Array(N), fz = new Float32Array(N), sep = new Float32Array(N), pushX = new Float32Array(N), pushZ = new Float32Array(N), cells = new Map();
+  const px = new Float32Array(N), pz = new Float32Array(N), fx = new Float32Array(N), fz = new Float32Array(N), sep = new Float32Array(N), pushX = new Float32Array(N), pushZ = new Float32Array(N), cells = grid();
   const sidestep = new Float32Array(N), framePushX = new Float32Array(N), framePushZ = new Float32Array(N);
   const laneX = new Float32Array(N), laneZ = new Float32Array(N), laneNX = new Float32Array(N), laneNZ = new Float32Array(N);
   const rememberLane = (i) => { laneX[i] = out.x - out.nx * out.offset; laneZ[i] = out.z - out.nz * out.offset; laneNX[i] = out.nx; laneNZ[i] = out.nz; };
@@ -172,15 +192,14 @@ export function createPeople({ curve, pts, stops, obstacles = [], space = null, 
     }
   }
   st.forEach((s,i)=>{s.anchorX=px[i];s.anchorZ=pz[i];});
-  const groups = [], companionCells = new Map();
+  const groups = [], companionCells = grid();
   const pathKey = p => p.type === 'lane' ? `lane:${Math.sign(p.offset)}:${p.dir}` : `${p.name ?? JSON.stringify(p.rect)}:${p.dir}`;
   for (let i = 0; i < N; i++) if (plan[i].path.type !== 'idle') {
-    const key = `${Math.floor(px[i] / 2)},${Math.floor(pz[i] / 2)}`;
-    let bucket = companionCells.get(key); if (!bucket) companionCells.set(key, bucket = []); bucket.push(i);
+    companionCells.add(Math.floor(px[i] / 2), Math.floor(pz[i] / 2), i);
   }
   for (let i = 0; i < N; i++) if (st[i].group < 0 && plan[i].path.type !== 'idle') {
     const members = [i], a = plan[i], cx = Math.floor(px[i] / 2), cz = Math.floor(pz[i] / 2);
-    for (let x = cx - 1; x <= cx + 1; x++) for (let z = cz - 1; z <= cz + 1; z++) for (const j of companionCells.get(`${x},${z}`) || []) {
+    for (let x = cx - 1; x <= cx + 1; x++) for (let z = cz - 1; z <= cz + 1; z++) for (const j of companionCells.get(x, z)) {
       const b = plan[j], distance = Math.hypot(px[i] - px[j], pz[i] - pz[j]);
       if (j <= i || members.length === 3 || st[j].group >= 0 || pathKey(a.path) !== pathKey(b.path)) continue;
       if (fx[i]*fx[j]+fz[i]*fz[j]>.9 && distance >= CROWD_GAP && distance < 1.8 && Math.abs(a.look.speed - b.look.speed) < .18 && (a.look.height < 1.5) === (b.look.height < 1.5)) members.push(j);
@@ -209,7 +228,7 @@ export function createPeople({ curve, pts, stops, obstacles = [], space = null, 
     const strength = profile.kind === 0 ? 1 : profile.kind === 1 ? .45 : 0;
     return state.busPhase === 'attend' ? Math.max(0, Math.min(1, (16 - distance) / 10)) * strength : 0;
   };
-  const yieldPace = new Float32Array(N).fill(1), travelX = fx.slice(), travelZ = fz.slice(), encounterCells = new Map();
+  const yieldPace = new Float32Array(N).fill(1), travelX = fx.slice(), travelZ = fz.slice(), encounterCells = grid();
   const beforeX = px.slice(), beforeZ = pz.slice(), actualSpeed = new Float32Array(N);
   const previousPhase = new Float64Array(N), previousSide = new Float32Array(N), previousFlip = new Float32Array(N), held = new Uint8Array(N);
   let elapsed = 0, lastDt = 0, navigationTarget = -1;
@@ -259,8 +278,7 @@ export function createPeople({ curve, pts, stops, obstacles = [], space = null, 
     const blend = 1 - Math.exp(-4 * dt);
     encounterCells.clear();
     for (let i = 0; i < N; i++) if (Math.hypot(px[i] - cam.x, pz[i] - cam.z) < SEP_FAR) {
-      const key = `${Math.floor(px[i] / 2.5)},${Math.floor(pz[i] / 2.5)}`;
-      let bucket = encounterCells.get(key); if (!bucket) encounterCells.set(key, bucket = []); bucket.push(i);
+      encounterCells.add(Math.floor(px[i] / 2.5), Math.floor(pz[i] / 2.5), i);
     }
     for (let i = 0; i < N; i++) {
       const state = st[i], path = plan[i].path, speed = plan[i].look.speed * (1 - react[i]);
@@ -273,7 +291,7 @@ export function createPeople({ curve, pts, stops, obstacles = [], space = null, 
       }
       const cx = Math.floor(px[i] / 2.5), cz = Math.floor(pz[i] / 2.5);
       if (path.type !== 'idle' && Math.hypot(px[i] - cam.x, pz[i] - cam.z) < SEP_FAR) {
-        for (let x = cx - 1; x <= cx + 1; x++) for (let z = cz - 1; z <= cz + 1; z++) for (const j of encounterCells.get(`${x},${z}`) || []) {
+        for (let x = cx - 1; x <= cx + 1; x++) for (let z = cz - 1; z <= cz + 1; z++) for (const j of encounterCells.get(x, z)) {
           if (j === i) continue;
           const dx = px[j] - px[i], dz = pz[j] - pz[i], distance = Math.hypot(dx, dz);
           if (distance > 2.5 || distance < .01) continue;
@@ -338,8 +356,33 @@ export function createPeople({ curve, pts, stops, obstacles = [], space = null, 
       sidestep[i] += Math.max(-dt, Math.min(dt, (side - sidestep[i]) * blend));
     }
   };
+  // Keep collision solving on a fixed clock. Only the renderer sees the interpolated positions.
+  const step = 1 / 30, renderRoute = { x: new Float32Array(N), z: new Float32Array(N), fx, fz };
+  let remainder = 0, initialized = false;
   return {
     count: N, behavior: st, route: { x: px, z: pz, fx, fz }, walkPace, visible,
+    advance(dt, cam, hero) {
+      if (!initialized) {
+        this.update(0, cam, hero);
+        initialized = true;
+      }
+      if (reducedMotion || dt <= 0) return;
+      remainder += dt; // scene.js caps elapsed time at 100 ms (at most three steps).
+      while (remainder >= step - 1e-10) {
+        this.update(step, cam, hero);
+        remainder = Math.max(0, remainder - step);
+      }
+      if (!elapsed) return;
+      const alpha = remainder / step;
+      for (let i = 0; i < N; i++) {
+        const dx = px[i] - beforeX[i], dz = pz[i] - beforeZ[i];
+        // A wrapping route must not drag its walker across the city.
+        const blend = dx * dx + dz * dz > 4 ? 1 : alpha;
+        renderRoute.x[i] = beforeX[i] + dx * blend;
+        renderRoute.z[i] = beforeZ[i] + dz * blend;
+      }
+      this.renderRoute = renderRoute;
+    },
     update(dt, cam, hero) { // hero: { x, z, speed } of the stopped-or-moving hero vehicle; walkers near it slow to a stop and turn to watch it halt
       if (reducedMotion || dt < 0) dt = 0;
       if(dt===0&&elapsed>0)return;
@@ -411,12 +454,11 @@ export function createPeople({ curve, pts, stops, obstacles = [], space = null, 
       for (let pass = 0; pass < 6; pass++) {
         cells.clear();
         for (let i = 0; i < N; i++) if (sep[i] > 0) {
-          const cx = Math.floor(px[i] / CROWD_CELL), cz = Math.floor(pz[i] / CROWD_CELL), key = `${cx},${cz}`;
-          let bucket = cells.get(key); if (!bucket) cells.set(key, bucket = []); bucket.push(i);
+          cells.add(Math.floor(px[i] / CROWD_CELL), Math.floor(pz[i] / CROWD_CELL), i);
         }
         for (let i = 0; i < N; i++) if (sep[i] > 0) {
           const cx = Math.floor(px[i] / CROWD_CELL), cz = Math.floor(pz[i] / CROWD_CELL);
-          for (let x = cx - 1; x <= cx + 1; x++) for (let z = cz - 1; z <= cz + 1; z++) for (const j of cells.get(`${x},${z}`) || []) if (j < i) {
+          for (let x = cx - 1; x <= cx + 1; x++) for (let z = cz - 1; z <= cz + 1; z++) for (const j of cells.get(x, z)) if (j < i) {
             let dx = px[i] - px[j], dz = pz[i] - pz[j], d2 = dx * dx + dz * dz;
             if (d2 >= CROWD_GAP * CROWD_GAP) continue;
             let d = Math.sqrt(d2);
@@ -432,12 +474,11 @@ export function createPeople({ curve, pts, stops, obstacles = [], space = null, 
         for(let pass=0;pass<N;pass++){
           cells.clear();let changed=false;
           for(let i=0;i<N;i++)if(sep[i]>0){
-            const key=`${Math.floor(px[i]/CROWD_CELL)},${Math.floor(pz[i]/CROWD_CELL)}`;
-            let bucket=cells.get(key);if(!bucket)cells.set(key,bucket=[]);bucket.push(i);
+            cells.add(Math.floor(px[i] / CROWD_CELL), Math.floor(pz[i] / CROWD_CELL), i);
           }
           for(let i=0;i<N;i++)if(sep[i]>0){
             const cx=Math.floor(px[i]/CROWD_CELL),cz=Math.floor(pz[i]/CROWD_CELL);
-            for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++)for(const j of cells.get(`${x},${z}`)||[])if(j<i){
+            for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++)for(const j of cells.get(x, z))if(j<i){
               const dx=px[i]-px[j],dz=pz[i]-pz[j],oldX=beforeX[i]-beforeX[j],oldZ=beforeZ[i]-beforeZ[j];
               if(dx*dx+dz*dz<Math.min(.62*.62,oldX*oldX+oldZ*oldZ)-1e-8){
                 changed=holdPosition(i)||changed;changed=holdPosition(j)||changed;

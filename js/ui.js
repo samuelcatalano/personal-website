@@ -168,6 +168,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     return t.ui.tabWaiting.replace('{route}', routeNo()).replace('{place}', st.section === 'journey' ? t.stops[st.id].title : st.section === 'hero' ? t.ui.intro.d1 : baseText());
   };
   document.addEventListener('visibilitychange', () => { document.title = document.hidden ? waitingTitle() : pageTitle; });
+  let measuredBlinds = new WeakSet();
   const led = () => {
     const t = i18n[prefs.lang], st = stops[Math.max(active, 0)]; // the header blind and the journey board show the same text
     let text = st.section === 'hero' && !matchMedia('(min-width: 1024px)').matches ? '' : baseText(), alert = false; // desktop: the hero's blind shows its role beside the 83 badge; narrower screens keep it empty as before
@@ -182,11 +183,20 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     else if (st.section !== 'contact' && st.section !== 'hero' && Math.floor(Date.now() / 4000) % 3 === 0) text = t.ui.led.count.replace('{count}', journeySeenCount(seen)).replace('{total}', journeyTotal); // rotating route counter
     if (document.hidden) document.title = waitingTitle(); // keeps the hidden tab's title on the stop the bus is at
     for (const el of document.querySelectorAll('.led .live')) {
+      const changed = el.textContent !== text;
+      if (!changed && el.classList.contains('alert') === alert && measuredBlinds.has(el)) continue;
       el.classList.toggle('alert', alert);
-      if (el.textContent !== text) { el.textContent = text; el.classList.remove('roll'); void el.offsetWidth; el.classList.add('roll'); }
-      el.classList.remove('tight'); if (el.scrollWidth > el.clientWidth + 1) el.classList.add('tight'); // a line wider than its blind shrinks to fit, so the whole text shows
+      if (changed) { el.textContent = text; el.classList.remove('roll'); }
+      el.classList.remove('tight');
+      const width = el.clientWidth; // also flushes the animation reset
+      if (width && el.scrollWidth > width + 1) el.classList.add('tight');
+      if (changed) el.classList.add('roll');
+      if (width) measuredBlinds.add(el);
     }
   };
+  const refitBlinds = () => { measuredBlinds = new WeakSet(); led(); };
+  addEventListener('resize', refitBlinds);
+  document.fonts?.addEventListener('loadingdone', refitBlinds);
   const clock = () => { // London time for visitors elsewhere: "is he awake?"
     const el = document.querySelector('[data-london]');
     if (el) el.textContent = new Intl.DateTimeFormat(prefs.lang === 'pt' ? 'pt-BR' : 'en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' }).format(new Date());

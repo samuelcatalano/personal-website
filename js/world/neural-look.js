@@ -87,9 +87,7 @@ const mat = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShade
 class DepthTap extends Pass {
   constructor() { super(); this.needsSwap = false; this.depth = null; }
   render(renderer, writeBuffer, readBuffer) {
-    this.depth = readBuffer.depthTexture ?? null; // the ping-pong target RenderPass just wrote: fetched every frame
-    // Freeze it: later full-screen passes into this MSAA target would resolve their cleared depth over it. update() re-arms.
-    readBuffer.resolveDepthBuffer = writeBuffer.resolveDepthBuffer = false;
+    this.depth = readBuffer.depthTexture ?? null; // only the scene target owns depth
   }
 }
 class NeuralLookPass extends Pass {
@@ -106,9 +104,7 @@ class NeuralLookPass extends Pass {
   }
   render(renderer, writeBuffer, readBuffer) {
     const u = this.uniforms, depth = this.tap.enabled ? this.tap.depth : null;
-    // ponytail: a non-MSAA target would sample the depth it is drawing into; every depth-textured target here is 4x MSAA
-    const ok = !!depth && !(writeBuffer.samples === 0 && writeBuffer.depthTexture === depth);
-    u.tDepth.value = ok ? depth : null; u.uHasDepth.value = ok ? 1 : 0;
+    u.tDepth.value = depth; u.uHasDepth.value = depth ? 1 : 0;
     u.tDiffuse.value = readBuffer.texture; u.uTexel.value.set(1 / readBuffer.width, 1 / readBuffer.height);
     u.uR.value = 8 * Math.max(1, readBuffer.height / 1080);
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer); this.quad.render(renderer);
@@ -144,7 +140,6 @@ export function createNeuralLook(composer, bloom, camera, { scene, sun } = {}) {
     setFocus(d, low = 0) { u.uFocus.value = d; u.uLow.value = low; },
     setAerial(a) { aerial = a; },
     update() { // once per frame, before composer.render
-      composer.renderTarget1.resolveDepthBuffer = composer.renderTarget2.resolveDepthBuffer = true; // RenderPass must resolve depth
       const fog = scene?.fog;
       if (fog) { u.uFog.value.copy(fog.color); u.uFogNear.value = fog.near; u.uFogFar.value = Math.max(fog.far, fog.near + 1); } // fog.color is linear (tone-inverted) like this buffer
       u.uAerial.value = fog ? aerial : 0;

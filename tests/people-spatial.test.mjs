@@ -18,6 +18,16 @@ const loadPeople = (plan, passages = [], options = {}) => load(plan, passages).c
 // A walker standing exactly at (x, z) on a 10 m loop, walking +x at 1 m/s.
 const walker = (x, z) => ({ s0: 0, look: { height: 1, speed: 1 }, path: { type: 'loop', dir: 1, inset: 0, rect: { x0: x - 0.75, x1: x + 9.25, z0: z, z1: z + 10 } } });
 
+test('pedestrian simulation and visible positions agree across frame rates', () => {
+  const run = fps => {
+    const p = loadPeople([walker(0, 0)]);
+    for (let i = 0; i < fps; i++) p.advance(1 / fps, { x: 0, z: 0 });
+    return [p.route.x[0], p.renderRoute.x[0]];
+  };
+  assert.deepEqual(run(15), run(60));
+  assert.deepEqual(run(30), run(120));
+});
+
 test('approaching walkers yield before contact and resume without leaving their paths', () => {
   const a=walker(0,0),b=walker(2,0);b.path.dir=-1;
   const people=loadPeople([a,b]),initial=people.route.x[1],dt=1/60;

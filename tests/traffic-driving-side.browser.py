@@ -23,7 +23,11 @@ print(js(r'''(async () => {
         const p = samples[nearest], t = nearest / 4000, s = (t - frame.t) * frame.speed;
         if (car.position.distanceTo(p) > 2.2 || Math.abs(s) < SWAP_TUNNEL.half + SWAP_TUNNEL.ramp) continue;
         const forward = new THREE.Vector3(1, 0, 0).applyQuaternion(car.quaternion);
-        const left = (car.position.x - p.x) * forward.z - (car.position.z - p.z) * forward.x;
+        // At the T-junction the car turns almost perpendicular to the avenue.
+        // Measure the lane on the avenue's normal and check travel direction separately.
+        const oncoming = curve.getTangentAt(t).negate();
+        if (forward.dot(oncoming) <= 0) throw Error('Bridge car faces against oncoming traffic');
+        const left = (car.position.x - p.x) * oncoming.z - (car.position.z - p.z) * oncoming.x;
         if (s > 0) ukSamples++; else brSamples++;
         if (left * Math.sign(s) < 1.4) throw Error(`Bridge car drives on the wrong side in ${s > 0 ? 'UK' : 'Brazil'}: ${left.toFixed(2)} m`);
       }

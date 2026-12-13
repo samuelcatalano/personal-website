@@ -44,10 +44,13 @@ try:
     scrollTo(0, target);
     await new Promise(resolve => setTimeout(resolve, 700));
     const panel = document.querySelector('#panel').getBoundingClientRect();
-    const active = document.querySelector('.on button')?.getBoundingClientRect();
-    if (!active || active.top < panel.top || active.bottom > panel.bottom) throw Error('Active career row must remain visible');
+    // Desktop keeps the current stop card above the scrollable list.
+    const selected = document.querySelector('.on button[aria-current="step"]');
+    const card = document.querySelector('#career-detail');
+    const active = card?.getBoundingClientRect();
+    if (!selected || !active || selected.dataset.goto !== card.dataset.stop || active.top < panel.top || active.bottom > panel.bottom) throw Error('Selected career card must remain visible');
     if (Math.abs(scrollY - target) > 1) throw Error('Revealing the row must not move the page');
-    return { activeRowVisible: true, pageScrollStable: true };
+    return { activeCardVisible: true, pageScrollStable: true };
   } finally {
     scrollTo(0, previous);
   }
@@ -62,6 +65,9 @@ print(js("""(async () => {
     new Promise((_, reject) => setTimeout(() => reject(Error('Timed out waiting for animation frame')), 2000)),
   ]);
   const waitForIdle = async progress => {
+    // A jump can stream several nearby cells before the scene becomes idle.
+    for (let i = 0; i < 150 && world.stats().streaming; i++) await new Promise(resolve => setTimeout(resolve, 100));
+    check(!world.stats().streaming, 'Architecture streaming did not finish');
     let previous = progress.length, stable = 0;
     for (let i = 0; i < 40; i++) {
       await new Promise(resolve => setTimeout(resolve, 50));
@@ -89,6 +95,7 @@ print(js("""(async () => {
     const marks = stopMarks(routePoints(stops.length));
     const expectedStop = marks[nearestStop(.6, stops.length, marks)];
     check(progress.at(-1) === expectedStop, 'First frame must use the actual stop');
+    await waitForIdle(progress);
     const settledFrames = progress.length;
     await new Promise(resolve => setTimeout(resolve, 200));
     check(progress.length === settledFrames, `Reduced motion continued rendering while idle (${settledFrames} to ${progress.length})`);

@@ -1,3 +1,4 @@
+import { trackReflectionLayer } from './reflection-layer.js';
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { untone } from './sky.js';
@@ -175,12 +176,20 @@ export function createWetSurfaces(scene, { lamps = [], kerbs = [], reducedMotion
   const plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(), clear = new THREE.Color();
   const bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
   state.uWetReflection.value = target.texture;
-  let tagFrame = 0;
-  // Puddles mirror only the hero vehicles and the scene's lights: the rest of the city, which the old whole-scene pass drew, is left out.
-  const tag = () => {
-    for (const root of reflectRoots) root?.traverse(o => o.layers.enable(WET_REFLECT_LAYER));
-    for (const light of scene.children) if (light.isLight) light.layers.enable(WET_REFLECT_LAYER);
+  const stopTracking = trackReflectionLayer(reflectRoots, WET_REFLECT_LAYER);
+  // Only hero vehicles contribute to this mirror. Use their current transforms,
+  // including wheel motion and vehicle swaps, and stop at the first possible hit.
+  const frustum = new THREE.Frustum(), viewProjection = new THREE.Matrix4(), bounds = new THREE.Box3();
+  const inMirror = object => {
+    if (!object?.visible) return false;
+    if (object.geometry) {
+      if (!object.isMesh || object.isSkinnedMesh || object.isInstancedMesh || object.morphTargetInfluences || !object.frustumCulled) return true;
+      if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+      if (frustum.intersectsBox(bounds.copy(object.geometry.boundingBox).applyMatrix4(object.matrixWorld))) return true;
+    }
+    return object.children.some(inMirror);
   };
+  for (const light of scene.children) if (light.isLight) light.layers.enable(WET_REFLECT_LAYER);
   scene.traverse(object => {
     for (const material of (Array.isArray(object.material) ? object.material : [object.material])) {
       if (!material?.isMeshStandardMaterial || material.emissiveMap || material.transparent) continue;
@@ -231,8 +240,11 @@ export function createWetSurfaces(scene, { lamps = [], kerbs = [], reducedMotion
       clip.multiplyScalar(2 / clip.dot(q));
       e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1; e[14] = clip.w;
       mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
-      if (tagFrame++ % 120 === 0) tag(); // hero models finish loading late: re-tag every ~2 s, as water.js does for the river
       mirror.layers.set(WET_REFLECT_LAYER);
+      if (reflectRoots.length && !scene.matrixWorldAutoUpdate) {
+        frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse));
+        if (!reflectRoots.some(inMirror)) return;
+      }
       const previous = renderer.getRenderTarget(), alpha = renderer.getClearAlpha(), background = scene.background, auto = renderer.shadowMap.autoUpdate;
       renderer.getClearColor(clear);
       const visible = skyObjects.map(o => o.visible);
@@ -301,6 +313,7 @@ export function createWetSurfaces(scene, { lamps = [], kerbs = [], reducedMotion
     dispose() {
       if (disposed) return;
       disposed = true;
+      stopTracking();
       target.dispose();
       sceneEntry.activate.delete(activate);
       if (!sceneEntry.activate.size) { scene.onBeforeRender = sceneEntry.before; sceneRegistrations.delete(scene); }

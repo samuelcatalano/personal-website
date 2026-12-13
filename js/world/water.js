@@ -1,3 +1,4 @@
+import { trackReflectionLayer } from './reflection-layer.js';
 import * as THREE from 'three';
 import { coverShader, coverUniforms } from './weather-cover.js';
 import { celestialVisibility } from './weather-math.js';
@@ -219,18 +220,35 @@ export function createWater({ x0, x1, z, width, reducedMotion = false, piers = [
   const view = new THREE.Vector3(), target = new THREE.Vector3(), look = new THREE.Vector3(), rot = new THREE.Matrix4(), N = new THREE.Vector3(0, 1, 0);
   const clipPlane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(), size = new THREE.Vector2(), clear = new THREE.Color();
   const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
-  let tagFrame = 0, lastMode = 'off', nextTap = 0;
-  const tag = (scene) => {
-    for (const root of reflectRoots) root?.traverse((o) => o.layers.enable(REFLECT_LAYER));
-    for (const o of scene.children) if (o.isLight) o.layers.enable(REFLECT_LAYER);
-  };
+  let lastMode = 'off', nextTap = 0, lightsTagged = false;
+  const stopTracking = trackReflectionLayer(reflectRoots, REFLECT_LAYER);
+  // A long river can miss the view diagonally even when its box passes all
+  // six plane tests. Clip the flat quad itself. Each plane adds at most one vertex.
+  const polygon = () => Array.from({ length: 4 + 6 }, () => new THREE.Vector3());
+  let input = polygon(), output = polygon();
   const inView = (camera) => {
     if (camera.position.y <= Y + 0.5) return false;
     box.min.set(Math.max(x0, camera.position.x - RANGE), Y - 0.5, z - width / 2);
     box.max.set(Math.min(x1, camera.position.x + RANGE), Y + 0.5, z + width / 2);
     if (box.min.x >= box.max.x) return false;
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    return frustum.intersectsBox(box);
+    if (!frustum.intersectsBox(box)) return false;
+    input[0].set(x0, Y, box.min.z); input[1].set(x1, Y, box.min.z);
+    input[2].set(x1, Y, box.max.z); input[3].set(x0, Y, box.max.z);
+    let count = 4;
+    for (const plane of frustum.planes) {
+      let n = 0, a = input[count - 1], da = plane.distanceToPoint(a);
+      for (let i = 0; i < count; i++) {
+        const b = input[i], db = plane.distanceToPoint(b);
+        if (da * db < 0) output[n++].lerpVectors(a, b, da / (da - db));
+        if (db >= 0) output[n++].copy(b);
+        a = b; da = db;
+      }
+      if (!n) return false;
+      const tmp = input; input = output; output = tmp;
+      count = n;
+    }
+    return true;
   };
   return {
     mesh, bankReflection, setBoats, setPiers,
@@ -272,7 +290,10 @@ export function createWater({ x0, x1, z, width, reducedMotion = false, piers = [
       const w = Math.max(1, Math.round(size.x * scale)), h = Math.max(1, Math.round(size.y * scale));
       if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
       u.uReflTexel.value.set(1 / w, 1 / h);
-      if (mode === 'landmarks' && tagFrame++ % 120 === 0) tag(scene); // authored LODs arrive late: re-tag every ~2 s
+      if (mode === 'landmarks' && !lightsTagged) {
+        for (const light of scene.children) if (light.isLight) light.layers.enable(REFLECT_LAYER);
+        lightsTagged = true;
+      }
       // Mirror the camera about y = Y (three.js Reflector maths).
       view.set(camera.position.x, Y, camera.position.z).sub(camera.position).reflect(N).negate().add(look.set(camera.position.x, Y, camera.position.z));
       rot.extractRotation(camera.matrixWorld);
@@ -308,6 +329,7 @@ export function createWater({ x0, x1, z, width, reducedMotion = false, piers = [
       u.uReflect.value = 1;
     },
     dispose() {
+      stopTracking();
       geo.dispose(); mat.dispose(); rt.dispose();
       if (bankReflection) {
         bankReflection.dispose();
