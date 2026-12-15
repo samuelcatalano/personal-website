@@ -7,23 +7,26 @@ import { i18n, stops } from './content.js';
 //   sound: city fade-in on black · music: score starts · card: [in, out] of the title card · reveal: picture starts to fade up
 //   fade: how long the fade from black takes · crane: how long the camera takes to come down (from reveal) · rise: crane height, 0..1
 export const OPENING = {
-  first: { sound: 1.6, music: 1.0, card: [0.8, 2.0], reveal: 2.2, fade: 2.2, crane: 4.2, rise: 1 }, // ~6.4 s (+0.9 s bell)
-  returning: { sound: 0.8, music: 0.3, card: [0.3, 1.4], reveal: 1.5, fade: 1.2, crane: 1.9, rise: 0.4 }, // ~3.4 s: the card briefly, then a short drop
+  first: { sound: 1.6, music: 1.0, card: [0.5, 3.6], reveal: 3.8, fade: 2.2, crane: 4.2, rise: 1 }, // ~8 s (+0.9 s bell)
+  returning: { sound: 0.8, music: 0.3, card: [0.3, 2.4], reveal: 2.5, fade: 1.2, crane: 1.9, rise: 0.4 }, // ~4.4 s: the card a little shorter, then a short drop
   reduced: { sound: 0.8, music: 0.3, card: null, reveal: 0.4, fade: 1.2, crane: 0, rise: 0 }, // a plain fade from black onto the hero shot
   skip: 0.4, // seconds the black takes to clear when skipped
 };
 export const openingLength = (p) => p.reveal + Math.max(p.fade, p.crane);
 const FIRST = stops.find((s) => s.section === 'journey');
 export const cardText = (t) => t.opening.card.replace('{city}', t.cities.sp).replace('{year}', FIRST.year);
+// The name as the title: each letter knows its distance from the middle one, so cinema.css can ease them apart with transforms.
+export const titleLetters = (name) => [...name].map((ch, i, all) => `<span style="--i:${i - (all.length - 1) / 2}">${ch}</span>`).join('');
 const IGNORE = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab']; // Tab reaches the Skip button instead of skipping
 
 // root: the intro dialog. crane(k, rise): the 3D camera, 0 in the sky .. 1 on the shot. onSound(seconds): lift the sound veil. onMusic(): start the score.
 export function playOpening(root, { kind = 'first', crane = () => {}, onSound = () => {}, onMusic = () => {} } = {}) {
-  const p = OPENING[kind], t0 = performance.now(), timers = [];
+  const p = OPENING[kind], lead = p.card?.[0] ?? 0, timers = [];
+  let t0 = performance.now();
   const card = root.querySelector('.opening-card'), skipBtn = root.querySelector('.opening-skip');
   const paint = () => { // also on a language change mid-sequence
     const L = i18n[document.documentElement.lang.startsWith('pt') ? 'pt' : 'en'];
-    card.querySelector('small').textContent = L.sections.hero.title; card.querySelector('b').textContent = cardText(L.ui); skipBtn.textContent = L.ui.opening.skip;
+    card.querySelector('b').innerHTML = titleLetters(L.sections.hero.title); card.querySelector('small').textContent = cardText(L.ui); skipBtn.textContent = L.ui.opening.skip;
   };
   paint();
   let raf = 0, music = false, done = false, end;
@@ -48,7 +51,7 @@ export function playOpening(root, { kind = 'first', crane = () => {}, onSound = 
     timers.forEach(clearTimeout); timers.length = 0; cancelAnimationFrame(raf); raf = 0;
     crane(1, p.rise); startMusic(); onSound(OPENING.skip); // the sound keeps ramping, just sooner: nothing is cut
     root.style.setProperty('--opening-fade', `${OPENING.skip}s`);
-    root.classList.remove('carded'); root.classList.add('skipped', 'revealed');
+    root.classList.add('uncarded', 'skipped', 'revealed');
     at(OPENING.skip, finish);
   }
   return new Promise((resolve) => {
@@ -60,11 +63,19 @@ export function playOpening(root, { kind = 'first', crane = () => {}, onSound = 
     for (const [type, f] of listeners) addEventListener(type, f, { capture: true, passive: true });
     root.addEventListener('close', finish, { once: true }); // the browser may force a modal closed (repeated Esc): end cleanly
     document.addEventListener('langchange', paint);
-    crane(p.crane ? 0 : 1, p.rise);
     onSound(p.sound);
     at(p.music, startMusic);
-    if (p.card) { at(p.card[0], () => root.classList.add('carded')); at(p.card[1], () => root.classList.remove('carded')); }
-    at(p.reveal, () => { root.classList.add('revealed'); if (p.crane) raf = requestAnimationFrame(tick); });
-    at(openingLength(p), finish);
+    // The card first, then the camera: its first frames up in the sky hold the page for up to a second. By then the card is painted and its
+    // motion runs on the compositor, over the black, so nobody sees the stall and the card stays its full time.
+    at(lead, () => {
+      if (p.card) root.classList.add('carded');
+      raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => {
+        raf = 0; t0 = performance.now() - lead * 1000;
+        crane(p.crane ? 0 : 1, p.rise);
+        if (p.card) at(p.card[1] - lead, () => root.classList.add('uncarded')); // .carded stays: its motion runs on under the fade instead of snapping back
+        at(p.reveal - lead, () => { root.classList.add('revealed'); if (p.crane) raf = requestAnimationFrame(tick); });
+        at(openingLength(p) - lead, finish);
+      }); });
+    });
   });
 }

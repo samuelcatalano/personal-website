@@ -9,15 +9,29 @@
   #intro.cinema.revealed::backdrop { background: transparent; transition: background var(--opening-fade, 2s) cubic-bezier(.45, 0, .3, 1); }
   #intro.cinema .intro-card { visibility: hidden; } /* the ticket leaves at once: the title card takes the centre */
   .opening-card {
-    position: absolute; inset: 0; z-index: 1; margin: 0; place-content: center; justify-items: center; gap: 14px;
+    --spread: .035em; /* how far each letter ends from its neighbour */
+    position: absolute; inset: 0; z-index: 1; margin: 0; place-content: center; justify-items: center;
+    font: 400 clamp(72px, 6.4vw, 124px)/1 var(--display); /* the name's size: the line and the phrase are cut from it, so the three scale as one */
     pointer-events: none; color: #f3ece0; opacity: 0; transition: opacity .6s ease; /* out quickly, before the picture */
   }
   #intro.cinema .opening-card { display: grid; }
-  #intro.cinema.carded .opening-card { opacity: 1; transition-duration: 1s; }
-  .opening-card small { font: 500 11px/1 var(--sans); letter-spacing: .34em; text-transform: uppercase; color: #a89c8a; }
-  .opening-card b { font: 400 clamp(34px, 3.6vw, 52px)/1.1 var(--display); letter-spacing: .03em; }
-  #intro.cinema.carded .opening-card b { animation: opening-drift 3.4s ease-out both; }
-  @keyframes opening-drift { from { letter-spacing: 0; } to { letter-spacing: .06em; } }
+  #intro.cinema.carded .opening-card { opacity: 1; transition-duration: .9s; }
+  #intro.cinema.uncarded .opening-card { opacity: 0; transition-duration: .6s; }
+  .opening-card b { display: flex; font: inherit; text-transform: uppercase; white-space: pre; }
+  .opening-card b span { transform: translateX(calc(var(--i) * var(--spread))); }
+  /* the route, as on the ticket: green in Brazil, a ring at the move to London, red in the UK */
+  .opening-line { position: relative; width: calc(100% + 14 * var(--spread)); height: 3px; margin: .22em 0 .32em; }
+  .opening-line::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #58b788 0 var(--border-stop), #d8383f var(--border-stop)); transform-origin: left; }
+  .opening-line i { position: absolute; left: var(--border-stop); top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; box-sizing: border-box; border: 3px solid currentColor; border-radius: 50%; background: #0a0807; }
+  .opening-card small { font: 400 .38em/1.2 var(--display); letter-spacing: .02em; color: #b5a997; }
+  /* one slow gesture: the letters ease apart while the line runs its route and the phrase comes up. Transforms and opacity only: the city is still loading behind the black. */
+  #intro.cinema.carded .opening-card b span { animation: opening-spread 3.4s ease-out both; }
+  #intro.cinema.carded .opening-line::before { animation: opening-ride 1s .15s cubic-bezier(.22, 1, .36, 1) both; }
+  #intro.cinema.carded .opening-line i { animation: opening-in .25s .35s both; }
+  #intro.cinema.carded .opening-card small { animation: opening-in .6s .3s ease-out both; }
+  @keyframes opening-spread { from { transform: none; } }
+  @keyframes opening-ride { from { transform: scaleX(0); } }
+  @keyframes opening-in { from { opacity: 0; } }
   .opening-skip {
     position: absolute; right: 28px; bottom: 24px; z-index: 2; min-height: 36px; padding: 0 16px; border: 1px solid #ffffff47; border-radius: 999px;
     background: #0a08074d; color: #ffffffc7; font: 500 12px/1 var(--sans); letter-spacing: .04em; cursor: pointer; transition: opacity .3s, color .2s, border-color .2s;
