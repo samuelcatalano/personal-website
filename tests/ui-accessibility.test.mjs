@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { i18n, stops } from '../js/content.js';
-import { journeyLine, routeStrip } from '../js/ui.js';
+import { i18n, stops, toolStops } from '../js/content.js';
+import { journeyLine, keepTool, routeStrip } from '../js/ui.js';
 
 const firstJourneyStop = stops.findIndex((stop) => stop.section === 'journey');
 const nextJourneyStop = stops.findIndex((stop, index) => stop.section === 'journey' && index !== firstJourneyStop);
@@ -31,4 +31,13 @@ test('reset confirmation describes this visit rather than persistent device data
   assert.doesNotMatch(i18n.en.ui.resetConfirm, /device/i);
   assert.match(i18n.pt.ui.resetConfirm, /visita/i);
   assert.doesNotMatch(i18n.pt.ui.resetConfirm, /dispositivo/i);
+});
+
+test('a tool highlight lasts only while the bus is at a stop that uses the tool', () => {
+  const [first, second] = toolStops['Java 17'], other = stops.find((s) => s.section === 'journey' && !toolStops['Java 17'].includes(s.id)).id;
+  assert.equal(keepTool('Java 17', first), 'Java 17');
+  assert.equal(keepTool('Java 17', second), 'Java 17');
+  assert.equal(keepTool('Java 17', other), null);
+  assert.equal(keepTool('Java 17', stops.find((s) => s.section === 'stack').id), null);
+  assert.equal(keepTool(null, first), null);
 });

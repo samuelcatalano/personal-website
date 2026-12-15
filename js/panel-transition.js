@@ -38,8 +38,12 @@ export function createPanelTransition(panel, body, env = {}) {
   const glide = (height) => {
     const dot = () => body.querySelector('.stops .on .node');
     const was = dot()?.getBoundingClientRect(), card = body.querySelector('.current-stop')?.offsetHeight;
+    const rows = () => [...body.querySelectorAll('.stops li')], isPale = (row) => row.classList.contains('dim'), pale = rows().map(isPale);
     draw(false);
     resize(height);
+    rows().forEach((row, i) => { // the bus left the stops of a Stack tool: the pale marks regain their colour
+      if (pale[i] && !isPale(row)) for (const mark of row.querySelectorAll('.node, .mono')) mark.animate([{ opacity: 0.3, filter: 'grayscale(1)' }, { opacity: 1, filter: 'grayscale(0)' }], SIZE);
+    });
     const next = body.querySelector('.current-stop');
     if (!next) return;
     const grown = next.offsetHeight;

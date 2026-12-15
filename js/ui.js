@@ -47,6 +47,7 @@ const nextButton = (t, seenSet, at) => { // desktop: the career stop after the o
   const i = desk ? tripState(stops, at, seenSet).next : stops.findIndex((st, k) => st.section === 'journey' && !seenSet.has(k));
   return i < 0 ? (desk ? `<p class="next-final"><span class="next-node" aria-hidden="true"></span><span class="next-text"><small>${t.ui.nextStop}</small><b>${t.ui.finalStop}</b></span></p>` : '') : `<button type="button" class="next-stop" data-next="${i}"><span class="next-node" aria-hidden="true"></span><span class="next-text"><small>${t.ui.nextStop}</small><b>${stops[i].year} ${t.stops[stops[i].id].title}</b></span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></button>`;
 };
+export const keepTool = (tool, id) => (toolStops[tool]?.includes(id) ? tool : null); // the highlight of a Stack tool lasts while the bus is at a stop that uses it
 export const routeStrip = (t, route) => `<ol class="route-strip" aria-label="${t.ui.recap.route}">${stops.map((st, i) => (st.section === 'journey' ? `<li class="${st.country.toLowerCase()}${route.seen.has(i) ? ' seen' : ''}" style="--i:${i - sectionStart('journey')}"><span class="sr-only">${t.stops[st.id].title}: ${route.seen.has(i) ? t.ui.recap.visited : t.ui.recap.notVisited}</span></li>` : '')).join('')}</ol>`;
 const camera = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h3l1.5-2h7L17 7h3v12H4z"/><circle cx="12" cy="12.5" r="3.5"/></svg>';
 const ticketIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M15 7v10" stroke-dasharray="2 2"/></svg>';
@@ -98,7 +99,7 @@ function sectionHTML(section, t, active, tool = null, route = { seen: new Set(),
         <h3 id="career-title">${c.title}</h3><p class="role">${c.role}</p><small>${c.dates} · ${c.place}</small><p>${c.body}</p>
       </section>
       <aside class="recent-role"><p class="recent-company">${latest.title}</p><small>${latest.role} · ${latest.dates}</small></aside>
-      ${tool ? `<p class="filter">${t.ui.usedAt} <b>${tool}</b><button type="button" data-tool-clear aria-label="${t.ui.clearFilter}">&times;</button></p>` : ''}<ol class="stops">${stops.map((st, i) => {
+      <ol class="stops">${stops.map((st, i) => {
         if (st.section !== 'journey') return '';
         const c = t.stops[st.id], on = i === active, next = i === active + 1, hit = tool && toolStops[tool].includes(st.id);
         const previous = stops.slice(0, i).findLast((entry) => entry.section === 'journey');
@@ -109,7 +110,7 @@ function sectionHTML(section, t, active, tool = null, route = { seen: new Set(),
       }).join('')}</ol>
       <p class="zones"><span class="z br">${t.ui.zones.br}</span><span class="z uk">${t.ui.zones.uk}</span></p>${journeyLine(t, seenSet)}${nextButton(t, seenSet, active)}`;
     }
-    case 'stack': return `<h2>${s.title}</h2><p>${s.intro}</p><p class="svc-all"><i aria-hidden="true"></i><b>${t.ui.svcAll}</b><small>${t.ui.clock} <time data-london></time></small></p><div class="lines">${stackGroups.map(g => `<div class="line" style="--c:${g.color}"><h3>${s.groups[g.id]}</h3><ul>${g.items.map(x => `<li>${toolStops[x].length ? `<button type="button" class="station" data-tool="${x}" aria-pressed="${x === tool}"><span>${x}</span><small class="ticket-meta">${ticketMeta(t, x)}</small></button>` : x}</li>`).join('')}</ul></div>`).join('')}</div>`;
+    case 'stack': return `<h2>${s.title}</h2><p>${s.intro}</p><p class="svc-all"><i aria-hidden="true"></i><b>${t.ui.svcAll}</b><small>${t.ui.clock} <time data-london></time></small></p><div class="lines">${stackGroups.map(g => `<div class="line" style="--c:${g.color}"><h3>${s.groups[g.id]}</h3><ul>${g.items.map(x => `<li>${toolStops[x].length ? `<button type="button" class="station" data-tool="${x}"><span>${x}</span><small class="ticket-meta">${ticketMeta(t, x)}</small></button>` : x}</li>`).join('')}</ul></div>`).join('')}</div>`;
     case 'articles': return list(articles, a => `<li>${ext(a.url, `<b>${a.title}</b><small>${s.src} ↗</small>`, 'row')}</li>`, links.medium);
     case 'repos': return list(repos, r => `<li style="--c:${r.color}">${ext(r.url, `<code>${r.name}</code><span class="tags">${r.lang.split(' · ').map(x => `<i>${x}</i>`).join('')}</span><small>${s.descriptions[r.name]}</small><em aria-hidden="true">↗</em>`, 'row repo')}</li>`, links.github + '?tab=repositories', `<section class="featured" aria-labelledby="featured-title"><h3 id="featured-title">${s.featured.title}</h3><p>${s.featured.lead}</p><ul>${s.featured.points.map(x => `<li>${x}</li>`).join('')}</ul><div class="featured-actions">${ext(links.source, s.featured.source + ' ↗', 'btn')}<button type="button" class="linkish" data-dev>${s.featured.dev}</button></div></section>`);
     case 'recs': return `<h2>${s.title}</h2><p>${s.intro}</p>${t.recs.map(r => `<blockquote><span class="who" aria-hidden="true">${r.name.split(' ').filter((_, k, w) => k === 0 || k === w.length - 1).map(w => w[0]).join('')}</span><p>${r.quote}</p><footer><b>${r.name}</b><span>${r.role}</span></footer></blockquote>`).join('')}`;
@@ -429,11 +430,10 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     }
     const station = e.target.closest('[data-tool]');
     if (station) { // pick a tool: highlight where it was used and ride to the first of those stops
-      const name = station.dataset.tool; tool = tool === name ? null : name;
-      if (tool) onGoto(stops.findIndex(st => st.id === toolStops[tool][0])); else present();
+      tool = station.dataset.tool;
+      onGoto(stops.findIndex(st => st.id === toolStops[tool][0]));
       return;
     }
-    if (e.target.closest('[data-tool-clear]')) { tool = null; present(); return; }
     const nextStop = e.target.closest('[data-next]'); if (nextStop) { onGoto(+nextStop.dataset.next); return; }
     if (e.target.closest('[data-reset]')) { if (confirm(i18n[prefs.lang].ui.resetConfirm)) resetRoute(); return; }
     const go = e.target.closest('[data-goto]');
@@ -496,7 +496,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   applyTheme();
   return {
     get theme() { return prefs.theme; },
-    setActive(i, deliberate = false) { if (i !== active) { active = i; present(deliberate); } }, // deliberate: a click or key, not the scroll passing by
+    setActive(i, deliberate = false) { if (i !== active) { active = i; tool = keepTool(tool, stops[i].id); present(deliberate); } }, // deliberate: a click or key, not the scroll passing by
     passed,
     say,
     discover,

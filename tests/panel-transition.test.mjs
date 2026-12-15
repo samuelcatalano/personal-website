@@ -29,7 +29,7 @@ test('only a change of section or stop moves', () => {
 function fakeDom({ supported = true } = {}) {
   const callbacks = [], skipped = [];
   const panel = { addEventListener() {}, offsetHeight: 100, dataset: {}, classList: { add() {}, remove() {} }, getBoundingClientRect: () => ({ top: 0, bottom: 900 }), animate: () => ({ cancel() {} }) };
-  const body = { querySelector: () => null };
+  const body = { querySelector: () => null, querySelectorAll: () => [] };
   if (supported) body.startViewTransition = (cb) => {
     callbacks.push(cb);
     const never = new Promise(() => {});
@@ -86,4 +86,18 @@ test('scroll that rushes through stops skips the motion; a click does not', () =
   assert.equal(dom.callbacks.length, 1);
   t = 1150; go(change, () => {});
   assert.equal(dom.callbacks.length, 2);
+});
+
+test('moving on from a tool highlight gives the pale marks their colour back; marks that stay pale do not move', () => {
+  const play = (stillPale) => {
+    const dom = fakeDom(), lit = [];
+    let drawn = false;
+    const row = (name, pale) => ({ classList: { contains: () => (drawn ? stillPale : pale) }, querySelectorAll: () => [{ animate: () => lit.push(name) }] });
+    const rows = [row('uses the tool', false), row('does not', true)];
+    dom.body.querySelectorAll = () => rows;
+    createPanelTransition(dom.panel, dom.body, env)({ kind: 'stop', deliberate: true }, () => { drawn = true; });
+    return lit;
+  };
+  assert.deepEqual(play(false), ['does not']);
+  assert.deepEqual(play(true), []);
 });
