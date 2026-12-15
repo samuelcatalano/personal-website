@@ -14,6 +14,7 @@ import { arrivalDing } from './sound.js';
 import { QUICK_TOUR_S } from './autoride.js';
 import { tripState } from './scroll.js';
 import { createPanelTransition, changeKind } from './panel-transition.js';
+import { createTicketShow } from './return-ticket.js';
 // Roundel flags for the language switch (plain SVG: emoji flags do not draw on every system). Each fills a circle, cropped from its middle.
 const FLAGS = {
   en: '<svg viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="60" height="30" fill="#1b2d6b"/><path d="M0 0 60 30M60 0 0 30" stroke="#fff" stroke-width="6"/><path d="M0 0 60 30M60 0 0 30" stroke="#c8102e" stroke-width="2"/><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/><path d="M30 0v30M0 15h60" stroke="#c8102e" stroke-width="6"/></svg>',
@@ -46,7 +47,7 @@ const nextButton = (t, seenSet, at) => { // desktop: the career stop after the o
   const i = desk ? tripState(stops, at, seenSet).next : stops.findIndex((st, k) => st.section === 'journey' && !seenSet.has(k));
   return i < 0 ? (desk ? `<p class="next-final"><span class="next-node" aria-hidden="true"></span><span class="next-text"><small>${t.ui.nextStop}</small><b>${t.ui.finalStop}</b></span></p>` : '') : `<button type="button" class="next-stop" data-next="${i}"><span class="next-node" aria-hidden="true"></span><span class="next-text"><small>${t.ui.nextStop}</small><b>${stops[i].year} ${t.stops[stops[i].id].title}</b></span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></button>`;
 };
-export const routeStrip = (t, route) => `<ol class="route-strip" aria-label="${t.ui.recap.route}">${stops.map((st, i) => (st.section === 'journey' ? `<li class="${st.country.toLowerCase()}${route.seen.has(i) ? ' seen' : ''}"><span class="sr-only">${t.stops[st.id].title}: ${route.seen.has(i) ? t.ui.recap.visited : t.ui.recap.notVisited}</span></li>` : '')).join('')}</ol>`;
+export const routeStrip = (t, route) => `<ol class="route-strip" aria-label="${t.ui.recap.route}">${stops.map((st, i) => (st.section === 'journey' ? `<li class="${st.country.toLowerCase()}${route.seen.has(i) ? ' seen' : ''}" style="--i:${i - sectionStart('journey')}"><span class="sr-only">${t.stops[st.id].title}: ${route.seen.has(i) ? t.ui.recap.visited : t.ui.recap.notVisited}</span></li>` : '')).join('')}</ol>`;
 const camera = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h3l1.5-2h7L17 7h3v12H4z"/><circle cx="12" cy="12.5" r="3.5"/></svg>';
 const ticketIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M15 7v10" stroke-dasharray="2 2"/></svg>';
 const recap = (t, route) => { // the return ticket: the route as a strip of stops, the passport stamps on the stub, then the postcard of the last view
@@ -128,6 +129,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   const body = Object.assign(document.createElement('div'), { className: 'panel-body' });
   panel.replaceChildren(scrollHint, body);
   const transition = createPanelTransition(panel, body);
+  const ticketShow = createTicketShow(panel, body);
   let shown = null; // { section, i } on screen: behind `active` only while a transition is about to draw it
   const options = document.querySelector('[data-options]');
   const closeOptions = () => options.setAttribute('aria-expanded', 'false');
@@ -305,6 +307,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   // The bus has come to rest after a scroll (main.js calls this once scrolling pauses): the LED board blinks and the bell rings, if sound is on. Nothing during the intro.
   let restIdx = -1;
   const atRest = () => {
+    if (stops[active]?.section === 'contact') ticketShow.dock(); // before the guard below: the bell rings once per stop, the ticket must never be left waiting
     if (!introDone || document.body.classList.contains('intro-on') || active < 0 || active === restIdx) return;
     restIdx = active;
     for (const el of document.querySelectorAll('.led .live')) { el.classList.remove('arrive'); void el.offsetWidth; el.classList.add('arrive'); }
@@ -317,6 +320,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   };
   const resetRoute = () => { // "Start the route again": clears this visit's progress, then redraws
     seen.clear(); stamped.clear(); cities.clear(); route.found.clear(); route.quick.clear();
+    ticketShow.reset();
     present();
     clearTimeout(dwellTimer); clearTimeout(quickTimer); // render() arms the stop under the bus; it counts only after the visitor moves on
   };
@@ -386,6 +390,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     const slide = lastIdx >= 0 && idx !== lastIdx && !matchMedia('(prefers-reduced-motion: reduce)').matches, sectionChanged = panel.dataset.section !== st.section, dir = idx >= lastIdx ? 1 : -1;
     lastIdx = idx;
     body.innerHTML = sectionHTML(st.section, t, active, tool, route);
+    ticketShow.mount();
     shown = { section: st.section, i: idx };
     panel.classList.remove('swap-pane', 'swap-ticket');
     if (slide && css) { // the ticket (or the whole pane when the section changes) slides in from the side the bus is heading to

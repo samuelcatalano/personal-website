@@ -812,6 +812,20 @@ body.ui-hidden #stop-request, body.intro-on #stop-request { display: none; }
 @media (hover: hover) { .btn-lite:hover { background: var(--accent); color: var(--c-fff); } }
 .found-line { margin: 0; }
 .ticket.return .passport { margin-bottom: 12px; }
+/* The return ticket comes alive as the bus stops at the last stop (js/return-ticket.js): the line runs through the visited stops at a steady pace and each dot
+   fills as it gets there, then the city stamps land. .wait holds the first frame until the bus has stopped and the part is in view. */
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .ticket.return { --step: 90ms; }
+  .ticket.return :is(.wait, .play) .seen::before { background: linear-gradient(var(--stop-c), var(--stop-c)) no-repeat var(--line); animation: ticket-line var(--step) linear calc(var(--i) * var(--step)) backwards; }
+  .ticket.return :is(.wait, .play) .seen::after { animation: ticket-dot .26s cubic-bezier(.22, 1, .36, 1) calc((var(--i) + .4) * var(--step)) backwards; }
+  .ticket.return :is(.wait, .play) .got { animation: ticket-stamp .4s cubic-bezier(.3, 1.4, .5, 1) backwards; }
+  .ticket.return .passport span:nth-child(2) { animation-delay: .2s; }
+  .ticket.return .passport span:nth-child(3) { animation-delay: .4s; }
+  .ticket.return .wait .seen::before, .ticket.return .wait .seen::after, .ticket.return .wait .got { animation-play-state: paused; }
+  @keyframes ticket-line { from { background-size: 0 100%; } to { background-size: 100% 100%; } }
+  @keyframes ticket-dot { from { border-color: var(--line); background: var(--card); transform: scale(.7); } }
+  @keyframes ticket-stamp { from { opacity: 0; transform: scale(1.5) rotate(-16deg); } }
+}
 .postcard-card { margin-top: 12px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .postcard-preview { margin: 0; aspect-ratio: 16 / 10; background: var(--line); }
 .postcard-preview[hidden] { display: none; }
