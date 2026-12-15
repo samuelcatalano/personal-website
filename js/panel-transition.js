@@ -17,7 +17,7 @@ export function createPanelTransition(panel, body, env = {}) {
     hidden = () => document.hidden || document.body.classList.contains('ui-hidden') || document.body.classList.contains('intro-on'),
     now = () => performance.now(),
   } = env;
-  let live = null, pending = null, sizing = null, last = -Infinity, named = null;
+  let live = null, pending = null, sizing = null, last = -Infinity, named = null, leaving = [];
 
   const draw = (css) => { const run = pending; pending = null; run?.({ css }); };
   // The title carries over between sections (on the profile, with its avatar: the name alone would cross it). The name is set just before
@@ -29,6 +29,13 @@ export function createPanelTransition(panel, body, env = {}) {
   const settle = () => {
     if (named) named.style.viewTransitionName = '';
     named = null; panel.classList.remove('vt-on'); delete panel.dataset.vt;
+    for (const el of leaving.splice(0)) el.remove();
+  };
+  // Chrome 156 aborts the whole transition when an element it has captured leaves the page or loses its box, so the old title and board
+  // stay behind, unseen and out of the flow, until settle(). display: the board has none outside the profile.
+  const keep = (els) => {
+    for (const el of els) el.style.cssText = 'view-transition-name: none; display: block; visibility: hidden; position: absolute; top: 0; left: 0';
+    body.append(...els); leaving = els;
   };
   const resize = (from) => {
     const next = panel.offsetHeight;
@@ -85,8 +92,9 @@ export function createPanelTransition(panel, body, env = {}) {
       vt = body.startViewTransition(() => {
         if (live !== vt) return; // overtaken: the newer call draws
         sizing?.cancel(); sizing = null;
+        const captured = [named, body.querySelector('.led.board')].filter(Boolean);
         settle(); panel.dataset.vt = change.kind; panel.classList.add('vt-on');
-        draw(false); mark(); resize(height);
+        draw(false); mark(); keep(captured); resize(height);
       });
     } catch { settle(); return draw(false); }
     live = vt;

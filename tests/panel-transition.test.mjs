@@ -29,7 +29,7 @@ test('only a change of section or stop moves', () => {
 function fakeDom({ supported = true } = {}) {
   const callbacks = [], skipped = [];
   const panel = { addEventListener() {}, offsetHeight: 100, dataset: {}, classList: { add() {}, remove() {} }, getBoundingClientRect: () => ({ top: 0, bottom: 900 }), animate: () => ({ cancel() {} }) };
-  const body = { querySelector: () => null, querySelectorAll: () => [] };
+  const body = { querySelector: () => null, querySelectorAll: () => [], append() {} };
   if (supported) body.startViewTransition = (cb) => {
     callbacks.push(cb);
     const never = new Promise(() => {});
@@ -100,4 +100,25 @@ test('moving on from a tool highlight gives the pale marks their colour back; ma
   };
   assert.deepEqual(play(false), ['does not']);
   assert.deepEqual(play(true), []);
+});
+
+test('what the transition captured stays in the page, unseen, until it ends (Chrome 156 aborts when it leaves)', async () => {
+  const dom = fakeDom(), el = (id) => ({ id, style: {}, remove() { kept = kept.filter((k) => k !== this); } });
+  let kept = [], page = { title: el('old title'), board: el('old board') }, end;
+  dom.body.querySelector = (sel) => (sel.includes('.led.board') ? page.board : sel.includes('h2') ? page.title : null);
+  dom.body.append = (...els) => kept.push(...els);
+  dom.body.startViewTransition = (cb) => {
+    dom.callbacks.push(cb);
+    const never = new Promise(() => {});
+    return { ready: never, updateCallbackDone: never, finished: new Promise((done) => { end = done; }), skipTransition() {} };
+  };
+  const old = page;
+  createPanelTransition(dom.panel, dom.body, env)(change, () => { page = { title: el('new title'), board: null }; });
+  assert.equal(old.title.style.viewTransitionName, 'panel-title');
+  dom.callbacks[0]();
+  assert.deepEqual(kept.map((k) => k.id), ['old title', 'old board']);
+  for (const k of kept) assert.match(k.style.cssText, /view-transition-name: none.*display: block.*visibility: hidden.*position: absolute/);
+  assert.equal(page.title.style.viewTransitionName, 'panel-title', 'the new title carries the name on');
+  end(); await new Promise((r) => setImmediate(r));
+  assert.deepEqual(kept, []);
 });
