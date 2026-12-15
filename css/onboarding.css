@@ -89,5 +89,6 @@ body.theme-night .ob-primary.ready:hover { color: var(--c-000); }
 .intro-ride-list > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px; padding: 3px 0; font-size: 11px; line-height: 1.3; }
 .intro-ride-list dt { color: var(--ticket-ink); font-weight: 700; }
 .intro-ride-list dd { margin: 0; color: var(--ticket-muted); }
+@media (min-width: 768px) { .ob-count { font: 500 12px/1.3 var(--sans); letter-spacing: 0; text-transform: none; } }
 @media (max-width: 1023px) { [data-howto] { display: none; } }
 @media (prefers-reduced-motion: reduce) { .ob-card.in, .ob-stamp { animation: none; } .ob-stamp { opacity: 1; } }

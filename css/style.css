@@ -703,6 +703,7 @@ body.ui-hidden #arrival { opacity: 0; }
 #ui-restore kbd { margin-left: 6px; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; font: 600 11px var(--sans); }
 @media (hover: hover) { #ui-restore:hover { background: var(--card); } }
 .controls [data-hide] svg { fill: currentColor; }
+.controls [data-hide] kbd { display: none; } /* the key shows in the desktop menu only, see the end of this file */
 @media (prefers-reduced-motion: reduce) { .bar, #panel, #arrival { transition: none; } }
 /* Route gamification: ride-time line, recap tiles, passport stamp on the arrival banner */
 .ticket { display: grid; margin: 16px 0 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
@@ -933,7 +934,7 @@ body.ui-hidden #toast { bottom: 76px; }
   .transit.on .track.gap { transition: opacity .3s ease 1.5s; }
   .transit.on .track.uk { transition: stroke-dashoffset 1.6s ease-in-out 1.8s; }
   .transit.on .st { transition: opacity .3s ease calc(.4s + var(--i) * .22s); }
-  .transit.on circle.now { animation: transit-now 1.6s ease-in-out 3.6s infinite; transform-box: fill-box; transform-origin: center; }
+  .transit.on circle.now { animation: transit-now 1.6s ease-in-out 3.6s 3; transform-box: fill-box; transform-origin: center; }
 }
 @keyframes transit-now { 50% { transform: scale(1.3); } }
 
@@ -952,7 +953,7 @@ body.ui-hidden #toast { bottom: 76px; }
   .dev-close:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
   .dev-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .dev-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 12px; margin: 0; padding: 14px 16px 12px; }
-  .dev-grid dt { font: 600 11px/1.3 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .dev-grid dt { font: 500 12px/1.3 var(--sans); color: var(--muted); }
   .dev-grid dd { margin: 3px 0 0; font: 700 20px/1.15 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .dev-grid dd.smooth { color: var(--ok); }
   .dev-grid dd.heavy { color: var(--accent); }
@@ -1026,4 +1027,39 @@ body.ui-hidden #toast { bottom: 76px; }
   .profile-more > summary::after { transition: transform var(--open) var(--open-ease), margin var(--open) var(--open-ease); }
   .profile-more::details-content { block-size: 0; overflow: clip; opacity: 0; transition: block-size var(--open) var(--open-ease), opacity var(--open) ease-out, content-visibility var(--open) allow-discrete; }
   .profile-more[open]::details-content { block-size: auto; opacity: 1; }
+}
+
+/* Desktop finish: one corner scale, quiet chrome and flush sticky bands. It sits last because the base rules above follow the first desktop block and win on order. */
+@media (min-width: 768px) {
+  /* a sticky child stops at the panel's 24px padding, so copy showed in the gap outside it: both bands run edge to edge instead */
+  .panel .scroll-hint { top: -24px; margin: -24px -24px 16px; padding: 12px 24px; }
+  #panel[data-section="contact"] ul.contact { bottom: -24px; margin-inline: -24px; padding: 12px 24px; }
+  .panel .recap-reset { margin: 16px 0 0; } /* .panel p outranks .recap-reset and left the link touching the card */
+  /* corners: 8px surfaces, 4px controls */
+  .ticket, .postcard-card, .detail, .svc-all, #toast { border-radius: var(--surface-radius); }
+  .panel a.chip, .next-stop, .next-final, .btn-lite, .ticket-blind, .stops button, #credits .close { border-radius: var(--control-radius); }
+  /* small labels read as words */
+  .panel .scroll-hint__cue { flex: 0 1 auto; }
+  .panel .scroll-hint__cue small, .stops .city-label { font: 500 12px/1.3 var(--sans); letter-spacing: 0; text-transform: none; }
+  .panel .scroll-hint__cue b { font-size: 12px; }
+  .panel .proof { font-style: normal; }
+  /* the accent stays on the e-mail button, the links and the stamps */
+  .panel { scrollbar-color: color-mix(in srgb, var(--ink) 28%, transparent) transparent; }
+  .panel a.chip::after { color: var(--muted); font-weight: 500; }
+  .panel a.chip:hover::after { color: inherit; }
+  body .postcard-card .postcard-btn { background: transparent; color: var(--ink); }
+  body .postcard-card .postcard-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: none; }
+  .btn-lite { border: 1px solid var(--line); color: var(--ink); }
+  .btn-lite:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+  .nav-count { padding: 0; background: none; box-shadow: none; color: color-mix(in srgb, var(--muted) 60%, var(--ink)); font-weight: 500; } /* muted alone drops under 4.5:1 when a dark scene shows through the bar */
+  [aria-current] > .nav-count { color: inherit; }
+  .controls [data-hide] kbd { display: inline-block; margin-left: auto; padding: 1px 6px; min-width: 22px; border: 1px solid var(--line); border-radius: 4px; font: 600 11px/1.4 var(--sans); text-align: center; color: var(--ink); }
+  .shortcut-legend kbd { border-radius: 4px; }
+  /* the flag answers with its ring, it does not spin or grow */
+  .flag { transition: transform .15s ease-out, box-shadow .2s; }
+  [data-lang]:hover .flag { transform: none; box-shadow: 0 0 0 2.5px currentColor, inset 0 0 0 1px rgba(0, 0, 0, .14); }
+  [data-lang]:active .flag { transform: scale(.97); }
+  /* list marks sit on the first line of their row, not at the middle of it */
+  .panel a.row::before { top: 24px; }
+  .panel a.repo::before { top: 22px; }
 }
