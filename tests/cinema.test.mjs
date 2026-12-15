@@ -17,21 +17,20 @@ test('the opening crane starts high above the hero shot and lands exactly on it'
   assert.ok(close(end.position, hero.position) && end.target.every((v, i) => Math.abs(v - hero.target[i]) < 1e-6), 'no jump at the end');
 });
 
-const length = (profile) => profile.reveal + profile.fade;
-test('a first visit tells the whole route in about six seconds; a return visit skips the drawing, not the story', () => {
+test('every visit draws all three legs with identical timings and a 3.5-second title hold', () => {
   const { first, returning, reduced } = OPENING;
-  assert.ok(length(first) <= 6, `first visit lasts ${length(first)} s`);
-  assert.ok(length(returning) >= 4 && length(returning) <= 5, `return visit lasts ${length(returning)} s`); // two seconds were too short (owner, 2026-12-15)
-  assert.ok(returning.routes.every(([, end]) => end <= 0), 'a returning passenger finds the route already drawn');
-  assert.deepEqual(viewAt(returning, returning.settled), viewAt(first, first.settled), 'both stop at the same close-up for the title');
-  for (const profile of [first, returning]) {
-    assert.ok(profile.settled >= profile.routes.at(-1)[1], 'the route is complete when the title settles');
-    assert.ok(profile.hold >= 1.2 && profile.titleOut === profile.settled + profile.hold, 'the settled title stays long enough to read');
+  assert.deepEqual(returning, first);
+  assert.equal(first.routes.length, 3);
+  for (const [i, [start, end]] of first.routes.entries()) {
+    assert.ok(end > start && start >= (first.routes[i - 1]?.[1] ?? 0));
   }
-  for (const profile of [first, returning]) {
-    assert.ok(profile.titleOut <= profile.move && profile.move < profile.reveal);
-    assert.equal(profile.crane, profile.fade, 'the panel arrives as soon as the circle is open');
-  }
+  const [, out, back] = first.routes;
+  assert.equal(out[1] - out[0], back[1] - back[0], 'both British journeys take the same time');
+  assert.ok(first.settled >= back[1]);
+  assert.equal(first.hold, 3.5);
+  assert.equal(first.titleOut, first.settled + first.hold);
+  assert.ok(first.titleOut <= first.move && first.move < first.reveal);
+  assert.equal(first.crane, first.fade);
   assert.equal(reduced.hold, 3.5);
   assert.equal(reduced.crane, 0);
   assert.equal(reduced.rise, 0);
@@ -88,7 +87,7 @@ test('the camera never sees past the edge of the map, wherever the vehicle waits
   for (const shown of WINDOWS) {
     const [left, top] = [(width - shown[0]) / 2, (height - shown[1]) / 2], right = width - left, bottom = height - top;
     for (const profile of Object.values(OPENING).filter((p) => p.routes)) {
-      for (let t = 0; t <= 7; t += 0.05) {
+      for (let t = 0; t <= (profile.reveal ?? 0) + profile.fade; t += 0.05) {
         const { ground } = lens(viewAt(profile, t, shown));
         for (const landing of landings) {
           const [dx, dy] = slideAt(profile, t, landing);
@@ -110,6 +109,13 @@ test('the route is one smooth line: no elbow, and it stays at sea past Spain', (
   }
   const west = project(-9.6, 0)[0], north = project(0, 44)[1], south = project(0, 37)[1];
   for (const [x, y] of ROUTES[0].points) if (y > north && y < south) assert.ok(x < west, 'west of the Spanish and Portuguese coast');
+});
+
+test('equal steps of film progress cover equal distances along each map route', () => {
+  for (const { points } of ROUTES) {
+    const distances = points.slice(1).map(([x, z], i) => Math.hypot(x - points[i][0], z - points[i][1]));
+    assert.ok(Math.max(...distances) / Math.min(...distances) < 1.001);
+  }
 });
 
 test('the two film title lines read as one accessible sentence in both languages', () => {

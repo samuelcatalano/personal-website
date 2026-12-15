@@ -1,12 +1,3 @@
-@font-face {
-  font-family: Newsreader; font-style: normal; font-weight: 450;
-  src: url(../assets/opening/newsreader-normal.woff2) format('woff2');
-}
-@font-face {
-  font-family: Newsreader; font-style: italic; font-weight: 450;
-  src: url(../assets/opening/newsreader-italic.woff2) format('woff2');
-}
-
 .opening-card { display: none; }
 @media (min-width: 1024px) {
   html:has(#intro[open].cinema) { scrollbar-width: none; }
@@ -17,7 +8,7 @@
   #intro.cinema .opening-card {
     position: absolute; inset: 0; overflow: hidden; display: block;
     z-index: 1; pointer-events: none; opacity: 0;
-    background: #e3e8e1; color: #30382e;
+    background: #bfe2ef; color: #18334c;
   }
   #intro.carded .opening-card { opacity: 1; }
   #intro.uncarded .opening-card { opacity: 0; transition: opacity var(--opening-fade) ease-out; }
@@ -35,7 +26,7 @@
   .opening-fallback .opening-tagline {
     inset: 0; width: auto; height: auto; clip-path: none; white-space: normal;
     margin: 0; padding: 5vw; display: grid; place-content: center;
-    font: italic 450 clamp(40px, 5vw, 80px)/1.1 Newsreader, Georgia, serif;
+    font: 650 clamp(40px, 5vw, 80px)/1.1 var(--sans);
   }
   .opening-skip {
     position: absolute; right: clamp(30px,5vw,72px); bottom: clamp(24px,4vw,57px); z-index: 2;
@@ -45,5 +36,5 @@
   #intro.carded:not(.uncarded) .opening-skip { background: #f0e6d0; color: #28291f; }
   #intro.carded:not(.uncarded) .opening-skip:hover { background: #28291f; color: #f0e6d0; }
   #intro .opening-skip:focus-visible { outline: 2px solid #28291f; box-shadow: 0 0 0 4px #f0e6d0; outline-offset: 4px; }
-  #intro.revealed .opening-skip { opacity: 0; transition: opacity .3s; } /* skipped, or the city is opening anyway */
+  #intro.uncarded .opening-skip { opacity: 0; transition: opacity .3s; }
 }

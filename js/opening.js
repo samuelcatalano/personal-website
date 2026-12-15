@@ -4,16 +4,17 @@ import { i18n } from './content.js';
 // Seconds of film. routes: when each leg is drawn. approach: the move in on the United Kingdom. move: the flight back starts; it is over
 // São Paulo at reveal, where a circle opens onto the city, and down at move + descend. The city's own crane lands with the circle (fade),
 // so the panel can follow at once.
-const fade = 0.75, drawn = [[-2, -1], [-2, -1], [-2, -1]];
-const film = (settled, hold, start) => {
-  const titleOut = settled + hold, move = titleOut + 0.08;
-  return { ...start, titleIn: settled - 0.51, titleAt: [150, 372], settled, hold, titleOut, move, reveal: move + 1.16, descend: 1.45, climb: 0.8, fade, crane: fade, rise: 0.12 };
+const hold = 3.5, settled = 3.65, titleOut = settled + hold, move = titleOut + 0.08;
+const ukDeparture = 1.5, ukLeg = 0.75, ukReturn = ukDeparture + ukLeg + 0.125;
+const fade = 0.75;
+const journey = {
+  routes: [[0.16, 1.42], [ukDeparture, ukDeparture + ukLeg], [ukReturn, ukReturn + ukLeg]],
+  approach: [0.18, 1.83], titleIn: settled - 0.51, titleAt: [150, 372], settled, hold, titleOut,
+  move, reveal: move + 1.16, descend: 1.45, climb: 0.8, fade, crane: fade, rise: 0.12,
 };
 export const OPENING = {
-  first: film(2.66, 1.3, { routes: [[0.15, 1.3], [1.45, 1.95], [2, 2.5]], approach: [0.45, 2.1] }),
-  // A returning passenger has made this trip: the route is already drawn and the camera is already on its way to the United Kingdom.
-  returning: film(1.06, 1.35, { routes: drawn, approach: [-0.9, 0.9] }),
-  reduced: { routes: drawn, titleIn: -1, titleAt: [730, 570], titleOut: Infinity, hold: 3.5, move: Infinity, fade: 0.35, crane: 0, rise: 0 },
+  first: journey, returning: journey,
+  reduced: { routes: [[-2, -1], [-2, -1], [-2, -1]], titleIn: -1, titleAt: [730, 570], titleOut: Infinity, hold, move: Infinity, fade: 0.35, crane: 0, rise: 0 },
   skip: 0.4,
 };
 const words = () => i18n[document.documentElement.lang.startsWith('pt') ? 'pt' : 'en'].ui;
@@ -116,7 +117,7 @@ export function playOpening(root, { kind = 'first', crane = () => {}, hero = () 
     crane(still ? 1 : 0, profile.rise);
     draw(0);
     if (still) {
-      timer = setTimeout(() => fade(OPENING.reduced.fade), (kind === 'returning' ? profile.hold : OPENING.reduced.hold) * 1000);
+      timer = setTimeout(() => fade(OPENING.reduced.fade), profile.hold * 1000);
       return;
     }
     const play = () => animate(0, profile.settled, draw, () => {

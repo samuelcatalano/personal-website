@@ -5,20 +5,37 @@ export const MAP = { width: 199 * longitudeScale, height: 150 * latitudeScale };
 export const project = (longitude, latitude) => [(longitude + 137) * longitudeScale, (85 - latitude) * latitudeScale];
 export const CITIES = { sp: project(-46.633, -23.55), ldn: project(-0.127, 51.507), gla: project(-4.25, 55.86) };
 
-// Each leg bows to the left of its travel: the crossing stays at sea past Spain, and the two British legs open into a loop.
+// Each leg bows to the left of travel, keeping the two British arcs distinct.
 const STEPS = 96;
+const UK_BOW = 0.28;
 function leg(from, to, bow) {
   const a = CITIES[from], b = CITIES[to];
   const bend = [(a[0] + b[0]) / 2 + (b[1] - a[1]) * bow, (a[1] + b[1]) / 2 - (b[0] - a[0]) * bow];
   const at = (p) => a.map((v, i) => v * (1 - p) ** 2 + bend[i] * 2 * p * (1 - p) + b[i] * p * p);
-  return { from, to, points: Array.from({ length: STEPS + 1 }, (_, i) => at(i / STEPS)) };
+  const samples = Array.from({ length: STEPS + 1 }, (_, i) => at(i / STEPS));
+  const distance = [0];
+  for (let i = 1; i <= STEPS; i++) {
+    distance.push(distance[i - 1] + Math.hypot(samples[i][0] - samples[i - 1][0], samples[i][1] - samples[i - 1][1]));
+  }
+  // Resample once. The same fraction can now drive the ink and its moving point by map distance.
+  let segment = 1;
+  const points = samples.map((_, i) => {
+    if (i === STEPS) return b;
+    const d = distance[STEPS] * i / STEPS;
+    while (d > distance[segment]) segment++;
+    const fraction = (d - distance[segment - 1]) / (distance[segment] - distance[segment - 1]);
+    return at((segment - 1 + fraction) / STEPS);
+  });
+  return { from, to, points };
 }
-export const ROUTES = [leg('sp', 'ldn', 0.27), leg('ldn', 'gla', 0.34), leg('gla', 'ldn', 0.34)];
+export const ROUTES = [leg('sp', 'ldn', 0.27), leg('ldn', 'gla', UK_BOW), leg('gla', 'ldn', UK_BOW)];
 
 const view = (target, offset, targetHeight = 0) => ({ target, offset, targetHeight });
 const atlantic = view([894.4, 524.7], [-3, 1065, 440]);
-const kingdom = view(project(-7.3, 56.5), [-12, 186, 118]);
-export const PIN_TOP = 14.5; // the top of São Paulo's pin, which the camera looks at: the pin ends in the middle of the picture
+const kingdom = view(project(-7.0, 56.6), [-31, 161, 151]);
+// The higher setting at São Paulo clears the first ridge of the Brazilian plateau.
+export const INK_LIFT = { sp: 6, ldn: 3.5, gla: 3.5 };
+export const PIN_TOP = 7.22 + INK_LIFT.sp; // São Paulo's elevation in the relief grid, plus the printed station
 const arrival = view(CITIES.sp, [-86, 288, 236], PIN_TOP);
 
 export const smooth = (n) => { const p = Math.min(1, Math.max(0, n)); return p * p * (3 - 2 * p); };
@@ -37,7 +54,14 @@ export function viewAt({ approach, move, reveal, descend, climb }, t, shown = [F
   const back = Math.min(1.2, Math.max(1, 640 / shown[1])), aside = Math.max(0, 1162 - (FRAME.width + shown[0]) / 2);
   const far = { ...atlantic, offset: atlantic.offset.map((v) => v * back) };
   const close = { ...kingdom, target: [kingdom.target[0] + aside / 5.3, kingdom.target[1]] };
-  const start = approach ? travel(far, close, smooth((t - approach[0]) / (approach[1] - approach[0]))) : far;
+  const approachProgress = approach ? smooth((t - approach[0]) / (approach[1] - approach[0])) : 0;
+  const start = approach ? travel(far, close, approachProgress) : far;
+  // Let the camera sweep west with the crossing before it settles over the islands.
+  if (approach) {
+    const sweep = 4 * approachProgress * (1 - approachProgress);
+    start.target[0] -= 37 * sweep;
+    start.target[1] += 31 * sweep;
+  }
   if (t <= move) return start;
   // Over São Paulo by the time the circle opens, and still coming down while it does
   return travel(start, arrival, smooth((t - move) / descend), climb, smooth((t - move) / (reveal - move)));
