@@ -779,6 +779,7 @@ body.ui-hidden #arrival { opacity: 0; }
 /* Request stop: the red sign that appears while the full auto-ride runs */
 #stop-request { position: fixed; left: 50%; bottom: 22px; z-index: 7; translate: -50% 0; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px 0 20px; border: 2px solid var(--c-fff8ec); border-radius: 999px; background: #c8102e; color: var(--c-fff8ec); font: 700 13px var(--sans); letter-spacing: .04em; cursor: pointer; box-shadow: 0 6px 20px rgba(120, 10, 25, .4); transition: background .2s, transform .15s; }
 #stop-request[hidden] { display: none; }
+@media (min-width: 1024px) { #stop-request { bottom: 70px; } } /* above the "Hide the interface" pill: they shared one spot, and the guide asks for that pill while the ride may be running */
 #stop-request:hover { background: #a60c25; }
 #stop-request:active { transform: scale(.96); }
 #stop-request kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border: 1px solid rgba(255, 248, 236, .6); border-bottom-width: 3px; border-radius: 5px; font: 700 11px var(--sans); }
@@ -1005,3 +1006,28 @@ body.ui-hidden #toast { bottom: 76px; }
 .featured li::marker { color: var(--accent); }
 .featured-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 13px; }
 @media (max-width: 1023px) { .featured [data-dev] { display: none; } } /* the developer view is desktop only */
+
+/* Things that open and close: the options menu, the credits, the stop request and the profile's "More" used to cut in and out. Each now fades
+   over a few pixels and leaves a little faster than it came. display waits for the exit (allow-discrete); a browser without it keeps the
+   instant change. Over the city only opacity and position move: the credits' blur is never animated. */
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  :root { --open: .22s; --close: .14s; --open-ease: cubic-bezier(.22, 1, .36, 1); }
+  .control-options { opacity: 0; translate: 0 -6px; pointer-events: none; transition: opacity var(--close) ease-in, translate var(--close) ease-in, display var(--close) allow-discrete; }
+  [data-options][aria-expanded="true"] + .control-options { opacity: 1; translate: none; pointer-events: auto; transition-duration: var(--open); transition-timing-function: var(--open-ease); }
+  @starting-style { [data-options][aria-expanded="true"] + .control-options { opacity: 0; translate: 0 -6px; } }
+
+  #credits, #credits::backdrop { opacity: 0; transition: opacity var(--close) ease-in, translate var(--close) ease-in, display var(--close) allow-discrete, overlay var(--close) allow-discrete; }
+  #credits { translate: 0 8px; }
+  #credits[open], #credits[open]::backdrop { opacity: 1; translate: none; transition-duration: var(--open); transition-timing-function: var(--open-ease); }
+  @starting-style { #credits[open], #credits[open]::backdrop { opacity: 0; } #credits[open] { translate: 0 8px; } }
+
+  /* grows in place: the passenger guide measures this button once, the moment it appears */
+  #stop-request { transition: background .2s, transform .15s, opacity var(--open) var(--open-ease), scale var(--open) var(--open-ease), display var(--open) allow-discrete; }
+  #stop-request[hidden], body.ui-hidden #stop-request, body.intro-on #stop-request { opacity: 0; scale: .94; pointer-events: none; }
+  @starting-style { #stop-request:not([hidden]) { opacity: 0; scale: .94; } }
+
+  .profile-more { interpolate-size: allow-keywords; }
+  .profile-more > summary::after { transition: transform var(--open) var(--open-ease), margin var(--open) var(--open-ease); }
+  .profile-more::details-content { block-size: 0; overflow: clip; opacity: 0; transition: block-size var(--open) var(--open-ease), opacity var(--open) ease-out, content-visibility var(--open) allow-discrete; }
+  .profile-more[open]::details-content { block-size: auto; opacity: 1; }
+}
