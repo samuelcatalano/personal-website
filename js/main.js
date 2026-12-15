@@ -12,7 +12,7 @@ import { makePostcard, makeTicket, download } from './postcard.js';
 import { setEnabled, setVeil } from './audio/engine.js';
 import { fireworksBangs } from './sound.js';
 import { createOnboarding } from './onboarding/controller.js';
-import { playOpening } from './opening.js';
+import { playOpening, preloadOpening } from './opening.js';
 const n = stops.length;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const cinematic = matchMedia('(min-width: 1024px)').matches; // the film opening is desktop only: phones keep the shipped intro (mobile work is paused)
@@ -229,9 +229,9 @@ notifyRain = () => onboarding.notify('rain');
 let boarded = false;
 const intro = createIntro(document.getElementById('intro'), {
   onDrive: (p) => world?.setProgress(p === null ? progress : p * DRIVE),
-  onBoard: () => { boarded = true; ui.callingAt(); },
+  onBoard: () => { boarded = true; ui.callingAt(); if (cinematic && world?.crane) preloadOpening(); },
   onClose: () => { setVeil(1, 0.5); if (boarded) onboarding.boarded(); }, // the Passenger Guide starts only after "Start the Journey" (and its opening), never after the CV shortcut
-  // the film opening (js/opening.js): from black, the city by ear, then the crane down to the hero shot. Returning visitors get a shorter one.
+  // The opening runs inside the ticket dialog while the live world waits at the hero shot.
   opening: cinematic ? ({ returning, reduced }) => {
     if (!world?.crane) return Promise.resolve();
     world.jump(progress); // no spring back from the toy-bus drive under the crane

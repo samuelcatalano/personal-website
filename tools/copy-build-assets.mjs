@@ -11,7 +11,7 @@ async function copyRuntimeAssets(source, destination) {
     const path = relative(join(root, 'assets'), from).split(/[\\/]/).join('/');
     if (path === 'models/source' || path.startsWith('models/source/')) continue;
     if (entry.isDirectory()) await copyRuntimeAssets(from, to);
-    else if (runtimeExtensions.has(extname(entry.name).toLowerCase())) {
+    else if (runtimeExtensions.has(extname(entry.name).toLowerCase()) || path === 'opening/Newsreader-OFL.txt') {
       await mkdir(dirname(to), { recursive: true });
       await cp(from, to);
     }

@@ -1,81 +1,141 @@
-// The opening, after Start the Journey (desktop): the ticket's doors open, the blurred city behind it dims to black, the city fades in by ear, a title card,
-// then the picture fades up while the camera cranes down from the sky to the hero shot. It plays inside the intro dialog, so the
-// site stays behind body.intro-on (panel, passport stamp, Passenger Guide) until it ends. Any click, key, wheel or touch skips it.
-import { i18n, stops } from './content.js';
+// The map plays inside the boarding dialog. Its São Paulo aperture opens onto the live world.
+import { i18n } from './content.js';
 
-// Seconds from the moment the doors open (Start + the 0.9 s bell before it). Tune here.
-//   sound: city fade-in on black · music: score starts · card: [in, out] of the title card · reveal: picture starts to fade up
-//   fade: how long the fade from black takes · crane: how long the camera takes to come down (from reveal) · rise: crane height, 0..1
+const titleIn = 3.04, settled = titleIn + .51, hold = 3.5;
+const titleOut = settled + hold, move = titleOut + .34;
+const full = { titleIn, settled, hold, titleOut, move, reveal: move + .60, fade: .78, crane: 1.68, rise: .12 };
 export const OPENING = {
-  first: { sound: 1.6, music: 1.0, card: [0.5, 3.6], reveal: 3.8, fade: 2.2, crane: 4.2, rise: 1 }, // ~8 s (+0.9 s bell)
-  returning: { sound: 0.8, music: 0.3, card: [0.3, 2.4], reveal: 2.5, fade: 1.2, crane: 1.9, rise: 0.4 }, // ~4.4 s: the card a little shorter, then a short drop
-  reduced: { sound: 0.8, music: 0.3, card: null, reveal: 0.4, fade: 1.2, crane: 0, rise: 0 }, // a plain fade from black onto the hero shot
-  skip: 0.4, // seconds the black takes to clear when skipped
+  first: full, returning: full, reduced: { hold, fade: .35, crane: 0, rise: 0 }, skip: .4,
 };
-export const openingLength = (p) => p.reveal + Math.max(p.fade, p.crane);
-const FIRST = stops.find((s) => s.section === 'journey');
-export const cardText = (t) => t.opening.card.replace('{city}', t.cities.sp).replace('{year}', FIRST.year);
-// The name as the title: each letter knows its distance from the middle one, so cinema.css can ease them apart with transforms.
-export const titleLetters = (name) => [...name].map((ch, i, all) => `<span style="--i:${i - (all.length - 1) / 2}">${ch}</span>`).join('');
-const IGNORE = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab']; // Tab reaches the Skip button instead of skipping
+export const cardText = copy => copy.opening.card.join(' ');
+const ignore = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab'];
 
-// root: the intro dialog. crane(k, rise): the 3D camera, 0 in the sky .. 1 on the shot. onSound(seconds): lift the sound veil. onMusic(): start the score.
+let boarding;
+export function preloadOpening() {
+  if (boarding) return;
+  const controller = new AbortController();
+  const ready = import('./opening-film.js').then(async film => {
+    controller.signal.throwIfAborted();
+    return { film, assets: await film.prepare(controller.signal) };
+  }).catch(() => null);
+  boarding = { controller, ready };
+}
+
 export function playOpening(root, { kind = 'first', crane = () => {}, onSound = () => {}, onMusic = () => {} } = {}) {
-  const p = OPENING[kind], lead = p.card?.[0] ?? 0, timers = [];
-  let t0 = performance.now();
-  const card = root.querySelector('.opening-card'), skipBtn = root.querySelector('.opening-skip');
-  const paint = () => { // also on a language change mid-sequence
-    const L = i18n[document.documentElement.lang.startsWith('pt') ? 'pt' : 'en'];
-    card.querySelector('b').innerHTML = titleLetters(L.sections.hero.title); card.querySelector('small').textContent = cardText(L.ui); skipBtn.textContent = L.ui.opening.skip;
-  };
-  paint();
-  let raf = 0, music = false, done = false, end;
-  const at = (s, f) => timers.push(setTimeout(f, s * 1000));
+  preloadOpening();
+  const load = boarding;
+  boarding = null;
+  const profile = OPENING[kind];
+  const frame = root.querySelector('.opening-frame'), skipButton = root.querySelector('.opening-skip');
+  const tagline = root.querySelector('.opening-tagline');
+  let copy, film, filmTime = 0, timer, musicTimer, raf, closed = false, skipping = false, music = false;
+  let resolveEnd;
+  const ended = new Promise(resolve => { resolveEnd = resolve; });
+  const inputs = new AbortController();
   const startMusic = () => { if (!music) { music = true; onMusic(); } };
-  const tick = () => {
-    const k = Math.min(1, Math.max(0, ((performance.now() - t0) / 1000 - p.reveal) / p.crane));
-    crane(k, p.rise);
-    raf = k < 1 ? requestAnimationFrame(tick) : 0;
-  };
-  const listeners = [['pointerdown', skip], ['wheel', skip], ['touchstart', skip], ['keydown', (e) => { if (!IGNORE.includes(e.key) && !e.repeat) skip(); }]];
+  function paint() {
+    copy = i18n[document.documentElement.lang.startsWith('pt') ? 'pt' : 'en'].ui;
+    tagline.textContent = cardText(copy);
+    skipButton.textContent = copy.opening.skip;
+    film?.draw(filmTime, copy);
+  }
+  function stop() {
+    clearTimeout(timer);
+    clearTimeout(musicTimer);
+    cancelAnimationFrame(raf);
+    load.controller.abort();
+  }
   function finish() {
-    if (done) return;
-    done = true;
-    timers.forEach(clearTimeout); cancelAnimationFrame(raf); crane(1, p.rise); startMusic();
-    for (const [type, f] of listeners) removeEventListener(type, f, true);
-    document.removeEventListener('langchange', paint); skipBtn.hidden = true;
-    end();
+    if (closed) return;
+    closed = true;
+    stop();
+    inputs.abort();
+    crane(1, profile.rise);
+    startMusic();
+    film?.dispose();
+    skipButton.hidden = true;
+    resolveEnd();
+  }
+  function fade(seconds) {
+    root.style.setProperty('--opening-fade', seconds + 's');
+    root.classList.add('revealed', 'uncarded');
+    timer = setTimeout(finish, seconds * 1000);
   }
   function skip() {
-    if (done || root.classList.contains('skipped')) return;
-    timers.forEach(clearTimeout); timers.length = 0; cancelAnimationFrame(raf); raf = 0;
-    crane(1, p.rise); startMusic(); onSound(OPENING.skip); // the sound keeps ramping, just sooner: nothing is cut
-    root.style.setProperty('--opening-fade', `${OPENING.skip}s`);
-    root.classList.add('uncarded', 'skipped', 'revealed');
-    at(OPENING.skip, finish);
+    if (skipping || closed) return;
+    skipping = true;
+    stop();
+    crane(1, profile.rise);
+    startMusic();
+    onSound(OPENING.skip);
+    root.classList.add('skipped');
+    fade(OPENING.skip);
   }
-  return new Promise((resolve) => {
-    end = resolve;
-    root.classList.add('cinema');
-    root.style.setProperty('--opening-fade', `${p.fade}s`);
-    skipBtn.hidden = false; skipBtn.onclick = () => skip();
-    skipBtn.focus({ preventScroll: true }); // the Start button is gone: keyboard and screen reader users land on Skip
-    for (const [type, f] of listeners) addEventListener(type, f, { capture: true, passive: true });
-    root.addEventListener('close', finish, { once: true }); // the browser may force a modal closed (repeated Esc): end cleanly
-    document.addEventListener('langchange', paint);
-    onSound(p.sound);
-    at(p.music, startMusic);
-    // The card first, then the camera: its first frames up in the sky hold the page for up to a second. By then the card is painted and its
-    // motion runs on the compositor, over the black, so nobody sees the stall and the card stays its full time.
-    at(lead, () => {
-      if (p.card) root.classList.add('carded');
-      raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => {
-        raf = 0; t0 = performance.now() - lead * 1000;
-        crane(p.crane ? 0 : 1, p.rise);
-        if (p.card) at(p.card[1] - lead, () => root.classList.add('uncarded')); // .carded stays: its motion runs on under the fade instead of snapping back
-        at(p.reveal - lead, () => { root.classList.add('revealed'); if (p.crane) raf = requestAnimationFrame(tick); });
-        at(openingLength(p) - lead, finish);
-      }); });
+  function draw(time) {
+    filmTime = time;
+    film?.draw(time, copy);
+  }
+  function animate(from, to, render, next) {
+    const start = performance.now();
+    function step(now) {
+      const time = Math.min(to, from + (now - start) / 1000);
+      render(time);
+      if (time < to) raf = requestAnimationFrame(step);
+      else next();
+    }
+    raf = requestAnimationFrame(step);
+  }
+  function start(result) {
+    if (skipping || closed) return;
+    clearTimeout(timer);
+    if (result) {
+      try { film = result.film.createFilm(frame, result.assets, full); }
+      catch { /* A second WebGL context is optional. Keep the bilingual title and live world. */ }
+    }
+    root.classList.toggle('opening-fallback', !film);
+    root.classList.add('carded');
+    const still = kind === 'reduced' || !film;
+    crane(still ? 1 : 0, profile.rise);
+    if (still) {
+      draw(full.settled);
+      timer = setTimeout(() => fade(OPENING.reduced.fade), profile.hold * 1000);
+      return;
+    }
+    draw(0);
+    animate(0, full.settled, draw, () => {
+      // Anchor the hold to the frame which actually painted the settled title.
+      timer = setTimeout(() => {
+        animate(full.titleOut, full.reveal + full.crane, time => {
+          if (time >= full.reveal) {
+            root.classList.add('revealed');
+            crane((time - full.reveal) / full.crane, full.rise);
+          }
+          if (film && time < full.reveal + full.fade) draw(time);
+          else if (film) {
+            root.classList.add('uncarded');
+            film.dispose();
+            film = null;
+          }
+        }, finish);
+      }, full.hold * 1000);
     });
-  });
+  }
+  root.classList.add('cinema');
+  skipButton.hidden = false;
+  paint();
+  skipButton.setAttribute('aria-describedby', tagline.id);
+  skipButton.focus({ preventScroll: true });
+  for (const name of ['pointerdown', 'wheel', 'touchstart']) {
+    addEventListener(name, skip, { capture: true, passive: true, signal: inputs.signal });
+  }
+  addEventListener('keydown', event => { if (!ignore.includes(event.key) && !event.repeat) skip(); }, { capture: true, signal: inputs.signal });
+  skipButton.addEventListener('click', skip, { signal: inputs.signal });
+  root.addEventListener('close', finish, { signal: inputs.signal });
+  document.addEventListener('langchange', paint, { signal: inputs.signal });
+  onSound(kind === 'reduced' ? .8 : 2);
+  musicTimer = setTimeout(startMusic, kind === 'reduced' ? 300 : 1000);
+  // Do not leave the ticket on black if a map request stalls.
+  timer = setTimeout(() => { load.controller.abort(); start(null); }, 5000);
+  load.ready.then(result => { if (!load.controller.signal.aborted) start(result); });
+  return ended;
 }

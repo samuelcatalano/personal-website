@@ -1,41 +1,49 @@
-/* The film opening after Start the Journey (js/opening.js). Desktop only: phones keep the shipped intro (mobile work is paused). */
+@font-face {
+  font-family: Newsreader; font-style: normal; font-weight: 450;
+  src: url(../assets/opening/newsreader-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: Newsreader; font-style: italic; font-weight: 450;
+  src: url(../assets/opening/newsreader-italic.woff2) format('woff2');
+}
+
 .opening-card { display: none; }
 @media (min-width: 1024px) {
-  /* Straight to black: no glass doors, no dimming city. When the black lifts (over --opening-fade)
-     the city also comes back into focus, while the camera cranes down to the hero shot. */
-  #intro.cinema { overflow: hidden; background: none; }
+  html:has(#intro[open].cinema) { scrollbar-width: none; }
+  #intro.cinema { overflow: hidden; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
   #intro.cinema::backdrop { background: #0a0807; transition: none; }
-  #intro.cinema.revealed { -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); transition: backdrop-filter var(--opening-fade, 2s) ease-out, -webkit-backdrop-filter var(--opening-fade, 2s) ease-out; }
-  #intro.cinema.revealed::backdrop { background: transparent; transition: background var(--opening-fade, 2s) cubic-bezier(.45, 0, .3, 1); }
-  #intro.cinema .intro-card { visibility: hidden; } /* the ticket leaves at once: the title card takes the centre */
-  .opening-card {
-    --spread: .035em; /* how far each letter ends from its neighbour */
-    position: absolute; inset: 0; z-index: 1; margin: 0; place-content: center; justify-items: center;
-    font: 400 clamp(72px, 6.4vw, 124px)/1 var(--display); /* the name's size: the line and the phrase are cut from it, so the three scale as one */
-    pointer-events: none; color: #f3ece0; opacity: 0; transition: opacity .6s ease; /* out quickly, before the picture */
+  #intro.cinema.revealed::backdrop { background: transparent; }
+  #intro.cinema .intro-card { visibility: hidden; }
+  #intro.cinema .opening-card {
+    position: absolute; inset: 0; overflow: hidden; display: block;
+    z-index: 1; pointer-events: none; opacity: 0;
+    background: #e3e8e1; color: #30382e;
   }
-  #intro.cinema .opening-card { display: grid; }
-  #intro.cinema.carded .opening-card { opacity: 1; transition-duration: .9s; }
-  #intro.cinema.uncarded .opening-card { opacity: 0; transition-duration: .6s; }
-  .opening-card b { display: flex; font: inherit; text-transform: uppercase; white-space: pre; }
-  .opening-card b span { transform: translateX(calc(var(--i) * var(--spread))); }
-  /* the route, as on the ticket: green in Brazil, a ring at the move to London, red in the UK */
-  .opening-line { position: relative; width: calc(100% + 14 * var(--spread)); height: 3px; margin: .22em 0 .32em; }
-  .opening-line::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #58b788 0 var(--border-stop), #d8383f var(--border-stop)); transform-origin: left; }
-  .opening-line i { position: absolute; left: var(--border-stop); top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; box-sizing: border-box; border: 3px solid currentColor; border-radius: 50%; background: #0a0807; }
-  .opening-card small { font: 400 .38em/1.2 var(--display); letter-spacing: .02em; color: #b5a997; }
-  /* one slow gesture: the letters ease apart while the line runs its route and the phrase comes up. Transforms and opacity only: the city is still loading behind the black. */
-  #intro.cinema.carded .opening-card b span { animation: opening-spread 3.4s ease-out both; }
-  #intro.cinema.carded .opening-line::before { animation: opening-ride 1s .15s cubic-bezier(.22, 1, .36, 1) both; }
-  #intro.cinema.carded .opening-line i { animation: opening-in .25s .35s both; }
-  #intro.cinema.carded .opening-card small { animation: opening-in .6s .3s ease-out both; }
-  @keyframes opening-spread { from { transform: none; } }
-  @keyframes opening-ride { from { transform: scaleX(0); } }
-  @keyframes opening-in { from { opacity: 0; } }
+  #intro.carded .opening-card { opacity: 1; }
+  #intro.uncarded .opening-card { opacity: 0; transition: opacity var(--opening-fade) ease-out; }
+  #intro.revealed:not(.opening-fallback) .opening-card { background: transparent; }
+  .opening-frame {
+    position: absolute; top: 50%; left: 50%;
+    width: max(100%, 160vh); aspect-ratio: 1280 / 800;
+    transform: translate(-50%, -50%);
+  }
+  .opening-frame canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  .opening-tagline {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  .opening-fallback .opening-tagline {
+    inset: 0; width: auto; height: auto; clip-path: none; white-space: normal;
+    margin: 0; padding: 5vw; display: grid; place-content: center;
+    font: italic 450 clamp(40px, 5vw, 80px)/1.1 Newsreader, Georgia, serif;
+  }
   .opening-skip {
-    position: absolute; right: 28px; bottom: 24px; z-index: 2; min-height: 36px; padding: 0 16px; border: 1px solid #ffffff47; border-radius: 999px;
-    background: #0a08074d; color: #ffffffc7; font: 500 12px/1 var(--sans); letter-spacing: .04em; cursor: pointer; transition: opacity .3s, color .2s, border-color .2s;
+    position: absolute; right: clamp(30px,5vw,72px); bottom: clamp(24px,4vw,57px); z-index: 2;
+    min-height: 44px; padding: 0 14px; border: 1px solid currentColor; border-radius: 3px;
+    background: #28291f; color: #f0e6d0; font: 600 13px var(--sans); cursor: pointer;
   }
-  .opening-skip:hover, .opening-skip:focus-visible { color: #fff; border-color: #ffffffa3; }
-  #intro.skipped .opening-skip { opacity: 0; }
+  #intro.carded:not(.uncarded) .opening-skip { background: #f0e6d0; color: #28291f; }
+  #intro.carded:not(.uncarded) .opening-skip:hover { background: #28291f; color: #f0e6d0; }
+  #intro .opening-skip:focus-visible { outline: 2px solid #28291f; box-shadow: 0 0 0 4px #f0e6d0; outline-offset: 4px; }
+  #intro.skipped .opening-skip { opacity: 0; transition: opacity var(--opening-fade); }
 }
