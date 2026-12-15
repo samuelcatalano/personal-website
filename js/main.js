@@ -12,7 +12,7 @@ import { makePostcard, makeTicket, download } from './postcard.js';
 import { setEnabled, setVeil } from './audio/engine.js';
 import { fireworksBangs } from './sound.js';
 import { createOnboarding } from './onboarding/controller.js';
-import { playOpening, preloadOpening } from './opening.js';
+import { discardOpening, playOpening, preloadOpening } from './opening.js';
 const n = stops.length;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const cinematic = matchMedia('(min-width: 1024px)').matches; // the film opening is desktop only: phones keep the shipped intro (mobile work is paused)
@@ -230,12 +230,12 @@ let boarded = false;
 const intro = createIntro(document.getElementById('intro'), {
   onDrive: (p) => world?.setProgress(p === null ? progress : p * DRIVE),
   onBoard: () => { boarded = true; ui.callingAt(); if (cinematic && world?.crane) preloadOpening(); },
-  onClose: () => { setVeil(1, 0.5); if (boarded) onboarding.boarded(); }, // the Passenger Guide starts only after "Start the Journey" (and its opening), never after the CV shortcut
+  onClose: () => { discardOpening(); setVeil(1, 0.5); if (boarded) onboarding.boarded(); }, // the Passenger Guide starts only after "Start the Journey" (and its opening), never after the CV shortcut
   // The opening runs inside the ticket dialog while the live world waits at the hero shot.
   opening: cinematic ? ({ returning, reduced }) => {
     if (!world?.crane) return Promise.resolve();
     world.jump(progress); // no spring back from the toy-bus drive under the crane
-    return playOpening(document.getElementById('intro'), { kind: reduced ? 'reduced' : returning ? 'returning' : 'first', crane: (k, rise) => world.crane(k, rise), onSound: (s) => setVeil(1, s), onMusic: autoMusic });
+    return playOpening(document.getElementById('intro'), { kind: reduced ? 'reduced' : returning ? 'returning' : 'first', crane: (k, rise) => world.crane(k, rise), hero: () => world.heroPoint(), onSound: (s) => setVeil(1, s), onMusic: autoMusic });
   } : null,
 });
 const loading = document.getElementById('loading');
@@ -269,7 +269,7 @@ const beginWorld = () => {
         frame(); setTimeout(resolve, 250);
       });
       logIntroTiming('first scene ready'); intro.ready(); logIntroTiming('CTA enabled');
-      whenSettled().then(() => { document.body.classList.add('world-settled'); performance.mark('world-settled'); introState.ready(); logIntroTiming('all assets loaded'); if (intro.active) ui.readyToDepart(); });
+      whenSettled().then(() => { document.body.classList.add('world-settled'); performance.mark('world-settled'); introState.ready(); logIntroTiming('all assets loaded'); if (intro.active) { ui.readyToDepart(); if (cinematic) preloadOpening(); } }); // the film is built last: the city has finished loading, and the visitor is still at the ticket
     })
     .catch((err) => { console.warn('3D world unavailable:', err); intro.dismiss(); document.body.classList.add('no-webgl'); });
 };

@@ -646,6 +646,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   if (panel) observer?.observe(panel);
   const busPos = { x: 0, y: 0, z: 0 }, prevBus = { x: null, z: 0, h: 0 }, MINI_WHEELBASE = 2.5, MAX_STEER = 0.5;
   const audioDir = new THREE.Vector3(); // audioView's scratch vector
+  const heroAt = new THREE.Vector3(); // heroPoint's scratch vector
   if (qa) globalThis.__qaBus = busPos; // QA probe: projects the bus onto screen for framing checks (no visual effect)
   let heroSpeed = 0, steer = 0, rest = 0, cine = 0; // rest: 0..1, how long the bus has stood still at a journey stop (camera breathing)
   // Flyover at the first UK stop: the path, the pull-in that keeps it clear of the buildings and the timing live in plane-path.js.
@@ -911,6 +912,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     celebrate() { if (reducedMotion) return []; wake(); return fireworks.start(); }, // fireworks over Wembley; returns each burst's time from now (s) // panel focus or hover: the landmarks of these stops glow (empty clears them)
     jump(p) { target = p; scroll = { value: p, velocity: 0 }; wake(); },
     crane(k, rise = 1) { craneK = Math.min(1, Math.max(0, k)); craneRise = rise; wake(); }, // the opening: 0 high in the sky .. 1 the shot itself
+    heroPoint() { const p = heroAt.set(busPos.x, busPos.y + 1, busPos.z).project(camera); return [((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight]; }, // the hero vehicle in window pixels, for the opening's circle
     // The sound driver's ears and its hero (js/audio): camera pose, the hero vehicle's position and speed (m/s), which vehicle it is,
     // and how wet the road is (the puddles' own lagging wetness, so tyres keep hissing after the rain stops)
     audioView() {

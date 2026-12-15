@@ -1,27 +1,47 @@
-// The map plays inside the boarding dialog. Its São Paulo aperture opens onto the live world.
+// The map plays inside the boarding dialog. It ends over São Paulo, where a circle opens on the city's own vehicle.
 import { i18n } from './content.js';
 
-const titleIn = 3.04, settled = titleIn + .51, hold = 3.5;
-const titleOut = settled + hold, move = titleOut + .34;
-const full = { titleIn, settled, hold, titleOut, move, reveal: move + .60, fade: .78, crane: 1.68, rise: .12 };
-export const OPENING = {
-  first: full, returning: full, reduced: { hold, fade: .35, crane: 0, rise: 0 }, skip: .4,
+// Seconds of film. routes: when each leg is drawn. approach: the move in on the United Kingdom. move: the flight back starts; it is over
+// São Paulo at reveal, where a circle opens onto the city, and down at move + descend. The city's own crane lands with the circle (fade),
+// so the panel can follow at once.
+const fade = 0.75, drawn = [[-2, -1], [-2, -1], [-2, -1]];
+const film = (settled, hold, start) => {
+  const titleOut = settled + hold, move = titleOut + 0.08;
+  return { ...start, titleIn: settled - 0.51, titleAt: [150, 372], settled, hold, titleOut, move, reveal: move + 1.16, descend: 1.45, climb: 0.8, fade, crane: fade, rise: 0.12 };
 };
+export const OPENING = {
+  first: film(2.66, 1.3, { routes: [[0.15, 1.3], [1.45, 1.95], [2, 2.5]], approach: [0.45, 2.1] }),
+  // A returning passenger has made this trip: the route is already drawn and the camera is already on its way to the United Kingdom.
+  returning: film(1.06, 1.35, { routes: drawn, approach: [-0.9, 0.9] }),
+  reduced: { routes: drawn, titleIn: -1, titleAt: [730, 570], titleOut: Infinity, hold: 3.5, move: Infinity, fade: 0.35, crane: 0, rise: 0 },
+  skip: 0.4,
+};
+const words = () => i18n[document.documentElement.lang.startsWith('pt') ? 'pt' : 'en'].ui;
 export const cardText = copy => copy.opening.card.join(' ');
 const ignore = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab'];
 
 let boarding;
+// Builds the film ahead: while the visitor reads the ticket (js/main.js), or at the latest when they board.
 export function preloadOpening() {
   if (boarding) return;
   const controller = new AbortController();
-  const ready = import('./opening-film.js').then(async film => {
-    controller.signal.throwIfAborted();
-    return { film, assets: await film.prepare(controller.signal) };
+  const ready = import('./opening-film.js').then((module) => module.buildFilm(controller.signal)).then((film) => {
+    try {
+      controller.signal.throwIfAborted(); // the visitor left while it was being built
+      film.draw(OPENING.first.settled, words(), OPENING.first); // every part once, out of sight: shaders and geometry are ready for the first real frame
+      return film;
+    } catch { film.dispose(); return null; }
   }).catch(() => null);
   boarding = { controller, ready };
 }
+export function discardOpening() { // the visitor left the ticket without the film (Skip to CV)
+  boarding?.controller.abort();
+  boarding?.ready.then((film) => film?.dispose());
+  boarding = null;
+}
 
-export function playOpening(root, { kind = 'first', crane = () => {}, onSound = () => {}, onMusic = () => {} } = {}) {
+// hero(): where the city's camera sees its vehicle, in window pixels, or null
+export function playOpening(root, { kind = 'first', crane = () => {}, hero = () => null, onSound = () => {}, onMusic = () => {} } = {}) {
   preloadOpening();
   const load = boarding;
   boarding = null;
@@ -34,10 +54,10 @@ export function playOpening(root, { kind = 'first', crane = () => {}, onSound = 
   const inputs = new AbortController();
   const startMusic = () => { if (!music) { music = true; onMusic(); } };
   function paint() {
-    copy = i18n[document.documentElement.lang.startsWith('pt') ? 'pt' : 'en'].ui;
+    copy = words();
     tagline.textContent = cardText(copy);
     skipButton.textContent = copy.opening.skip;
-    film?.draw(filmTime, copy);
+    film?.draw(filmTime, copy, profile, hero());
   }
   function stop() {
     clearTimeout(timer);
@@ -53,6 +73,7 @@ export function playOpening(root, { kind = 'first', crane = () => {}, onSound = 
     crane(1, profile.rise);
     startMusic();
     film?.dispose();
+    film = null;
     skipButton.hidden = true;
     resolveEnd();
   }
@@ -68,17 +89,16 @@ export function playOpening(root, { kind = 'first', crane = () => {}, onSound = 
     crane(1, profile.rise);
     startMusic();
     onSound(OPENING.skip);
-    root.classList.add('skipped');
     fade(OPENING.skip);
   }
   function draw(time) {
     filmTime = time;
-    film?.draw(time, copy);
+    film?.draw(time, copy, profile, hero());
   }
   function animate(from, to, render, next) {
     const start = performance.now();
     function step(now) {
-      const time = Math.min(to, from + (now - start) / 1000);
+      const time = Math.min(to, from + Math.max(0, now - start) / 1000);
       render(time);
       if (time < to) raf = requestAnimationFrame(step);
       else next();
@@ -86,39 +106,33 @@ export function playOpening(root, { kind = 'first', crane = () => {}, onSound = 
     raf = requestAnimationFrame(step);
   }
   function start(result) {
-    if (skipping || closed) return;
+    if (skipping || closed) { result?.dispose(); return; }
     clearTimeout(timer);
-    if (result) {
-      try { film = result.film.createFilm(frame, result.assets, full); }
-      catch { /* A second WebGL context is optional. Keep the bilingual title and live world. */ }
-    }
+    film = result; // null without a second WebGL context or the map files: the bilingual title and the live world carry on
+    film?.show(frame);
     root.classList.toggle('opening-fallback', !film);
     root.classList.add('carded');
     const still = kind === 'reduced' || !film;
     crane(still ? 1 : 0, profile.rise);
+    draw(0);
     if (still) {
-      draw(full.settled);
-      timer = setTimeout(() => fade(OPENING.reduced.fade), profile.hold * 1000);
+      timer = setTimeout(() => fade(OPENING.reduced.fade), (kind === 'returning' ? profile.hold : OPENING.reduced.hold) * 1000);
       return;
     }
-    draw(0);
-    animate(0, full.settled, draw, () => {
+    const play = () => animate(0, profile.settled, draw, () => {
       // Anchor the hold to the frame which actually painted the settled title.
       timer = setTimeout(() => {
-        animate(full.titleOut, full.reveal + full.crane, time => {
-          if (time >= full.reveal) {
+        animate(profile.titleOut, profile.reveal + profile.fade, time => {
+          if (time >= profile.reveal) {
             root.classList.add('revealed');
-            crane((time - full.reveal) / full.crane, full.rise);
+            crane((time - profile.reveal) / profile.crane, profile.rise);
           }
-          if (film && time < full.reveal + full.fade) draw(time);
-          else if (film) {
-            root.classList.add('uncarded');
-            film.dispose();
-            film = null;
-          }
+          draw(time);
         }, finish);
-      }, full.hold * 1000);
+      }, profile.hold * 1000);
     });
+    // The first picture can take a tenth of a second to reach the screen. The clock starts once it is there, so the film never opens with a jump.
+    raf = requestAnimationFrame(() => { raf = requestAnimationFrame(play); });
   }
   root.classList.add('cinema');
   skipButton.hidden = false;
@@ -136,6 +150,6 @@ export function playOpening(root, { kind = 'first', crane = () => {}, onSound = 
   musicTimer = setTimeout(startMusic, kind === 'reduced' ? 300 : 1000);
   // Do not leave the ticket on black if a map request stalls.
   timer = setTimeout(() => { load.controller.abort(); start(null); }, 5000);
-  load.ready.then(result => { if (!load.controller.signal.aborted) start(result); });
+  load.ready.then(result => { if (load.controller.signal.aborted) result?.dispose(); else start(result); });
   return ended;
 }

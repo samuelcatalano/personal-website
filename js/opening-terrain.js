@@ -1,22 +1,25 @@
 import * as THREE from 'three';
+import { CITIES, FOV, FRAME, MAP, ROUTES, project } from './opening-path.js';
 
 const grid = { columns: 421, rows: 321 };
-const lerp = THREE.MathUtils.lerp;
-const clamp = THREE.MathUtils.clamp;
+const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
+const PAPER = '#f8f6f1', AFAR = 1102; // camera distance at which route and pins have their drawn size
+const PINS = [{ city: 'sp', color: '#1f8a4c' }, { city: 'ldn', color: '#b51f27', hub: true }, { city: 'gla', color: '#b51f27' }];
+const ISLES = [...project(-30, 63), ...project(12, 44)]; // the part of the map which assets/opening/isles.webp redraws for the close-up
 
-export function createRelief(atlas, heights, width, height, frame, routes, stations) {
-  const camera = new THREE.PerspectiveCamera(37, frame.width / frame.height, 5, 6000);
-  const scene = new THREE.Scene();
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setSize(frame.width, frame.height, false);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.setClearColor(0, 0);
+const printed = (bitmap) => {
+  const texture = new THREE.Texture(bitmap);
+  texture.flipY = false; // the bitmaps are decoded upside down, off the main thread (js/opening-film.js)
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+};
 
+// breathe() lets the page draw between the heavy steps: all this runs while the visitor still reads the ticket.
+export async function createRelief({ atlas, isles, heights }, size, breathe) {
   function heightAt(x, z) {
-    const xIndex = clamp(x / width, 0, 1) * (grid.columns - 1);
-    const zIndex = clamp(z / height, 0, 1) * (grid.rows - 1);
-    const left = Math.min(grid.columns - 2, Math.floor(xIndex));
-    const top = Math.min(grid.rows - 2, Math.floor(zIndex));
+    const xIndex = clamp(x / MAP.width, 0, 1) * (grid.columns - 1), zIndex = clamp(z / MAP.height, 0, 1) * (grid.rows - 1);
+    const left = Math.min(grid.columns - 2, Math.floor(xIndex)), top = Math.min(grid.rows - 2, Math.floor(zIndex));
     const offset = left + top * grid.columns;
     const before = lerp(heights[offset], heights[offset + 1], xIndex - left);
     const after = lerp(heights[offset + grid.columns], heights[offset + grid.columns + 1], xIndex - left);
@@ -24,23 +27,37 @@ export function createRelief(atlas, heights, width, height, frame, routes, stati
     return elevation > 0 ? elevation * 0.0093 : Math.max(-6.5, elevation * 0.00125);
   }
 
-  const map = new THREE.Texture(atlas);
-  map.needsUpdate = true;
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const geometry = new THREE.PlaneGeometry(width, height, grid.columns - 1, grid.rows - 1);
+  const geometry = new THREE.PlaneGeometry(MAP.width, MAP.height, grid.columns - 1, grid.rows - 1);
   geometry.rotateX(-Math.PI / 2);
-  geometry.translate(width / 2, 0, height / 2);
+  geometry.translate(MAP.width / 2, 0, MAP.height / 2);
   const vertices = geometry.attributes.position;
-  for (let i = 0; i < vertices.count; i++) {
-    vertices.setY(i, heightAt(vertices.getX(i), vertices.getZ(i)));
-  }
+  for (let i = 0; i < vertices.count; i++) vertices.setY(i, heightAt(vertices.getX(i), vertices.getZ(i)));
+  await breathe();
   geometry.computeVertexNormals();
-  const terrain = new THREE.Mesh(
-    geometry,
-    new THREE.ShaderMaterial({
-      uniforms: { atlas: { value: map }, key: { value: new THREE.Vector3(-0.79, 0.43, -0.43).normalize() } },
-      vertexShader: `
+  await breathe();
+
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, FRAME.width / FRAME.height, 5, 6000);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.setClearColor(0, 0);
+  function fit({ across, ratio }) {
+    if (renderer.getPixelRatio() === ratio && renderer.domElement.width === Math.floor(across * ratio)) return;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(across, (across * FRAME.height) / FRAME.width, false);
+  }
+  await breathe();
+  fit(size);
+  await breathe();
+  const map = printed(atlas), detail = printed(isles);
+  map.anisotropy = detail.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const near = { value: 0 }, stroke = { value: 1 };
+  scene.add(new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    uniforms: {
+      atlas: { value: map }, detail: { value: detail }, near,
+      isles: { value: new THREE.Vector4(ISLES[0] / MAP.width, 1 - ISLES[3] / MAP.height, ISLES[2] / MAP.width, 1 - ISLES[1] / MAP.height) },
+      key: { value: new THREE.Vector3(-0.79, 0.43, -0.43).normalize() },
+    },
+    vertexShader: `
       varying vec2 mapUV;
       varying vec3 worldNormal;
       void main(){
@@ -49,131 +66,124 @@ export function createRelief(atlas, heights, width, height, frame, routes, stati
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }
     `,
-      fragmentShader: `
+    fragmentShader: `
       varying vec2 mapUV;
       varying vec3 worldNormal;
-      uniform sampler2D atlas;
+      uniform sampler2D atlas,detail;
+      uniform vec4 isles;
       uniform vec3 key;
+      uniform float near;
       void main(){
-        vec3 ink=texture2D(atlas,mapUV).rgb;
+        vec2 plate=(mapUV-isles.xy)/(isles.zw-isles.xy);
+        vec2 edge=min(plate,1.-plate);
+        vec3 ink=mix(texture2D(atlas,mapUV).rgb,texture2D(detail,plate).rgb,near*smoothstep(0.,.08,min(edge.x,edge.y)));
         float side=dot(normalize(worldNormal),key)-key.y;
         float light=1.+clamp(side*.86,-.60,.30);
         gl_FragColor=vec4(ink*light,1.);
         #include <colorspace_fragment>
       }
     `,
-    }),
-  );
-  scene.add(terrain);
+  })));
 
-  function routeRibbon(route, color, strokeWidth, elevation, order) {
-    const segments = [];
-    for (let i = 1; i < route.points.length; i++) {
-      const a = route.points[i - 1],
-        b = route.points[i];
-      const dx = b[0] - a[0],
-        dz = b[1] - a[1],
-        distance = Math.hypot(dx, dz);
-      const count = Math.ceil(distance / 4),
-        nx = ((-dz / distance) * strokeWidth) / 2,
-        nz = ((dx / distance) * strokeWidth) / 2;
-      function edge(at, side) {
-        const x = a[0] + dx * at + nx * side,
-          z = a[1] + dz * at + nz * side;
-        return [x, heightAt(x, z) + elevation, z];
-      }
-      for (let step = 0; step < count; step++) {
-        const a = edge(step / count, 1),
-          b = edge(step / count, -1);
-        const c = edge((step + 1) / count, 1),
-          d = edge((step + 1) / count, -1);
-        segments.push(...a, ...b, ...c, ...b, ...d, ...c);
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(segments, 3));
-    geometry.setDrawRange(0, 0);
-    const mesh = new THREE.Mesh(
-      geometry,
-      new THREE.MeshBasicMaterial({
-        color,
-        side: THREE.DoubleSide,
-        depthTest: false,
-        depthWrite: false,
-      }),
-    );
+  // A flat ribbon from city to city, not draped on the relief, which made it wobble over the coasts. The stroke is set per frame, so it keeps its width on screen.
+  function ribbon({ from, to, points }, color, width, order) {
+    const last = points.length - 1, ends = [from, to].map((city) => heightAt(...CITIES[city]) + 2);
+    const position = [], side = [], index = [];
+    points.forEach(([x, z], i) => {
+      const a = points[Math.max(0, i - 1)], b = points[Math.min(last, i + 1)], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const across = [((a[1] - b[1]) / length) * (width / 2), ((b[0] - a[0]) / length) * (width / 2)];
+      for (const sign of [1, -1]) { position.push(x, lerp(ends[0], ends[1], i / last), z); side.push(across[0] * sign, across[1] * sign); }
+      if (i < last) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
+    });
+    const strip = new THREE.BufferGeometry();
+    strip.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    strip.setAttribute('side', new THREE.Float32BufferAttribute(side, 2));
+    strip.setIndex(index);
+    strip.setDrawRange(0, 0);
+    const mesh = new THREE.Mesh(strip, new THREE.ShaderMaterial({
+      uniforms: { color: { value: new THREE.Color(color) }, stroke },
+      vertexShader: 'attribute vec2 side; uniform float stroke; void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position+vec3(side.x,0.,side.y)*stroke,1.); }',
+      fragmentShader: 'uniform vec3 color; void main(){ gl_FragColor=vec4(color,1.);\n#include <colorspace_fragment>\n}',
+      side: THREE.DoubleSide, depthTest: false, depthWrite: false,
+    }));
+    mesh.frustumCulled = false;
     mesh.renderOrder = order;
     scene.add(mesh);
-    return { geometry, segments: segments.length / 18 };
+    return (progress) => strip.setDrawRange(0, Math.ceil(last * progress) * 6);
   }
+  const tracks = ROUTES.map((route) => [ribbon(route, PAPER, 8.5, 5), ribbon(route, route.from === 'sp' ? '#1f8a4c' : '#b51f27', 5.1, 6)]);
 
-  const tracks = routes.map((route) => [
-    routeRibbon(route, '#f8f6f1', 8.5, 2.0, 5),
-    routeRibbon(route, route.color, 5.1, 2.0, 6),
-  ]);
-
-  const pinGeometry = (size, depth) => new THREE.CylinderGeometry(size, size, depth, 36);
-  const pins = stations.map(({ point, color, hub }) => {
-    const radius = hub ? 11 : 7.8;
-    const [x, z] = point;
-    const root = new THREE.Group();
+  const disc = (radius, depth, color, y) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, depth, 48), new THREE.MeshBasicMaterial({ color }));
+    mesh.position.y = y;
+    mesh.renderOrder = 7;
+    return mesh;
+  };
+  const pins = PINS.map(({ city, color, hub }) => {
+    const [x, z] = CITIES[city], radius = hub ? 11 : 7.8, root = new THREE.Group();
     root.position.set(x, heightAt(x, z) + 1, z);
-    const stem = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.55, 2, 15, 10),
-      new THREE.MeshBasicMaterial({ color: '#5c6a5b' }),
-    );
-    stem.position.y = 6.8;
-    const ring = new THREE.Mesh(
-      pinGeometry(radius, 4),
-      new THREE.MeshBasicMaterial({ color: hub ? '#302d29' : color }),
-    );
-    ring.position.y = 14.3;
-    const core = new THREE.Mesh(
-      pinGeometry(radius - 2.65, 1),
-      new THREE.MeshBasicMaterial({ color: '#f8f6f1' }),
-    );
-    core.position.y = 16.45;
-    for (const piece of [stem, ring, core]) piece.renderOrder = 7;
-    root.add(stem, ring, core);
+    const core = disc(radius - 2.65, 1, PAPER, 16.45);
+    root.add(disc(1.7, 15, '#5c6a5b', 6.8), disc(radius, 4, hub ? '#302d29' : color, 14.3), core);
     scene.add(root);
-    return { root, core, color: new THREE.Color(color), paper: new THREE.Color('#f8f6f1') };
+    return { root, core, color: new THREE.Color(color), paper: new THREE.Color(PAPER) };
   });
 
-  function setView(view) {
-    camera.position.set(view.target[0] + view.offset[0], view.offset[1], view.target[1] + view.offset[2]);
-    camera.lookAt(view.target[0], view.targetHeight ?? 0, view.target[1]);
-    camera.updateMatrixWorld(true);
+  // The one printed name, in the visitor's language
+  const plate = document.createElement('canvas');
+  plate.width = 1024; plate.height = 128;
+  const name = new THREE.CanvasTexture(plate);
+  name.colorSpace = THREE.SRGBColorSpace;
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(256, 32), new THREE.MeshBasicMaterial({ map: name, transparent: true, depthWrite: false }));
+  ocean.rotation.x = -Math.PI / 2;
+  const [oceanX, oceanZ] = project(-49, 34.5);
+  ocean.position.set(oceanX, 1.5, oceanZ);
+  scene.add(ocean);
+  let written = '';
+  function writeOcean(text) {
+    if (text === written) return;
+    written = text;
+    const ink = plate.getContext('2d');
+    ink.clearRect(0, 0, plate.width, plate.height);
+    ink.font = '500 64px Inter';
+    ink.letterSpacing = '11px';
+    ink.textAlign = 'center';
+    ink.textBaseline = 'middle';
+    ink.fillStyle = '#697e7e';
+    ink.fillText(text.toUpperCase(), plate.width / 2, plate.height / 2);
+    name.needsUpdate = true;
   }
 
-  function render(view, progress, pinStates) {
-    setView(view);
-    tracks.forEach((track, i) => {
-      for (const ribbon of track)
-        ribbon.geometry.setDrawRange(0, Math.ceil(ribbon.segments * progress[i]) * 6);
-    });
-    pins.forEach(({ root, core, paper, color }, i) => {
-      const state = pinStates[i];
-      root.visible = state.rise > 0;
-      root.scale.y = 0.2 + state.rise * 0.8;
-      core.material.color.copy(paper).lerp(color, state.active);
-    });
-    renderer.render(scene, camera);
-  }
+  for (const texture of [map, detail]) { renderer.initTexture(texture); await breathe(); }
 
-  function screen([x, z], lift = 0) {
-    const p = new THREE.Vector3(x, heightAt(x, z) + lift, z).project(camera);
-    return [((p.x + 1) * frame.width) / 2, ((1 - p.y) * frame.height) / 2];
+  function screen(city, lift = 0) {
+    const [x, z] = CITIES[city], p = new THREE.Vector3(x, heightAt(x, z) + 1 + lift * stroke.value, z).project(camera);
+    return [((p.x + 1) * FRAME.width) / 2, ((1 - p.y) * FRAME.height) / 2];
   }
-
-  function dispose() {
-    scene.traverse((object) => {
-      object.geometry?.dispose();
-      object.material?.dispose();
-    });
-    map.dispose();
-    renderer.dispose();
-    renderer.forceContextLoss();
-  }
-
-  return { render, screen, canvas: renderer.domElement, dispose };
+  return {
+    canvas: renderer.domElement, screen, writeOcean, fit,
+    render({ target, offset, targetHeight }, progress, pinStates, slide) {
+      const distance = Math.hypot(...offset);
+      stroke.value = (distance / AFAR) ** 0.88; // a touch larger up close
+      near.value = 1 - THREE.MathUtils.smoothstep(distance, 300, 750);
+      camera.position.set(target[0] + offset[0], offset[1], target[1] + offset[2]);
+      camera.lookAt(target[0], targetHeight, target[1]);
+      camera.updateMatrixWorld(true);
+      camera.setViewOffset(FRAME.width, FRAME.height, slide[0], slide[1], FRAME.width, FRAME.height);
+      tracks.forEach((track, i) => track.forEach((draw) => draw(progress[i])));
+      pins.forEach(({ root, core, paper, color }, i) => {
+        const { rise, active } = pinStates[i];
+        root.visible = rise > 0;
+        root.scale.set(stroke.value, stroke.value * (0.2 + rise * 0.8), stroke.value);
+        core.material.color.copy(paper).lerp(color, active);
+      });
+      renderer.render(scene, camera);
+    },
+    dispose() {
+      scene.traverse((object) => { object.geometry?.dispose(); object.material?.dispose(); });
+      for (const texture of [map, detail, name]) texture.dispose();
+      for (const bitmap of [atlas, isles]) bitmap.close();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
+  };
 }
