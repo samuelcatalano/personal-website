@@ -30,14 +30,16 @@ try:
   const heroLinks = panel.querySelector('.hero-links');
   check(heroLinks.compareDocumentPosition(panel.querySelector('.tagline')) & Node.DOCUMENT_POSITION_FOLLOWING, 'Hero humour competes with contact actions');
   await open('repos');
-  check(panel.querySelectorAll('a.repo small').length === 6, 'Repository descriptions are missing');
+  const described = () => [...panel.querySelectorAll('a.repo')].map(a => a.querySelector('small')?.textContent.trim());
+  const english = described();
+  check(english.length && english.every(Boolean), 'Repository descriptions are missing');
   const repo = panel.querySelector('a.repo');
   repo.focus();
   const href = repo.getAttribute('href');
   document.querySelector('.controls [data-lang]').click(); await new Promise(r => setTimeout(r, 450)); // the copy crossfades through a view transition
   check(document.documentElement.lang === 'pt-BR', 'Language did not change');
   check(document.activeElement?.getAttribute('href') === href, 'Repository link lost focus on panel rebuild');
-  check(panel.querySelector('a.repo small')?.textContent.includes('Exemplo'), 'Portuguese description is missing');
+  check(described().every((text, i) => text && text !== english[i]), 'Portuguese description is missing');
   await open('journey');
   const selected = panel.querySelector('[data-goto="9"]');
   selected.focus(); selected.click();
@@ -47,7 +49,7 @@ try:
   check(ticket.compareDocumentPosition(panel.querySelector('.stops')) & Node.DOCUMENT_POSITION_FOLLOWING, 'Timeline precedes selected experience');
   check(ticket.compareDocumentPosition(panel.querySelector('.recent-role')) & Node.DOCUMENT_POSITION_FOLLOWING, 'Current role competes with selected experience');
   check(ticket.textContent.includes('xDesign') && ticket.textContent.includes('FanDuel'), 'Selected ticket has wrong company or contribution');
-  check(panel.querySelector('.recent-role').textContent.includes('Tribal'), 'Compact current role is missing');
+  check(panel.querySelector('.recent-company')?.textContent === panel.querySelector('.stops li:last-child .name').lastChild.textContent, 'Compact latest stop is missing');
   check(!panel.querySelector('.recent-body'), 'Current role still repeats its full description');
   check(ticket.getBoundingClientRect().bottom > panel.getBoundingClientRect().top + 40, 'Selected ticket is scrolled out of view'); // the panel is the only scroller (B6): the focused row may scroll the ticket's head away, never all of it
   check(document.activeElement?.dataset.goto === '9', 'Selected stop lost keyboard focus');
@@ -57,6 +59,12 @@ try:
   check(panel.querySelector('.current-stop').textContent.includes('Senior Java Software Engineer'), 'Selected ticket did not translate');
   check(document.activeElement?.dataset.goto === '9', 'Selected stop lost focus on translation');
   document.querySelector('.controls [data-lang]').click(); await new Promise(r => setTimeout(r, 450)); // the copy crossfades through a view transition
+  const nextStop = () => panel.querySelector('[data-next]');
+  panel.scrollTop = 0;
+  check(nextStop().getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom, 'Next stop is out of view until the panel is scrolled');
+  nextStop().focus(); nextStop().click();
+  for (let i = 0; i < 30 && !panel.querySelector('.current-stop[data-stop="10"]'); i++) await new Promise(resolve => setTimeout(resolve, 30));
+  check(document.activeElement === nextStop(), 'Next stop lost keyboard focus on the redraw');
   await open('contact');
   const email = panel.querySelector('a[href^="mailto:"]');
   email.focus();
@@ -82,7 +90,7 @@ try:
       removeEventListener('unhandledrejection', rejection);
     }
   }
-  return { pass: true, width: innerWidth, repositoryDescriptions: 6 };
+  return { pass: true, width: innerWidth, repositoryDescriptions: english.length };
 })()""", returnByValue=True, awaitPromise=True, _response_timeout=60)
 finally:
     cdp('Page.removeScriptToEvaluateOnNewDocument', identifier=fallback)

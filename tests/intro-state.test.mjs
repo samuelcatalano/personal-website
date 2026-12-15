@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createIntroState, hasVisited } from '../js/intro-state.js';
 import { i18n } from '../js/content.js';
 
@@ -25,10 +26,16 @@ test('first visit is distinct and storage failures do not prevent the intro', ()
   assert.equal(hasVisited({ getItem() { throw new Error('blocked'); }, setItem() {} }), false);
 });
 
-test('loading and summary fallback copy exists in English and Portuguese', () => {
+test('loading copy exists in English and Portuguese', () => {
   for (const lang of ['en', 'pt']) {
     assert.match(i18n[lang].ui.intro.loadingProgress, /\{stage\}.*\{percent\}/);
     assert.ok(i18n[lang].ui.intro.firstVisit);
-    assert.ok(i18n[lang].ui.intro.loadExperience);
   }
+});
+
+test('the city opens for every visitor: no motion setting, device check or button stands in front of it', () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+  assert.doesNotMatch(read('js/main.js'), /deviceMemory|hardwareConcurrency/);
+  for (const path of ['js/main.js', 'js/onboarding/controller.js', 'index.html', 'css/style.css']) assert.doesNotMatch(read(path), /summary-mode|load-experience/, path);
+  for (const lang of ['en', 'pt']) assert.equal(i18n[lang].ui.intro.loadExperience, undefined, lang);
 });

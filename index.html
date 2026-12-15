@@ -163,6 +163,13 @@
           <p id="intro-hint"></p>
         </div>
       </div>
+      <div class="intro-ride-preview">
+        <h3 class="intro-ride-title" data-i18n="onboarding.ridePreviewTitle"></h3>
+        <dl class="intro-ride-list">
+          <div><dt data-i18n="onboarding.autoRide"></dt><dd data-i18n="onboarding.autoRideDetail"></dd></div>
+          <div><dt data-i18n="onboarding.guidedRide"></dt><dd data-i18n="onboarding.guidedRideDetail"></dd></div>
+        </dl>
+      </div>
       </div>
       <div class="intro-side">
       <div class="intro-stub">
@@ -182,14 +189,6 @@
         <p class="intro-board-title" data-i18n="onboarding.boardTitle"></p>
         <p class="intro-board-body" data-i18n="onboarding.boardBody"></p>
         <span class="intro-choices"><button type="button" class="primary" data-onb-choice="guide" aria-disabled="true"><i aria-hidden="true">◉</i><span class="intro-choice-label" data-i18n="onboarding.guide"></span><small class="intro-choice-detail" data-i18n="onboarding.guideDetail"></small></button><button type="button" data-onb-choice="explore" aria-disabled="true"><i aria-hidden="true">→</i><span class="intro-choice-label" data-i18n="onboarding.explore"></span><small class="intro-choice-detail" data-i18n="onboarding.exploreDetail"></small></button></span>
-        <div class="intro-ride-preview">
-          <h3 class="intro-ride-title" data-i18n="onboarding.ridePreviewTitle"></h3>
-          <dl class="intro-ride-list">
-            <div><dt data-i18n="onboarding.autoRide"></dt><dd data-i18n="onboarding.autoRideDetail"></dd></div>
-            <div><dt data-i18n="onboarding.guidedRide"></dt><dd data-i18n="onboarding.guidedRideDetail"></dd></div>
-          </dl>
-        </div>
-        <span class="intro-choice-note" aria-hidden="true"></span>
       </fieldset>
       <div class="status" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="intro-status-text"><span class="leds" aria-hidden="true"></span><span class="status-line"><span id="intro-status-text" aria-live="off"></span><span class="intro-stage" aria-hidden="true"></span></span></div>
       <span id="intro-status-announcement" class="sr-only" aria-live="polite"></span>
@@ -208,7 +207,6 @@
     <p class="opening-card" aria-hidden="true"><small></small><b></b></p>
     <button type="button" class="opening-skip" hidden></button>
   </dialog>
-  <button id="load-experience" type="button" data-i18n="intro.loadExperience"></button>
   <canvas id="world" aria-hidden="true"></canvas>
   <div class="transit" aria-hidden="true"></div>
   <header class="bar">
@@ -232,7 +230,7 @@
     <!-- no-JS fallback: duplicates js/content.js on purpose, tests/content.test.mjs keeps it in sync -->
     <h1>Samuel Catalano</h1>
     <p>Senior Software Engineer, London. 17+ years of backend engineering.</p>
-    <p>Stack: Java 17, Spring Boot, Quarkus, Kafka, Debezium, AWS Lambda, SNS/SQS, Docker, Kubernetes, PostgreSQL, MySQL, MongoDB, Cassandra, ActiveMQ, Terraform, JUnit · Mockito.</p>
+    <p>Stack: Java, Spring Boot, Quarkus, Kafka, Debezium, AWS Lambda, SNS/SQS, Docker, Kubernetes, PostgreSQL, MySQL, MongoDB, Cassandra, ActiveMQ, Terraform, JUnit · Mockito.</p>
     <ul>
       <li><a href="mailto:samuel.catalano@gmail.com">samuel.catalano@gmail.com</a></li>
       <li><a href="https://www.linkedin.com/in/samuelcatalano">LinkedIn</a></li>

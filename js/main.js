@@ -3,7 +3,7 @@ import { createTransitMap } from './transit-map.js';
 import { watchScroll, stopMarks, nearestStop, scrollYForStop, progressFromScroll, navLock } from './scroll.js';
 import { routePoints, STOP_SPACING } from './world/layout.js';
 import { initUI } from './ui.js';
-import { createIntro } from './intro.js';
+import { createIntro, loadingLine } from './intro.js';
 import { createAutoRide, travelMs } from './autoride.js';
 import { whenSettled, loadState, onLoadChange } from './world/load-progress.js';
 import { preloadBootAssets } from './boot-assets.js';
@@ -246,23 +246,18 @@ const paintLoadState = ({ phase, stage, progress }) => {
   loading.hidden = phase !== 'loading';
   if (phase === 'loading') {
     const ui = (document.documentElement.lang.startsWith('pt') ? i18n.pt : i18n.en).ui;
-    const action = ui.intro.stages[stage]?.replace(/…$/, ''); // already a verb phrase, so "Loading" goes only before the city name
-    loadingText.textContent = action ? `${action} · ${progress}%` : ui.intro.loadingProgress.replace('{stage}', ui.cities.sp).replace('{percent}', progress);
+    loadingText.textContent = loadingLine(ui, stage, progress);
   }
 };
 intro.state.subscribe(paintLoadState);
 onLoadChange(() => { const { ratio, stage } = loadState(); introState.loading(stage || 'city', ratio * 100); });
 document.addEventListener('langchange', () => { paintLoadState(introState.current); showBoard(); });
 const hasWebGL = () => { try { const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; } catch { return false; } };
-const canRender3d = hasWebGL();
-const deviceMemory = Reflect.get(navigator, 'deviceMemory');
-const weakDevice = (deviceMemory && deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2);
-const beginWorld = (showIntro = false) => {
-  if (!canRender3d) { document.body.classList.add('no-webgl'); return; }
-  document.body.classList.remove('summary-mode', 'no-webgl');
+const beginWorld = () => {
   document.body.classList.add('world-loading');
   if (matchMedia('(min-width: 768px)').matches) preloadBootAssets(); // ponytail: desktop only, phones keep the old load order (mobile work is paused)
-  if (showIntro) { if (cinematic) setVeil(0); intro.start(); } // the city stays silent behind the ticket: the opening brings it in
+  if (cinematic) setVeil(0); // the city stays silent behind the ticket: the opening brings it in
+  intro.start();
   import('./world/scene.js')
     .then((m) => m.createWorld(document.getElementById('world'), stops, {
       reducedMotion, onProgress: follow, onPick: (id) => (id === 'bus' ? ui.say('horn') : goto(stops.findIndex((s) => s.id === id))),
@@ -273,16 +268,13 @@ const beginWorld = (showIntro = false) => {
         const frame = () => requestAnimationFrame(() => requestAnimationFrame(resolve));
         frame(); setTimeout(resolve, 250);
       });
-      if (showIntro) { logIntroTiming('first scene ready'); intro.ready(); logIntroTiming('CTA enabled'); }
-      else introState.ready();
-      whenSettled().then(() => { document.body.classList.add('world-settled'); performance.mark('world-settled'); introState.ready(); logIntroTiming('all assets loaded'); if (showIntro && intro.active) ui.readyToDepart(); });
+      logIntroTiming('first scene ready'); intro.ready(); logIntroTiming('CTA enabled');
+      whenSettled().then(() => { document.body.classList.add('world-settled'); performance.mark('world-settled'); introState.ready(); logIntroTiming('all assets loaded'); if (intro.active) ui.readyToDepart(); });
     })
-    .catch((err) => { console.warn('3D world unavailable:', err); if (showIntro) intro.dismiss(); document.body.classList.add('no-webgl', 'summary-mode'); });
+    .catch((err) => { console.warn('3D world unavailable:', err); intro.dismiss(); document.body.classList.add('no-webgl'); });
 };
-document.getElementById('load-experience')?.addEventListener('click', () => beginWorld(false));
-if (!canRender3d) document.body.classList.add('no-webgl');
-else if (reducedMotion || weakDevice) document.body.classList.add('summary-mode');
-else beginWorld(true);
+// Owner rule: the city opens for every visitor, whatever their motion setting or device. The page is left with the panel alone only when the browser has no WebGL or the city fails to load.
+if (hasWebGL()) beginWorld(); else document.body.classList.add('no-webgl');
 
 // A second visit loads the 3D assets from the cache (sw.js); ?nosw skips it for tests and captures
 if ('serviceWorker' in navigator && !/[?&]nosw\b/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}), { once: true });

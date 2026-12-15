@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { i18n, stops, toolStops } from '../js/content.js';
-import { journeyLine, keepTool, routeStrip } from '../js/ui.js';
+import { journeyLine, keepTool, routeStrip, sectionHTML } from '../js/ui.js';
 
 const firstJourneyStop = stops.findIndex((stop) => stop.section === 'journey');
 const nextJourneyStop = stops.findIndex((stop, index) => stop.section === 'journey' && index !== firstJourneyStop);
@@ -34,10 +34,29 @@ test('reset confirmation describes this visit rather than persistent device data
 });
 
 test('a tool highlight lasts only while the bus is at a stop that uses the tool', () => {
-  const [first, second] = toolStops['Java 17'], other = stops.find((s) => s.section === 'journey' && !toolStops['Java 17'].includes(s.id)).id;
-  assert.equal(keepTool('Java 17', first), 'Java 17');
-  assert.equal(keepTool('Java 17', second), 'Java 17');
-  assert.equal(keepTool('Java 17', other), null);
-  assert.equal(keepTool('Java 17', stops.find((s) => s.section === 'stack').id), null);
+  const [first, second] = toolStops['Java'], other = stops.find((s) => s.section === 'journey' && !toolStops['Java'].includes(s.id)).id;
+  assert.equal(keepTool('Java', first), 'Java');
+  assert.equal(keepTool('Java', second), 'Java');
+  assert.equal(keepTool('Java', other), null);
+  assert.equal(keepTool('Java', stops.find((s) => s.section === 'stack').id), null);
   assert.equal(keepTool(null, first), null);
+});
+
+test('Next stop follows the stop card on desktop, so it is in view without scrolling the panel; phones keep it last', () => {
+  const originalMatchMedia = globalThis.matchMedia;
+  const journey = (desktop, i) => { globalThis.matchMedia = () => ({ matches: desktop }); return sectionHTML('journey', i18n.en, i); };
+  try {
+    const last = stops.findLastIndex((s) => s.section === 'journey');
+    for (const [i, cls] of [[firstJourneyStop, 'next-stop'], [last, 'next-final']]) {
+      const html = journey(true, i), at = html.indexOf(`class="${cls}"`);
+      assert.ok(at > html.indexOf('id="career-detail"') && at < html.indexOf('<ol class="stops">'), `desktop ${cls}`);
+      assert.equal(html.split(`class="${cls}"`).length, 2, `one ${cls}`);
+    }
+    const phone = journey(false, firstJourneyStop), at = phone.indexOf('class="next-stop"');
+    assert.ok(at > phone.indexOf('class="journey-progress"'), 'phone');
+    assert.equal(phone.split('class="next-stop"').length, 2, 'one on the phone');
+  } finally {
+    if (originalMatchMedia) globalThis.matchMedia = originalMatchMedia;
+    else delete globalThis.matchMedia;
+  }
 });

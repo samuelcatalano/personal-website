@@ -25,15 +25,19 @@ function envScene(p) {
   return s;
 }
 export function createLandmarkEnv(renderer) {
-  const pm = new THREE.PMREMGenerator(renderer);
-  const targets = [SETS.day, SETS.night].map((set) => {
-    const scene = envScene(set), mesh = scene.children[0];
-    const target = pm.fromScene(scene, 0.03);
-    mesh.geometry.dispose(); mesh.material.dispose();
-    return target;
-  });
-  const [day, night] = targets.map((target) => target.texture);
-  pm.dispose();
+  let targets, day, night;
+  const draw = () => {
+    const pm = new THREE.PMREMGenerator(renderer);
+    targets = [SETS.day, SETS.night].map((set) => {
+      const scene = envScene(set), mesh = scene.children[0];
+      const target = pm.fromScene(scene, 0.03);
+      mesh.geometry.dispose(); mesh.material.dispose();
+      return target;
+    });
+    [day, night] = targets.map((target) => target.texture);
+    pm.dispose();
+  };
+  draw();
   const mats = []; let wd = 1, wn = 0, disposed = false;
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const apply = (m) => {
@@ -42,7 +46,8 @@ export function createLandmarkEnv(renderer) {
     if (m.userData.envMetal != null) m.metalness = m.userData.envMetal * (1 - 0.8 * (1 - Math.max(wd, wn))); // dusk dip: env is faded out, so pull gold back toward a lit dielectric instead of black
   };
   return {
-    day, night,
+    get day() { return day; }, get night() { return night; },
+    restore() { draw(); for (const m of mats) apply(m); }, // after a lost GPU context: the maps lived only in video memory
     dispose() { if (disposed) return; disposed = true; targets.forEach((target) => target.dispose()); mats.length = 0; },
     // k = envMapIntensity at full day; metal = authored metalness restored while an env is active
     register(m, { k = 1, metal = null } = {}) { m.userData.envK = k; m.userData.envMetal = metal; mats.push(m); apply(m); m.needsUpdate = true; },

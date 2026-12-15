@@ -119,7 +119,7 @@ const freezeStatic = (root) => {
 export async function createWorld(canvas, stops, { reducedMotion = false, onProgress = () => {}, onPick = () => {} } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const perf = createPerf(renderer); // null unless ?perf; timings in __perf.summary()
-  // ponytail: a lost GPU context falls back to the HTML-only site (the panel is the source of truth); a reload brings the city back, no scene rebuild
+  // a lost GPU context (driver reset, sleep) hides the city only until the browser gives the context back: see webglcontextrestored below
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.body.classList.add('no-webgl'); });
   Object.assign(renderer, { toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: EXPOSURE, outputColorSpace: THREE.SRGBColorSpace });
   initGlbLoader(renderer);
@@ -441,6 +441,10 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   upgradeBus(londonBus, 'london', { isDisposed: () => disposed }).then(() => { fitBoard(londonBus, boards[0]); refitBeams(londonBus); }); upgradeBus(glasgowBus, 'glasgow', { isDisposed: () => disposed }).then(() => { fitBoard(glasgowBus, boards[1]); refitBeams(glasgowBus); }); // authored shared London/Glasgow bus GLB
   loadVehicleAsset('a330').then((glb) => { if (glb && !disposed) adoptVisual(plane, glb, ['nav', 'strobe']); }); // authored A330 (tools/vehicles/a330); procedural stays on failure
   const wake = () => { if (landmarksReady && !disposed && !raf && !document.hidden) raf = requestAnimationFrame(frame); };
+  canvas.addEventListener('webglcontextrestored', () => { // three.js uploads the scene again by itself; only the sky maps drawn on the GPU have to be redrawn
+    landmarkEnv.restore(); setVehicleSkyEnv(landmarkEnv.day, landmarkEnv.night);
+    document.body.classList.remove('no-webgl'); wake();
+  });
   const stopLoadWake = onLoadChange(wake);
   const paulista = details.getObjectByName('paulista-architecture');
   const fullMirror = new URLSearchParams(location.search).get('reflect') === '1';

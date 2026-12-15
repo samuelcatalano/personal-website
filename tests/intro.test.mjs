@@ -65,5 +65,11 @@ test('every language has the finishing-step texts and the same tips', () => {
   for (const k of ['photo', 'touches']) assert.ok(en[k] && pt[k], `intro.${k} in en and pt`);
   assert.ok(en.photo.includes('{city}') && pt.photo.includes('{city}'));
   assert.ok(en.tips.length >= 3 && en.tips.length === pt.tips.length, 'same number of tips in en and pt');
-  assert.ok([...en.tips, ...pt.tips].every((s) => typeof s === 'string' && s.length > 10));
+  for (const tip of [...en.tips, ...pt.tips]) assert.ok(tip.length > 10 && tip.length <= 70, `two lines at most, or the ticket changes height as the tips rotate: ${tip}`);
+});
+import { loadingLine } from '../js/intro.js';
+test('the loading line names the step and the percentage; the city stands in until a step is known', () => {
+  assert.equal(loadingLine(i18n.en.ui, 'city', 43), 'Setting the scene · 43%');
+  assert.equal(loadingLine(i18n.pt.ui, 'vehicles', 8), 'Pintando os ônibus · 8%');
+  for (const stage of [null, undefined, 'unknown']) assert.equal(loadingLine(i18n.en.ui, stage, 0), 'Loading São Paulo · 0%');
 });

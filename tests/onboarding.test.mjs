@@ -62,3 +62,8 @@ test('index.html carries the boarding choice, the Options entry and the styleshe
   assert.match(html, /data-howto/);
   assert.match(html, /css\/onboarding\.css/);
 });
+test('the ride options sit on the body of the ticket, not on the stub that holds the boarding choice', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), at = (cls) => html.indexOf(`class="${cls}"`);
+  assert.ok(at('intro-map') < at('intro-ride-preview') && at('intro-ride-preview') < at('intro-side'));
+  assert.ok(at('intro-guide-choice') > at('intro-side'));
+});

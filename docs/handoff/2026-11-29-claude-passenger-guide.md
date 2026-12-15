@@ -11,3 +11,4 @@ First-time onboarding, desktop only, not committed. Code: `js/onboarding/` (stor
 - Any reload (any host) acts as `?onboarding=force`: the boarding choice shows again (owner's request, 2026-11-29); a saved `running` step is not resumed after a reload.
 - Critique round (2026-11-29): the guide is now 5 steps (the options step moved into the Passenger Pass). Step 5 rings the real hide pill and shrinks to a top line while the interface is hidden. The Pass carries a Download CV link.
 - Weather tip: shown once, on the first rain in any city (main.js calls onboarding.notify('rain') while it rains) or on arrival in Glasgow. Tested in real Chrome with browser-harness (rain and clear+Glasgow, EN and PT).
+- Update (2026-12-15): the summary mode is gone, so visitors with reduced motion get the intro, the boarding choice and the guide like everyone else. The ride options moved from the stub to the body of the ticket.

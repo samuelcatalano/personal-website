@@ -159,9 +159,6 @@ body.intro-on #loading { display: none; }
 #world { opacity: 0; transition: opacity .35s ease; }
 body.world-ready #world { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #world { transition: none; } }
-#load-experience { display: none; position: fixed; top: 84px; right: 24px; z-index: 5; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--ink); font: 600 12px var(--sans); cursor: pointer; }
-body.summary-mode #load-experience { display: block; }
-body.no-webgl #load-experience { display: none; }
 #intro-hint { display: none; }
 #intro {
   --ticket: #f7f1e5; --ticket-ink: #2d2822; --ticket-muted: #665a4c; --ticket-line: #d9cbb7;
@@ -459,7 +456,6 @@ body:is(:not(.world-ready), .no-webgl) :is([data-photo], .postcard-card) { displ
 @keyframes arrive-blink { 0%, 100% { opacity: 1; } 20%, 60% { opacity: .15; } 40%, 80% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .led .live.arrive { animation: none; } }
 @media (min-width: 1101px) { .led.board { display: none; } } /* the header blind shows the same text here, so the panel keeps the room for the Next stop button */
-/* the route list takes the height the panel has left, between 3 and 4 rows, so Next stop stays in view without scrolling the panel */
 /* stack tickets: the tool, then since-when and how many stops mention it */
 .station { flex-direction: column; align-items: flex-start; justify-content: center; padding: 2px 0; min-height: 48px; }
 .station:hover .ticket-meta { color: inherit; }
@@ -545,7 +541,6 @@ blockquote footer b { color: var(--ink); font-weight: 600; }
   .panel[data-section="hero"] .tagline { margin: 16px 0 0; font-size: 12px; line-height: 1.5; }
   .panel .proof { margin-top: 20px; border-left-color: var(--line); font-size: 13px; }
   .journey-progress, .current-stop small, .recent-role small, .stops .yr, .ticket-meta, .svc-all small { font-size: 12px; }
-  .ticket-meta { white-space: normal; }
   .panel a.repo code { font-size: 13px; }
   .panel a.repo .tags i { font-size: 12px; }
   .panel .profile-status .avail::before { background: var(--br); animation: none; }
@@ -927,7 +922,7 @@ body.ui-hidden #toast { bottom: 76px; }
   .transit .st:has(.now) .yr { fill: var(--accent); font-weight: 800; }
   .transit.on .track { stroke-dashoffset: 0; }
   .transit.on .track.gap, .transit.on .st { opacity: 1; }
-  body.ui-hidden .transit, body.no-webgl .transit, body.summary-mode .transit { display: none; }
+  body.ui-hidden .transit, body.no-webgl .transit { display: none; }
 }
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
   .transit.on .track.br { transition: stroke-dashoffset 1.1s ease-in-out .4s; }
@@ -1034,7 +1029,8 @@ body.ui-hidden #toast { bottom: 76px; }
   /* a sticky child stops at the panel's 24px padding, so copy showed in the gap outside it: both bands run edge to edge instead */
   .panel .scroll-hint { top: -24px; margin: -24px -24px 16px; padding: 12px 24px; }
   #panel[data-section="contact"] ul.contact { bottom: -24px; margin-inline: -24px; padding: 12px 24px; }
-  .panel .recap-reset { margin: 16px 0 0; } /* .panel p outranks .recap-reset and left the link touching the card */
+  .panel .recap-reset { margin: 16px 0 0; } /* .panel p outranks these two and left them touching the card above */
+  .panel .next-final { margin: 12px 0 0; }
   /* corners: 8px surfaces, 4px controls */
   .ticket, .postcard-card, .detail, .svc-all, #toast { border-radius: var(--surface-radius); }
   .panel a.chip, .next-stop, .next-final, .btn-lite, .ticket-blind, .stops button, #credits .close { border-radius: var(--control-radius); }
@@ -1059,7 +1055,22 @@ body.ui-hidden #toast { bottom: 76px; }
   .flag { transition: transform .15s ease-out, box-shadow .2s; }
   [data-lang]:hover .flag { transform: none; box-shadow: 0 0 0 2.5px currentColor, inset 0 0 0 1px rgba(0, 0, 0, .14); }
   [data-lang]:active .flag { transform: scale(.97); }
+  /* a tool and its ticket read as one group, each on one line (the Portuguese ticket needs the 4px), and the whole map fits a 900px window in English */
+  .station { min-height: 44px; line-height: 1.4; }
+  .lines { column-gap: 12px; }
+  /* night: the stack lines were chosen on the day card and sank into the dark one (the Data line read at 1.3:1) */
+  body.theme-night .line ul::before { background: color-mix(in srgb, var(--c) 65%, #fff); }
+  body.theme-night .line li::before { border-color: color-mix(in srgb, var(--c) 65%, #fff); }
+  /* the intro ticket's small capitals: 11px is the floor for words someone has to read */
+  .intro-ticket, .intro-stub, .intro-ticket-stamp, .intro-validated, .intro-route dt { font-size: 11px; }
   /* list marks sit on the first line of their row, not at the middle of it */
   .panel a.row::before { top: 24px; }
   .panel a.repo::before { top: 22px; }
+}
+
+/* Journey, desktop: the stop card and Next stop stay under the hint while the route line slides beneath them (ui.js render), so the current row is always in view.
+   Windows too short to leave the line a few rows keep the plain scroll. 35px: the hint is 59px tall and the panel's 24px padding already counts. */
+@media (min-width: 1024px) and (min-height: 680px) {
+  .now { position: sticky; top: 35px; z-index: 2; margin: 0 -24px; padding: 12px 24px; background: linear-gradient(var(--card) 0 0), var(--card); border-bottom: 1px solid var(--line); } /* the card colour twice: one 97% layer lets the rows ghost through */
+  .now > .detail.current-stop { margin-top: 0; }
 }

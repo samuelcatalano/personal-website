@@ -43,8 +43,6 @@ cdp('Page.enable'); cdp('Page.addScriptToEvaluateOnNewDocument', source='localSt
 cdp('Page.addScriptToEvaluateOnNewDocument', source="window.__errs=[];addEventListener('error',e=>__errs.push(e.message));{const e=console.error;console.error=(...a)=>{__errs.push(String(a[0]));e(...a)}}")
 query = 'qa=1&weather=' + os.environ.get('WEATHER', 'clear') + ('&' + os.environ['QUERY'] if os.environ.get('QUERY') else '')
 goto_url('http://localhost:8000/?' + query)
-until("document.body.classList.contains('summary-mode') || document.body.classList.contains('world-ready')")
-J("document.getElementById('load-experience')?.click()")  # reduced motion opens in summary mode: this is the visitor's own button
 until("document.body.classList.contains('world-ready') && typeof __qaView === 'function'")
 until("!document.body.classList.contains('intro-on') || document.querySelector('[data-intro-skip]')?.disabled === false", 120)
 J("document.querySelector('[data-intro-skip]')?.click()"); time.sleep(2)

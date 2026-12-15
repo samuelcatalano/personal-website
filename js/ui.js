@@ -68,7 +68,7 @@ const recap = (t, route) => { // the return ticket: the route as a strip of stop
   ${reached ? `<p class="recap-reset"><button type="button" class="linkish" data-reset>${t.ui.reset}</button></p>` : ''}`;
 };
 // ponytail: innerHTML from static content.js only
-function sectionHTML(section, t, active, tool = null, route = { seen: new Set(), stamped: new Set(), cities: new Set(), found: new Set() }) {
+export function sectionHTML(section, t, active, tool = null, route = { seen: new Set(), stamped: new Set(), cities: new Set(), found: new Set() }) {
   const seenSet = route.seen;
   const s = t.sections[section], latest = t.stops[stops.findLast(st => st.section === 'journey').id];
   const ext = (href, text, cls = '') => `<a${cls ? ` class="${cls}"` : ''} href="${href}" target="_blank" rel="noopener">${text}</a>`;
@@ -90,14 +90,14 @@ function sectionHTML(section, t, active, tool = null, route = { seen: new Set(),
       <p class="proof">“${s.proof}” <span>${t.recs[0].name}, ${t.recs[0].role}</span></p>
       <details class="profile-more"><summary>${t.ui.more}</summary><p class="tagline">${s.tagline}</p></details>`;
     case 'journey': {
-      const selected = stops[active], c = t.stops[selected.id];
+      const selected = stops[active], c = t.stops[selected.id], nextStop = nextButton(t, seenSet, active), desk = matchMedia('(min-width: 1024px)').matches; // desktop: Next stop sits under the stop card, in view without scrolling the panel
       return `
       <p class="led board" aria-hidden="true"><b>83</b><span class="live"></span></p>
       <h2>${s.title}</h2><p>${s.intro}</p>
-      <section id="career-detail" class="detail current-stop${route.stamped.has(active) ? ' seen' : ''}" data-stop="${active}" aria-labelledby="career-title">
+      <div class="now"><section id="career-detail" class="detail current-stop${route.stamped.has(active) ? ' seen' : ''}" data-stop="${active}" aria-labelledby="career-title">
         <span class="punch" aria-hidden="true"></span>
         <h3 id="career-title">${c.title}</h3><p class="role">${c.role}</p><small>${c.dates} · ${c.place}</small><p>${c.body}</p>
-      </section>
+      </section>${desk ? nextStop : ''}</div>
       <aside class="recent-role"><p class="recent-company">${latest.title}</p><small>${latest.role} · ${latest.dates}</small></aside>
       <ol class="stops">${stops.map((st, i) => {
         if (st.section !== 'journey') return '';
@@ -108,7 +108,7 @@ function sectionHTML(section, t, active, tool = null, route = { seen: new Set(),
           <span class="yr">${yearStack(st, t.ui)}</span><span class="node" aria-hidden="true"></span>${st.brand ? `<span class="mono" style="--c:${st.brand.color}" aria-hidden="true">${st.brand.initials}</span>` : ''}<span class="name">${cityStart ? `<small class="city-label">${c.place}</small>` : ''}${c.title}</span>${visited ? seenMark : ''}</button>
           </li>`;
       }).join('')}</ol>
-      <p class="zones"><span class="z br">${t.ui.zones.br}</span><span class="z uk">${t.ui.zones.uk}</span></p>${journeyLine(t, seenSet)}${nextButton(t, seenSet, active)}`;
+      <p class="zones"><span class="z br">${t.ui.zones.br}</span><span class="z uk">${t.ui.zones.uk}</span></p>${journeyLine(t, seenSet)}${desk ? '' : nextStop}`;
     }
     case 'stack': return `<h2>${s.title}</h2><p>${s.intro}</p><p class="svc-all"><i aria-hidden="true"></i><b>${t.ui.svcAll}</b><small>${t.ui.clock} <time data-london></time></small></p><div class="lines">${stackGroups.map(g => `<div class="line" style="--c:${g.color}"><h3>${s.groups[g.id]}</h3><ul>${g.items.map(x => `<li>${toolStops[x].length ? `<button type="button" class="station" data-tool="${x}"><span>${x}</span><small class="ticket-meta">${ticketMeta(t, x)}</small></button>` : x}</li>`).join('')}</ul></div>`).join('')}</div>`;
     case 'articles': return list(articles, a => `<li>${ext(a.url, `<b>${a.title}</b><small>${s.src} ↗</small>`, 'row')}</li>`, links.medium);
@@ -208,7 +208,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   let bannerTimer, dwellTimer, quickTimer, party = false, lastIdx = -1;
   const paintHide = () => { // one text button for both states: "Hide the interface (H)" while it is on, "Show the interface (H)" while it is off
     const t = i18n[prefs.lang].ui, on = document.body.classList.contains('ui-hidden'), r = document.getElementById('ui-restore'), b = document.querySelector('[data-hide]');
-    r.hidden = false; // the pill stays on every width: "Hide the interface" while the UI is on, "Show the interface" while it is off (H and Options → View City also work)
+    r.hidden = false; // the pill stays on every width: "Hide the interface" while the UI is on, "Show the interface" while it is off (H and Options → Hide the Interface also work)
     r.replaceChildren(on ? t.show : t.hideShort, ' ', Object.assign(document.createElement('kbd'), { textContent: 'H' })); r.setAttribute('aria-pressed', String(on)); b?.setAttribute('aria-pressed', String(on));
   };
   const setHidden = (on) => { // hide the panel and bar to see only the city; the pill (or H / Esc) brings them back
@@ -278,10 +278,11 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     a.querySelectorAll('.nav-count').forEach((el) => el.remove());
     a.insertAdjacentHTML('beforeend', ` <small class="nav-count" aria-hidden="true">${journeySeenCount(seen)}/${journeyTotal}</small>${route.found.size ? ` <small class="nav-count nav-found" aria-hidden="true">★ ${route.found.size}/${FOUND.length}</small>` : ''}`);
   };
-  // the header count, the journey line and Next stop read the same counts: refresh them together whenever a stop is reached
+  // the header count, the journey line and the phone's Next stop read the same counts: refresh them together whenever a stop is reached
   const refreshCounts = () => {
     paintNavCount();
     const line = panel.querySelector('.journey-progress'); if (line) line.outerHTML = journeyLine(i18n[prefs.lang], seen);
+    if (matchMedia('(min-width: 1024px)').matches) return; // on desktop Next stop follows the bus, not the count: a new stop redraws the panel, and replacing the button here would only drop its focus
     const nextEl = panel.querySelector('.next-stop, .next-final'); if (nextEl) nextEl.outerHTML = nextButton(i18n[prefs.lang], seen, active);
   };
   // the bus went through the stops from a to b (a fast scroll can skip some): each career stop on the way counts as visited
@@ -386,8 +387,9 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     const key = ['data-tool', 'data-goto', 'data-nav', 'data-nav-home', 'data-lang', 'data-theme'].find(a => prev?.hasAttribute?.(a));
     const keep = key && [key, prev.getAttribute(key)];
     const panelLinkIndex = panel.contains(prev) && prev.matches('a[href]') ? [...panel.querySelectorAll('a[href]')].indexOf(prev) : -1;
-    const panelCredits = panel.contains(prev) && prev.matches('[data-credits]');
-    const top = panel.dataset.section === st.section && !(st.section === 'journey' && idx !== lastIdx) ? panel.scrollTop : 0;
+    const panelOnly = ['[data-credits]', '[data-next]'].find((s) => panel.contains(prev) && prev.matches(s)); // one of its kind in the panel: the redrawn one takes the focus
+    const pins = st.section === 'journey' && matchMedia('(min-width: 1024px) and (min-height: 680px)').matches; // the same query as .now in style.css
+    const stopChanged = st.section === 'journey' && idx !== lastIdx, top = panel.dataset.section === st.section && (pins || !stopChanged) ? panel.scrollTop : 0;
     const slide = lastIdx >= 0 && idx !== lastIdx && !matchMedia('(prefers-reduced-motion: reduce)').matches, sectionChanged = panel.dataset.section !== st.section, dir = idx >= lastIdx ? 1 : -1;
     lastIdx = idx;
     body.innerHTML = sectionHTML(st.section, t, active, tool, route);
@@ -401,16 +403,22 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     panel.scrollTop = top;
     panel.dataset.section = st.section;
     led(); paintRoute(); // fills the journey board the markup above just replaced
-    // the panel is the only scroller. Tablets keep the selected row in view; on desktop the current stop card stays at the top (scrollTop is reset above), because scrolling the list pushed the card out of view
+    // the panel is the only scroller. Tablets keep the selected row in view; on desktop the stop card and Next stop are pinned (.now in style.css) and the list slides under them until the current row sits in the middle of the room left
     const currentRow = panel.querySelector('.stops .on');
     if (currentRow && matchMedia('(min-width: 768px) and (max-width: 1023px)').matches) currentRow.scrollIntoView({ block: 'nearest' });
+    const pinned = pins ? scrollHint.offsetHeight + panel.querySelector('.now').offsetHeight : 0;
+    panel.style.scrollPaddingTop = pinned ? `${pinned}px` : ''; // a row reached with Tab stops below the pinned card, not under it
+    if (pinned && (stopChanged || sectionChanged)) {
+      const rowTop = currentRow.getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientTop + panel.scrollTop;
+      panel.scrollTo({ top: rowTop - pinned - (panel.clientHeight - pinned - currentRow.offsetHeight) / 2, behavior: slide && !sectionChanged ? 'smooth' : 'auto' });
+    }
     clock();
     if (keep && !prev.isConnected) {
       const focused = document.querySelector(`[${keep[0]}="${keep[1]}"]`);
       focused?.focus({ preventScroll: true }); // only an element the render replaced needs its focus back
-      if (keep[0] === 'data-goto' && matchMedia('(min-width: 1024px)').matches) focused?.scrollIntoView({ block: 'nearest' }); // desktop keeps a keyboard-selected stop visible after the ticket rebuild
+      if (keep[0] === 'data-goto' && desk && !pinned) focused?.scrollIntoView({ block: 'nearest' }); // short desktop windows, where the card is not pinned: a keyboard-selected stop stays visible after the ticket rebuild
     } else if (!sectionChanged && panelLinkIndex >= 0) panel.querySelectorAll('a[href]')[panelLinkIndex]?.focus({ preventScroll: true });
-    else if (!sectionChanged && panelCredits) panel.querySelector('[data-credits]')?.focus({ preventScroll: true });
+    else if (!sectionChanged && panelOnly) panel.querySelector(panelOnly)?.focus({ preventScroll: true });
     onFocusStop(litFor(document.activeElement)); // a re-rendered list loses its hover: only a focused stop or tool stays lit
     const c = t.stops[st.id];
     announce.textContent =(c ? `${st.year} ${c.title}` : t.sections[st.section].title) + `, ${t.ui.cities[city]}` + (notes.rain ? `, ${t.ui.led.rain}` : '');

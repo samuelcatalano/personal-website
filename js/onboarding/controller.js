@@ -17,7 +17,7 @@ export function createOnboarding({ search = location.search } = {}) {
   let saved = loadState(storage, parseMode(search) ?? (reloaded ? 'force' : null)), machine = idle, watcher = null, before = null, advanceTimer = 0, tipTimer = 0, lastTip = 0, tipId = '', interrupted = '';
   const persist = (patch = {}) => { saved = { ...saved, ...patch }; saveState(storage, saved); };
   const ui = () => (document.documentElement.lang.startsWith('pt') ? i18n.pt : i18n.en).ui.onboarding;
-  const eligible = () => desktop() && !document.body.classList.contains('summary-mode') && !document.body.classList.contains('no-webgl');
+  const eligible = () => desktop() && !document.body.classList.contains('no-webgl');
   const introOn = () => document.body.classList.contains('intro-on');
   const overlay = createOverlay({
     onNext: () => send({ type: 'next' }), onBack: () => send({ type: 'back' }), onSkip: () => send({ type: 'dismiss' }),

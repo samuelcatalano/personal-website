@@ -14,6 +14,11 @@ export const careerLabel = (st, t) => `${yearText(st, t.ui)} ${st.id === 'glasgo
 export const yearLabels = (journey, ui) => journey.map((st, i) => (i && st.year === journey[i - 1].year ? '' : yearStack(st, ui)));
 // Loading keeps the final 1% for the renderable first scene becoming ready.
 export const progressValue = ({ ratio = 0 }) => Math.min(99, Math.max(0, Math.round(ratio * 99)));
+// "Setting the scene · 43%". A step is already a verb phrase, so "Loading" goes only before the city name.
+export const loadingLine = (ui, stage, percent) => {
+  const step = ui.intro.stages[stage]?.replace(/…$/, '');
+  return step ? `${step} · ${percent}%` : ui.intro.loadingProgress.replace('{stage}', ui.cities.sp).replace('{percent}', percent);
+};
 // Ticket barcode: bars drawn from the ticket number (same bars every visit). Decoration only; the number beside it is the real text.
 export const barcode = (seed) => {
   let s = [...seed].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 2147483647, 7), x = 0, d = '';
@@ -31,7 +36,7 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
   const nodesEl = root.querySelector('.nodes'), ledsEl = root.querySelector('.leds');
   const statusEl = root.querySelector('.status'), statusText = root.querySelector('#intro-status-text'), announcer = root.querySelector('#intro-status-announcement');
   const skip = root.querySelector('[data-intro-skip]');
-  const choices = [...root.querySelectorAll('[data-onb-choice]')], choiceNote = root.querySelector('.intro-choice-note'), hasChoice = () => !root.querySelector('.intro-guide-choice').hidden; // the boarding choice replaces the Start button on a first visit
+  const choices = [...root.querySelectorAll('[data-onb-choice]')], hasChoice = () => !root.querySelector('.intro-guide-choice').hidden; // the boarding choice replaces the Start button on a first visit
   const road = root.querySelector('.road'), stamp = root.querySelector('.intro-ticket-stamp'), stub = root.querySelector('.intro-stub');
   const stageEl = root.querySelector('.intro-stage'), tipEl = root.querySelector('#intro-tip');
   const previewStops = [...root.querySelectorAll('[data-preview-stop]')];
@@ -54,6 +59,7 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
     stamp.textContent = returning ? tt.ui.intro.ticketReturn : tt.ui.intro.ticket; stamp.dataset.i18n = returning ? 'intro.ticketReturn' : 'intro.ticket';
     road.setAttribute('aria-label', tt.ui.intro.routeLabel);
     root.querySelector('.intro-profile').setAttribute('aria-label', tt.ui.intro.direct);
+    yearLabels(JOURNEY, tt.ui).forEach((year, i) => { if (year) nodes[i].firstElementChild.innerHTML = year; }); // "now" under the current job
   };
   const paintTip = () => { const tips = t().ui.intro.tips; tipEl.textContent = tips[tipIndex % tips.length]; };
   const nextTip = () => { tipEl.classList.add('swap'); setTimeout(() => { tipIndex++; paintTip(); tipEl.classList.remove('swap'); }, 350); }; // fade out, swap the text, fade in
@@ -66,7 +72,7 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
   tipEl.addEventListener('pointerleave', () => { tipHovered = false; updateTipTimer(); });
   tipEl.addEventListener('focus', () => { tipFocused = true; updateTipTimer(); });
   tipEl.addEventListener('blur', () => { tipFocused = false; updateTipTimer(); });
-  const onLang = () => { if (active) { paintStatic(); paintTip(); paintProgress(); render(); } };
+  const onLang = () => { if (active) { lastAnnouncedStage = ''; paintStatic(); paintTip(); paintProgress(); render(); } };
   const paintBlind = () => {
     const tt = t(), city = { sp: 'sp', london: 'ldn', glasgow: 'gla' }[root.dataset.preview || 'sp'];
     let label = tt.ui.cities[city];
@@ -100,11 +106,10 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
       announcer.textContent = ready ? ui.intro.loaded : stageText || loadingLabel;
       lastAnnouncedStage = nextAnnouncement;
     }
-    stageEl.textContent = ready ? '' : stageText;
+    stageEl.textContent = ready ? '' : hasChoice() ? loadingLine(ui, stage, value) : stageText; // the boarding choice has no Start button to carry the percentage
     if (!bellTimer) skip.textContent = ready ? ui.intro.start : loadingLabel;
     skip.setAttribute('aria-disabled', String(!ready));
     for (const c of choices) c.setAttribute('aria-disabled', String(!ready));
-    choiceNote.textContent = ready ? '' : loadingLabel;
     autoTarget = 0; // the timeline stays neutral until the visitor starts the journey
     if (!interacted && !raf) raf = requestAnimationFrame(glide);
   };
