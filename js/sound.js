@@ -1,4 +1,4 @@
-// The intro's two synthesized sounds (no audio files). Only ever called from a click or tap, so autoplay rules allow them.
+// The intro's synthesized sounds use the boarding gesture to start audio.
 // They play on the shared engine's direct output (js/audio/engine.js) whatever the Sound toggle says, and stop for good when the intro closes.
 import { audio, enabled, release, tone, noiseBuffer } from './audio/engine.js';
 let released = false;
@@ -8,6 +8,26 @@ const BELL = [[1568, 1], [2352, 0.33]];
 export const ding = () => {
   if (released) return;
   try { const a = audio(); if (a) tone(a.c, a.direct, BELL, { decay: 1.1 }); } catch { /* no audio available */ }
+};
+// Short, irregular pulses suggest paper separating along the perforation.
+export const tearPaper = () => {
+  if (released) return;
+  try {
+    const a = audio(); if (!a) return;
+    const c = a.c, t = c.currentTime, src = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain();
+    src.buffer = noiseBuffer(c);
+    filter.type = 'bandpass'; filter.Q.value = 0.65;
+    filter.frequency.setValueAtTime(3200, t);
+    filter.frequency.exponentialRampToValueAtTime(1450, t + 0.29);
+    for (const [offset, peak] of [[0, .16], [.039, .10], [.086, .13], [.141, .075], [.207, .105], [.274, .08]]) {
+      gain.gain.setValueAtTime(.003, t + offset);
+      gain.gain.exponentialRampToValueAtTime(peak, t + offset + .004);
+      gain.gain.exponentialRampToValueAtTime(.003, t + offset + .026);
+    }
+    gain.gain.exponentialRampToValueAtTime(.0001, t + .34);
+    src.connect(filter).connect(gain).connect(a.direct);
+    src.start(t, Math.random(), .34);
+  } catch { /* no audio available */ }
 };
 // The same bell when the bus comes to rest at a stop. It runs through the UI bus, so the Sound toggle governs it; `ding` stays intro-only.
 export const arrivalDing = () => {

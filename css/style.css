@@ -181,17 +181,20 @@ html:has(#intro[open]:not(.opening)) { scrollbar-width: none; }
    The paper is the ::before (static grain, drawn once), so the notches are cut with a mask while the card keeps its own shadow and leans toward the cursor. */
 .intro-card {
   --stub: 292px; --notch: 11px;
+  --ticket-paper:
+    linear-gradient(var(--ticket-red), var(--ticket-red)) top / 100% 5px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .33 0 0 0 0 .22 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(0deg, transparent 0 3px, #917a5705 3px 4px), var(--ticket);
+  --ticket-notches: radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 0, #0000 97%, #000),
+    radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 100%, #0000 97%, #000);
   position: relative; width: min(1040px, 100%); flex: none; display: grid; grid-template-columns: minmax(0, 1fr) var(--stub); margin: auto;
   transform: perspective(1500px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .4s ease-out;
   filter: drop-shadow(0 1px 2px #20160f40) drop-shadow(0 24px 38px #20160f45);
 }
 .intro-card::before {
   content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 3px;
-  background:
-    linear-gradient(var(--ticket-red), var(--ticket-red)) top / 100% 5px no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .33 0 0 0 0 .22 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(0deg, transparent 0 3px, #917a5705 3px 4px), var(--ticket);
-  -webkit-mask: radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 0, #0000 97%, #000), radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 100%, #0000 97%, #000);
+  background: var(--ticket-paper);
+  -webkit-mask: var(--ticket-notches);
   -webkit-mask-composite: source-in; mask-composite: intersect;
 }
 .intro-main { display: grid; align-content: start; gap: 16px; min-width: 0; padding: 34px 36px 26px; }

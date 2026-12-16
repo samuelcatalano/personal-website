@@ -5,6 +5,10 @@ import time
 mobile = False  # mobile path paused; see CLAUDE.md
 board = not mobile or os.environ.get('BOARD') == '1'
 out = os.environ.get('OUT')
+choice = os.environ.get('BOARD_CHOICE', 'explore')
+assert choice in ('guide', 'explore', 'start')
+detaches = not mobile and choice != 'start'
+action = f'[data-onb-choice={choice}]' if detaches else '[data-intro-skip]'
 
 def arrow(key, code, count=1):
     for _ in range(count):
@@ -49,7 +53,9 @@ try:
       const logError = console.error;
       console.error = (...args) => { __introErrors.push(args.join(' ')); logError(...args); };
     """ % ('pt' if mobile else 'en', 'night' if mobile else 'day'))
-    goto_url(os.environ.get('URL', 'http://localhost:8000/'))
+    url = os.environ.get('URL', 'http://localhost:8000/')
+    separator = '&' if '?' in url else '?'
+    goto_url(f"{url}{separator}onboarding={'force' if detaches else 'skip'}")
     for _ in range(80):
         if js("!!document.querySelector('#intro[open]') || document.body?.classList.contains('no-webgl')"): break
         time.sleep(.25)
@@ -82,7 +88,7 @@ try:
     assert js("getComputedStyle(document.querySelector('.route-vehicle .mini')).display !== 'none'")
     assert js("getComputedStyle(document.querySelector('.route-vehicle .bus')).display === 'none'")
     assert js("document.querySelectorAll('#intro .actions button').length === 1 && !!document.querySelector('#intro .intro-lang')"), 'The intro has one action button; the language toggle is separate'
-    assert js("document.querySelector('[data-intro-skip]').getBoundingClientRect().height >= 44")
+    assert js(f"document.querySelector('{action}').getBoundingClientRect().height >= 44")
     assert js("document.querySelector('[data-intro-skip]').textContent.length > 3")  # progress label while loading, the call to start afterwards
     if not mobile: assert js("document.querySelectorAll('#intro-hint kbd').length === 2"), 'The arrows are drawn as key caps'
     assert js("document.querySelector('.intro-card').getBoundingClientRect().right <= innerWidth")
@@ -122,12 +128,13 @@ try:
         drive_to('ArrowLeft', 37, 'move')
         drive_to('ArrowLeft', 37, 'puc')
         assert js("document.querySelector('#intro').dataset.dir === 'up'")
-    alignment = js("""(() => {
-      const stub = document.querySelector('.intro-side').getBoundingClientRect(); // the boarding pass keeps the action on its tear-off stub
-      const skip = document.querySelector('[data-intro-skip]').getBoundingClientRect();
-      return { delta: stub.x + stub.width / 2 - skip.x - skip.width / 2, stub: [stub.x, stub.width], skip: [skip.x, skip.width] };
-    })()""")
-    assert abs(alignment['delta']) < 1, f'Skip should be centered in the ticket stub: {alignment}'
+    if not detaches:
+        alignment = js("""(() => {
+          const stub = document.querySelector('.intro-side').getBoundingClientRect(); // the boarding pass keeps the action on its tear-off stub
+          const skip = document.querySelector('[data-intro-skip]').getBoundingClientRect();
+          return { delta: stub.x + stub.width / 2 - skip.x - skip.width / 2, stub: [stub.x, stub.width], skip: [skip.x, skip.width] };
+        })()""")
+        assert abs(alignment['delta']) < 1, f'Skip should be centered in the ticket stub: {alignment}'
     if not js("document.body.classList.contains('world-settled')"):
         assert js("document.querySelector('[data-intro-skip]').disabled"), 'Skip stays disabled until the whole city has loaded'
     for _ in range(240):
@@ -141,43 +148,95 @@ try:
     if mobile:
         js("document.querySelector('[data-intro-skip]').click()")
     else:
-        js("""(() => {
-          const intro=document.querySelector('#intro');window.__boardingFrames=[];
-          function frame(){
-            if(intro.classList.contains('opening')){
-              __boardingFrames.push({ticket:getComputedStyle(intro.querySelector('.intro-card')).visibility,backdrop:getComputedStyle(intro,'::backdrop').backgroundColor});  // the ticket cuts straight to the opening's black (js/opening.js)
-            }
-            if(intro.open)requestAnimationFrame(frame);
-          }
-          requestAnimationFrame(frame);
+        cdp('Page.bringToFront')
+        cdp('Emulation.setFocusEmulationEnabled', enabled=True)
+        x, y = js("""(() => {
+          const rect = document.querySelector('.intro-side').getBoundingClientRect();
+          return [rect.left + 14, rect.top + 24];
         })()""")
-        js("document.querySelector('[data-intro-skip]').focus()")
-        cdp('Input.dispatchKeyEvent', type='keyDown', key=' ', code='Space', windowsVirtualKeyCode=32)
-        cdp('Input.dispatchKeyEvent', type='keyUp', key=' ', code='Space', windowsVirtualKeyCode=32)
+        cdp('Input.dispatchMouseEvent', type='mousePressed', x=x, y=y, button='left', buttons=1, clickCount=1)
+        cdp('Input.dispatchMouseEvent', type='mouseMoved', x=x + 90, y=y, button='left', buttons=1)
+        cdp('Input.dispatchMouseEvent', type='mouseReleased', x=x + 90, y=y, button='left', buttons=0, clickCount=1)
+        assert js("""(() => {
+          const intro = document.querySelector('#intro');
+          return intro.open && !intro.dataset.started && !intro.querySelector('.intro-peeling') &&
+            getComputedStyle(intro.querySelector('.intro-side')).transform === 'none';
+        })()"""), 'Dragging the stub neither moves it nor starts boarding'
+        js("""(() => {
+          const intro = document.querySelector('#intro');
+          const card = intro.querySelector('.intro-card');
+          const paper = card.querySelector('.intro-side');
+          const transitions = [];
+          paper.addEventListener('transitionrun', event => {
+            if (event.target === paper && card.classList.contains('intro-peeling')) transitions.push(event.propertyName);
+          });
+          window.__boardingCut = null;
+          const observer = new MutationObserver(() => {
+            if (!intro.classList.contains('cinema')) return;
+            window.__boardingCut = {
+              ticket: getComputedStyle(intro.querySelector('.intro-card')).visibility,
+              backdrop: getComputedStyle(intro, '::backdrop').backgroundColor,
+              released: transitions.includes('transform') && transitions.includes('opacity'),
+              filter: getComputedStyle(paper).filter
+            };
+            observer.disconnect();
+          });
+          observer.observe(intro, { attributes: true, attributeFilter: ['class'] });
+        })()""")
+        if detaches:
+            x, y = js(f"""(() => {{
+              const rect = document.querySelector('{action}').getBoundingClientRect();
+              return [rect.x + rect.width / 2, rect.y + rect.height / 2];
+            }})()""")
+            click_at_xy(x, y)
+        else:
+            js("document.querySelector('[data-intro-skip]').focus()")
+            cdp('Input.dispatchKeyEvent', type='keyDown', key=' ', code='Space', windowsVirtualKeyCode=32)
+            cdp('Input.dispatchKeyEvent', type='keyUp', key=' ', code='Space', windowsVirtualKeyCode=32)
     if board:
         if not mobile:
-            assert js("""(() => {
-              const intro = document.querySelector('#intro');
-              return intro.classList.contains('bell') && !intro.classList.contains('opening') &&
-                intro.querySelector('.dest .cur').textContent === 'STOP REQUESTED';
-            })()"""), 'Show the stop request before opening the glass panels'
-            for _ in range(45):
+            if detaches:
+                assert js("""(() => {
+                  const intro = document.querySelector('#intro');
+                  const card = intro.querySelector('.intro-card');
+                  const paper = card.querySelector('.intro-side');
+                  const style = getComputedStyle(paper);
+                  return !intro.classList.contains('bell') && !intro.classList.contains('opening') &&
+                    card.classList.contains('intro-peeling') && card.querySelectorAll('.intro-side').length === 1 &&
+                    style.filter === 'none' && style.transitionDuration === '0.7s, 0.52s' &&
+                    style.transitionDelay === '0s, 0.18s' &&
+                    getComputedStyle(card.querySelector('.intro-boarded-stamp')).display === 'block';
+                })()"""), 'The stub moves for 700 ms and fades after the motion starts'
+                assert js("document.querySelector('#intro').dataset.choice") == choice
+            else:
+                assert js("!document.querySelector('.intro-peeling') && !document.querySelector('#intro').dataset.choice"), 'Start keeps the stub attached'
+            assert js(opaque_ticket_background), 'The atlas stays behind the ticket as it separates'
+            for _ in range(120):
                 if js("document.querySelector('#intro').classList.contains('opening')"): break
                 time.sleep(.03)
+            assert js("document.querySelector('#intro').classList.contains('opening')"), 'The opening follows the stub animation'
             assert js("document.querySelectorAll('#intro .intro-card > .door').length === 2")
             for _ in range(300):  # the film opening runs ~6.4 s inside the dialog before it closes
-                if not js("document.querySelector('#intro').open"): break
+                open_now, hidden = js("[document.querySelector('#intro').open, document.hidden]")
+                if not open_now: break
+                if hidden: cdp('Page.bringToFront')  # Chrome suspends the film's animation frames in a hidden tab.
                 time.sleep(.04)
-            assert js("__boardingFrames.length>0&&__boardingFrames[0].ticket==='hidden'&&__boardingFrames[0].backdrop==='rgb(10, 8, 7)'"), 'The opening cuts straight to black: no glass panels, no dimming city'
-    assert js("!document.querySelector('#intro').open && !document.body.classList.contains('no-webgl')")
+            cut = js("window.__boardingCut")
+            assert cut == {'ticket': 'hidden', 'backdrop': 'rgb(10, 8, 7)', 'released': detaches, 'filter': 'none'}, cut
+    assert js("!document.querySelector('#intro').open && !document.body.classList.contains('no-webgl')"), js(
+        "[document.visibilityState, document.querySelector('#intro').className, document.body.className]"
+    )
     assert js("!document.querySelector('#journey-hint')"), 'The scene does not repeat the scroll instructions from the loading intro'
     if not board:
         for _ in range(120):
             if js("document.body.classList.contains('world-ready')"): break
             time.sleep(.25)
         assert js("document.body.classList.contains('world-ready')")
-    assert js("document.activeElement.matches('#panel :is(h1, h2)')")
+    assert js("""(() => {
+      const guide = document.querySelector('.ob[data-kind="step"]:not([hidden]) .ob-card:not([hidden])');
+      return guide ? guide.contains(document.activeElement) : document.activeElement.matches('#panel :is(h1, h2)');
+    })()"""), js("document.activeElement.outerHTML.slice(0, 220)")
     assert js("window.__introErrors.length === 0"), js("window.__introErrors")
-    print('intro passed', 'mobile / PT' if mobile else 'desktop / EN', 'ready Skip' if board else 'early Skip')
+    print('intro passed', 'mobile / PT' if mobile else 'desktop / EN', choice if board else 'early Skip')
 finally:
     cdp('Target.closeTarget', targetId=tab_id)

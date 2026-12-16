@@ -1,4 +1,4 @@
-import { ding, hiss, releaseSounds } from './sound.js';
+import { ding, hiss, releaseSounds, tearPaper } from './sound.js';
 import { stops, i18n, yearText, yearStack, links } from './content.js';
 import { introState, hasVisited } from './intro-state.js';
 // Intro shown on every load. A toy bus follows the scroll wheel (or swipe, or arrow keys) along a miniature of the career line while the 3D world loads;
@@ -27,11 +27,14 @@ export const barcode = (seed) => {
 };
 const KEY_DY = { ArrowRight: 35, ArrowLeft: -35, PageDown: 240, PageUp: -240, ' ': 240 }; // right drives forward, left goes back
 const LEDS = 48;
+const BOARDING_MS = 900;
 // opening({ returning, reduced }): optional, plays the film-style opening inside this dialog after Start (js/opening.js) and resolves when it is over
 export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onClose = () => {}, opening = null } = {}) {
-  let soundsPlayed = false; // the bell and the door hiss belong to the first Skip only, never again
+  let soundsPlayed = false; // boarding sounds play once
   let p = 0, auto = 0, autoTarget = 0, raf = 0, previewUrls = [], active = false, interacted = false, previewed = false, boarding = false, returning = false, blindStep = 0, shown = 0, tipIndex = 0, lastAnnouncedStage = '', bellTimer, blindTimer, tipTimer, unsubscribe;
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+  const reduced = motionPreference.matches;
+  const card = root.querySelector('.intro-card');
   const map = root.querySelector('.intro-map'), cur = root.querySelector('.dest .cur');
   const nodesEl = root.querySelector('.nodes'), ledsEl = root.querySelector('.leds');
   const statusEl = root.querySelector('.status'), statusText = root.querySelector('#intro-status-text'), announcer = root.querySelector('#intro-status-announcement');
@@ -74,6 +77,7 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
   tipEl.addEventListener('blur', () => { tipFocused = false; updateTipTimer(); });
   const onLang = () => { if (active) { lastAnnouncedStage = ''; paintStatic(); paintTip(); paintProgress(); render(); } };
   const paintBlind = () => {
+    if (card.classList.contains('intro-peeling')) return;
     const tt = t(), city = { sp: 'sp', london: 'ldn', glasgow: 'gla' }[root.dataset.preview || 'sp'];
     let label = tt.ui.cities[city];
     if (bellTimer) label = tt.ui.led.stop;
@@ -143,11 +147,16 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
     if (!active) return;
     active = false;
     clearTimeout(bellTimer); clearInterval(blindTimer); clearInterval(tipTimer);
+    if (card.classList.contains('intro-peeling')) {
+      card.classList.remove('intro-peeling');
+      card.style.removeProperty('transform');
+      card.style.removeProperty('--intro-ticket-width');
+    }
     for (const u of previewUrls) setTimeout(() => URL.revokeObjectURL(u), 1500);
     unsubscribe();
     document.removeEventListener('keydown', onKey); document.removeEventListener('langchange', onLang);
     const close = () => {
-      releaseSounds(); // the bell and the hiss end with the intro: the audio context is closed
+      releaseSounds(); // stop the intro-only sounds when the ticket closes
       root.close();
       document.body.classList.remove('intro-on'); document.body.classList.add('intro-arrive');
       const heading = document.querySelector('#panel :is(h1, h2)');
@@ -214,25 +223,40 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
     step((lastY - y) * 1.6 + (x - lastX) * 1.6); // swipe up or drag right both drive forward
     lastY = y; lastX = x;
   }, { passive: true });
-  for (const c of choices) c.addEventListener('click', () => { if (!active || bellTimer || !isReady()) return; root.dataset.choice = c.dataset.onbChoice; skip.click(); }); // a choice boards the bus: it is Start the Journey with a preference
-  skip.addEventListener('click', () => {
+  const board = (choice) => {
     if (!active || bellTimer || !isReady()) return;
+    const cinematic = opening && matchMedia('(min-width: 1024px)').matches;
+    const peel = choice && cinematic && !motionPreference.matches;
+    if (choice) root.dataset.choice = choice;
+    if (peel) {
+      clearInterval(tipTimer);
+      card.style.transform = getComputedStyle(card).transform;
+      card.style.setProperty('--intro-ticket-width', `${card.offsetWidth}px`);
+      card.classList.add('intro-peeling');
+    }
     introState.started();
     root.dataset.started = 'true';
     document.body.classList.add('journey-started');
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { onBoard(); dismiss({ reveal: true }); return; } // no bell, no doors: the opening (if any) is a plain fade
-    bellTimer = setTimeout(() => dismiss({ reveal: true }), 900);
+    if (motionPreference.matches) { onBoard(); dismiss({ reveal: true }); return; } // no bell, no doors: the opening (if any) is a plain fade
+    bellTimer = setTimeout(() => dismiss({ reveal: true }), BOARDING_MS);
     onDrive(null); // let the camera return while the opaque intro is still visible
-    root.classList.add('bell');
-    const clock = new Intl.DateTimeFormat(document.documentElement.lang.startsWith('pt') ? 'pt-BR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date());
-    stub.querySelector('.intro-validated').textContent = t().ui.intro.validated.replace('{time}', clock); // the ticket is validated: a punched hole and the visitor's own time
-    stub.insertAdjacentHTML('beforeend', '<i class="punch fresh" aria-hidden="true"></i>');
+    if (!cinematic) {
+      root.classList.add('bell');
+      const clock = new Intl.DateTimeFormat(document.documentElement.lang.startsWith('pt') ? 'pt-BR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date());
+      stub.querySelector('.intro-validated').textContent = t().ui.intro.validated.replace('{time}', clock);
+      stub.insertAdjacentHTML('beforeend', '<i class="punch fresh" aria-hidden="true"></i>');
+      paintBlind();
+    }
     onBoard(); // the conductor's "calling at" line
-    paintBlind();
-    if (!soundsPlayed) { soundsPlayed = 'bell'; ding(); }
+    if (!soundsPlayed) {
+      soundsPlayed = peel ? 'tear' : 'bell';
+      if (peel) tearPaper(); else ding();
+    }
     skip.disabled = true; skip.setAttribute('aria-disabled', 'true'); // a second click cannot ring it again
     navigator.vibrate?.(40);
-  });
+  };
+  for (const button of choices) button.addEventListener('click', () => board(button.dataset.onbChoice));
+  skip.addEventListener('click', () => board());
   root.querySelector('[data-intro-direct]').addEventListener('click', () => { if (active && !bellTimer) { dismiss(); if (matchMedia('(min-width: 1024px)').matches) document.querySelector('.profile-more')?.setAttribute('open', ''); } }); // desktop: the summary opens already expanded // recruiters: straight to the HTML profile, no waiting for the city
   root.addEventListener('cancel', e => { e.preventDefault(); if (isReady()) dismiss(); }); // Esc waits for the first renderable scene
   return {
@@ -248,10 +272,15 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
       root.querySelector('.intro-barcode').innerHTML = barcode('0083');
       root.querySelectorAll('[data-link]').forEach((a) => { a.href = links[a.dataset.link]; });
       if (!reduced && matchMedia('(pointer: fine)').matches) { // the ticket leans a few degrees toward the cursor, like a card held in the hand
-        const card = root.querySelector('.intro-card'); let tilt = 0;
+        let tilt = 0;
         root.addEventListener('pointermove', (e) => {
           if (tilt || dragX !== null || bellTimer) return;
-          tilt = requestAnimationFrame(() => { tilt = 0; card.style.setProperty('--ry', `${((e.clientX / innerWidth) - .5) * 5}deg`); card.style.setProperty('--rx', `${(.5 - (e.clientY / innerHeight)) * 3}deg`); });
+          tilt = requestAnimationFrame(() => {
+            tilt = 0;
+            if (bellTimer) return;
+            card.style.setProperty('--ry', `${((e.clientX / innerWidth) - .5) * 5}deg`);
+            card.style.setProperty('--rx', `${(.5 - (e.clientY / innerHeight)) * 3}deg`);
+          });
         });
       }
       if (!reduced) blindTimer = setInterval(() => { if (active && !isReady() && !previewed && !interacted && !bellTimer) { blindStep++; paintBlind(); } }, 2600); // departure board flavour is independent of the actual loading status
