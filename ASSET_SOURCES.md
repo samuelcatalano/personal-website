@@ -156,6 +156,11 @@ Owner authorized removing solid black portal backgrounds on Tower Bridge and Cat
 
 The original sound system is procedural. Most sounds (rain, wind, thunder, city beds, bus engine, passing cars, horns, boat horn, plane, crowd murmur, footsteps, birds, gulls, crickets, Big Ben and Glasgow bells, UI clicks, camera shutter) are synthesized at runtime with native Web Audio in `js/audio/`. Those synthesized voices require no external attribution. Recorded assets are listed below.
 
+### Cadu announcements in Brazilian Portuguese
+
+- Shipped: `assets/audio/cadu/*.mp3`, mono at 24 kHz and 64 kbps with a −19 LUFS target. Generated offline from the Portuguese copy in `js/content.js` using [Piper Cadu Medium](https://huggingface.co/rhasspy/piper-voices/blob/main/pt/pt_BR/cadu/medium/MODEL_CARD). The model card credits the [OHF Voice Datasets](https://github.com/OHF-Voice/voice-datasets) and the `rdh` base model under CC0.
+- To regenerate with the Cadu model and its adjacent configuration file, run `uv run --no-project --with piper-tts==1.9.2 python tools/audio/bake_narration.py /path/to/pt_BR-cadu-medium.onnx`.
+
 
 ### Original botanical vegetation — 2026-11-14
 

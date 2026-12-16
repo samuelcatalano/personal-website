@@ -1,6 +1,7 @@
 // Sound driver: about ten times a second it reads where the bus is, asks audioState for the mix and moves the voices there.
 // Loaded only when sound is first turned on. It reads the route, the mood and the theme; it never writes to the scene.
 import { audio, enabled, hold, BUSES } from './engine.js';
+import { isAnnouncing } from '../announce.js';
 import { audioState, near, fires, thunder, createDoor, createToll, BUS, VOICE_CAP as CAP, FULL_SPEED } from './state.js';
 import { createKit } from './kit.js';
 import { createHero } from './voices/hero.js';
@@ -52,7 +53,7 @@ export function createSound({ stops, marks, progress, night, world, music = () =
       const t = a.c.currentTime;
       if (kit) {
         kit.space(st, t);
-        const duck = Math.max(globalThis.speechSynthesis?.speaking ? 1 : 0, Math.min(1, st.stadium * 4)); // the announcer and the Wembley crowd come first
+        const duck = Math.max(isAnnouncing() ? 1 : 0, Math.min(1, st.stadium * 4)); // the announcer and the Wembley crowd come first
         score.update({ on: music(), w: { sp: m.rs, ldn: m.rl, gla: m.rg }, move: Math.min(1, speed / FULL_SPEED), night: nightK, duck });
       }
       a.outside.frequency.setTargetAtTime(st.outsideCut, t, 0.15);

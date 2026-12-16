@@ -4,7 +4,7 @@
 export const BUSES = ['ambience', 'weather', 'traffic', 'vehicles', 'people', 'landmarks', 'ui'];
 export const MASTER = 1.2; // net of the compressor's automatic make-up gain; the loudest reference scene peaks near -2.5 dBFS (limit -1) in tests/audio.browser.py
 let ac = null, graph = null, on = false, noise = null, held = false;
-// The veil holds the mix silent behind the intro ticket (sound on or not); the opening lifts it so the city fades in on black.
+// The veil holds the site mix silent until the intro dialog closes. Ticket cues use the direct output.
 let veil = 1;
 export function setVeil(v, seconds = 0) {
   veil = v;

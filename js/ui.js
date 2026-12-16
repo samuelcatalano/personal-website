@@ -10,6 +10,7 @@ export function loadPrefs(storage, env = {}) {
 export function savePref(storage, key, value) { try { storage?.setItem(key, value); } catch { /* storage blocked */ } }
 const store = () => { try { return localStorage; } catch { return undefined; } };
 import { speak, hush, voiceSupported, hasVoice, whenDone } from './announce.js';
+import { announcementLines, greetingCue } from './announcement-lines.js';
 import { arrivalDing } from './sound.js';
 import { QUICK_TOUR_S } from './autoride.js';
 import { tripState } from './scroll.js';
@@ -134,14 +135,14 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
   let shown = null; // { section, i } on screen: behind `active` only while a transition is about to draw it
   const options = document.querySelector('[data-options]');
   const closeOptions = () => options.setAttribute('aria-expanded', 'false');
-  let renderedLang = null, greeting = false; // greeting: the "calling at" line is still being read, so the first arrival waits for it
+  let renderedLang = null, greeting = null; // the first arrival waits for the conductor's greeting
   let active = -1, tool = null; // tool: the stack station whose journey stops are highlighted
-  // Spoken announcements: on unless the visitor turned them off (remembered on this device); the button hides where the browser has no speech synthesis.
+  // Spoken announcements: on unless the visitor turned them off (remembered on this device).
   // ponytail: browsers only let a page speak after the visitor's first click or key press, so the first stops before that stay silent.
-  let voiceOn = voiceSupported();
+  let voiceOn = true;
   try { if (localStorage.getItem('voice') === 'off') voiceOn = false; } catch { /* storage blocked */ }
   const voiceBtn = document.querySelector('[data-voice]');
-  if (voiceBtn) { voiceBtn.hidden = !voiceSupported(); voiceBtn.setAttribute('aria-pressed', String(voiceOn)); }
+  if (voiceBtn) voiceBtn.setAttribute('aria-pressed', String(voiceOn));
   // After dark the 83 runs as the N83, like London's night buses: the blinds, the arrival banner and the postcard caption all follow the theme.
   const routeNo = () => (prefs.theme === 'night' ? 'N83' : '83');
   const paintRoute = () => { for (const b of document.querySelectorAll('.led b')) b.textContent = routeNo(); };
@@ -225,24 +226,30 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     b.innerHTML = `<i class="num">${stamped ? '✓' : routeNo()}</i><span class="txt"><small>${label}</small><b>${name}</b></span>`; b.classList.toggle('stamped', stamped); b.classList.add('show');
     clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove('show'), 2400);
   };
-  const talk = (text) => speak(text, prefs.lang, prefs.theme === 'night' ? 0.85 : 0.95); // the N83 drives slower and quieter than the day bus
+  const talk = (cue) => speak(cue, prefs.lang, prefs.theme === 'night' ? 0.85 : 0.95); // the N83 drives slower at night
+  const queueDepartureLine = (say) => {
+    const pending = (greeting ?? whenDone()).then(say).then(whenDone);
+    greeting = pending;
+    pending.then(() => { if (greeting === pending) greeting = null; });
+  };
+  const afterGreeting = (say) => {
+    if (greeting) greeting.then(() => afterGreeting(say));
+    else say();
+  };
   // When the rain starts the conductor says so once (not while the intro is up, and not more than once a minute).
   let lastRain = 0;
   const rainLine = () => {
     if (!voiceOn || !introDone || document.body.classList.contains('intro-on') || Date.now() - lastRain < 60000) return;
     lastRain = Date.now();
-    whenDone().then(() => talk(i18n[prefs.lang].ui.speakRain));
+    whenDone().then(() => afterGreeting(() => { if (voiceOn) talk('rain'); }));
   };
   // What the bus says on a confirmed stop: the plain arrival, a change at the two moves, the terminus, or (auto-ride on) the role and dates as well.
-  const announceLine = (idx) => {
-    const st = stops[idx], L = i18n[prefs.lang], t = L.ui;
-    if (st.section === 'contact') return prefs.theme === 'night' ? t.speakEndNight : t.speakEnd;
+  const announceCue = (idx) => {
+    const st = stops[idx];
+    if (st.section === 'contact') return prefs.theme === 'night' ? 'end-night' : 'end';
     if (st.section !== 'journey') return null;
-    const c = L.stops[st.id], change = st.id === 'move' || st.id === 'glasgow' ? ` ${t.speakChange.replace('{place}', c.place)}` : '';
-    if (document.querySelector('[data-auto]')?.getAttribute('aria-pressed') === 'true') {
-      return t.speakTour.replace('{title}', c.title).replace('{role}', c.role).replace('{dates}', c.dates.replace(/\s[–-]\s/, ` ${t.dateTo} `)) + change;
-    }
-    return t.speak.replace('{title}', c.title) + change;
+    const guided = document.querySelector('[data-auto]')?.getAttribute('aria-pressed') === 'true';
+    return `${guided ? 'tour' : 'stop'}-${st.id}`;
   };
   const markVisitedRow = (idx) => {
     const button = panel.querySelector(`[data-goto="${idx}"]`);
@@ -255,8 +262,11 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     if (document.body.classList.contains('intro-on')) return; // nothing runs while the intro is up, even a timer armed before it opened // the bus has stayed on a stop: speak it, punch its ticket, stamp a new city
     const city = cityOf(stops[idx]), newCity = !cities.has(city), t = i18n[prefs.lang].ui;
     stamped.add(idx); seen.add(idx); cities.add(city);
-    const spoken = voiceOn && announceLine(idx);
-    if (spoken) { if (greeting) whenDone().then(() => talk(spoken)); else talk(spoken); }
+    const announceStop = () => {
+      const spoken = voiceOn && active === idx && announceCue(idx);
+      if (spoken) talk(spoken);
+    };
+    afterGreeting(announceStop);
     markVisitedRow(idx);
     const ticket = panel.querySelector(`.current-stop[data-stop="${idx}"]`);
     if (ticket) { ticket.classList.add('seen'); ticket.querySelector('.punch')?.classList.add('fresh'); }
@@ -369,6 +379,7 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
       langButton.title = `${toLang.toUpperCase()} — ${t.ui.lang}`;
     }
     if (renderedLang !== prefs.lang) { renderedLang = prefs.lang; document.dispatchEvent(new Event('langchange')); } // the intro repaints its own copy
+    if (voiceBtn) voiceBtn.hidden = !voiceSupported(prefs.lang);
     const themeButton = document.querySelector('[data-theme]');
     themeButton.setAttribute('aria-label', t.ui.theme);
     themeButton.title = t.ui.theme;
@@ -451,12 +462,18 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
     if (nav) { if (dropdownMq.matches) nav.closest('details')?.removeAttribute('open'); e.preventDefault(); onGoto(sectionStart(nav.dataset.nav)); }
     if (e.target.closest('[data-voice]')) {
       voiceOn = !voiceOn; voiceBtn.setAttribute('aria-pressed', String(voiceOn)); savePref(store(), 'voice', voiceOn ? 'on' : 'off');
-      const st = stops[Math.max(active, 0)], t = i18n[prefs.lang].ui;
-      if (!voiceOn) hush(); else speak(st.section === 'journey' ? t.speak.replace('{title}', i18n[prefs.lang].stops[st.id].title) : t.voice, prefs.lang); // the first words double as the preview
+      const st = stops[Math.max(active, 0)];
+      if (!voiceOn) hush();
+      else if (st.section === 'journey') {
+        const preview = `preview-${st.id}`;
+        speak(announcementLines[prefs.lang][preview] ? preview : `stop-${st.id}`, prefs.lang);
+      } else speak('voice', prefs.lang);
     }
     if (e.target.closest('[data-lang]')) {
       prefs.lang = prefs.lang === 'en' ? 'pt' : 'en'; savePref(store(), 'lang', prefs.lang);
-      if (voiceOn && hasVoice(prefs.lang)) talk(i18n[prefs.lang].ui.speakLang); // said in the new language; skipped when the browser has no voice for it
+      if (!document.body.classList.contains('intro-on')) {
+        if (voiceOn && hasVoice(prefs.lang)) talk('language'); else hush();
+      }
       // ponytail: a short crossfade of the copy; plain swap where View Transitions are missing or motion is reduced. The page snapshot pauses the 3D scene for the 0.25 s, as the theme reveal does.
       if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const root = document.documentElement; root.dataset.vt = 'lang';
@@ -520,31 +537,41 @@ export function initUI({ onGoto, onTheme, onHold = () => {}, onNudge = () => {},
       };
     },
     caption: () => `${routeNo()} · ${baseText()}`.toUpperCase(),
-    speaking: whenDone,
+    speaking: () => greeting ? greeting.then(whenDone) : whenDone(),
     callingAt() { // the first sound of the ride: "This is the 83, calling at São Paulo, London and Glasgow"
       if (!voiceOn) return;
-      const t = i18n[prefs.lang].ui, c = t.cities;
-      greeting = true;
-      const hour = new Date().getHours(), greet = hour >= 5 && hour < 12 ? t.greetMorning : hour >= 12 && hour < 18 ? t.greetAfternoon : t.greetEvening; // the visitor's own clock
-      talk(`${greet} ` + t.speakCalling.replace('{route}', routeNo()).replace('{a}', c.sp).replace('{b}', c.ldn).replace('{c}', c.gla));
-      whenDone().then(() => { greeting = false; });
+      queueDepartureLine(() => {
+        if (!voiceOn) return;
+        talk(greetingCue(new Date().getHours(), routeNo()));
+      });
     },
     setPostcardPreview(url) { // the view of the last stop, shown on the return ticket (main.js takes it once the bus has arrived)
       postcardUrl = url; const fig = document.querySelector('[data-postcard-preview]'); if (!fig) return;
       fig.hidden = !url; const img = fig.querySelector('img'); if (img) img.src = url;
     },
-    holdTight() { if (voiceOn) talk(i18n[prefs.lang].ui.speakStart); }, // the conductor's line as the ride sets off
-    // "Ready to depart." as the city has loaded. Browsers keep speech silent until the page has had a click, tap or key: a visitor who has not touched it yet hears it on their first
-    // press while the intro is still up (not on Start, which has the conductor's own line, and not on Esc).
+    holdTight() { // the conductor's line as the ride sets off
+      const say = () => {
+        if (voiceOn && document.querySelector(':is([data-auto], [data-quick])[aria-pressed="true"]')) talk('start');
+      };
+      if (greeting) queueDepartureLine(say); else say();
+    },
+    // Match the ticket's visual status. If Chrome is still waiting for a gesture, use the first one inside the ticket.
     readyToDepart() {
       if (!voiceOn) return;
-      const say = () => talk(i18n[prefs.lang].ui.intro.loaded);
+      const say = () => talk('ready');
       if (navigator.userActivation?.hasBeenActive !== false) return say();
-      const fire = (e) => {
-        for (const type of ['pointerdown', 'keydown']) document.removeEventListener(type, fire, true);
-        if (voiceOn && document.body.classList.contains('intro-on') && !e.target.closest?.('[data-intro-skip]') && e.key !== 'Escape') say();
+      const ticket = document.getElementById('intro'), listener = new AbortController();
+      const options = { signal: listener.signal };
+      const fire = (event) => {
+        if (!ticket.open || !navigator.userActivation.hasBeenActive || event.key === 'Escape' || event.target.closest?.('[data-intro-direct]')) return;
+        // Let the language button handle its click first so the cue uses the selected language.
+        if (event.type === 'keydown' && event.target.closest?.('[data-lang]')) return;
+        listener.abort();
+        if (voiceOn) say();
       };
-      for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, fire, true);
+      ticket.addEventListener('keydown', fire, options);
+      document.addEventListener('click', (event) => { if (event.composedPath().includes(ticket)) fire(event); }, options);
+      ticket.addEventListener('close', () => listener.abort(), options);
     },
     note(key, on) { if (notes[key] !== on) { notes[key] = on; led(); if (key === 'rain' && on) rainLine(); } },
     atRest,

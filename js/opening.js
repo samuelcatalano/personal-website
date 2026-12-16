@@ -42,18 +42,17 @@ export function discardOpening() { // the visitor left the ticket without the fi
 }
 
 // hero(): where the city's camera sees its vehicle, in window pixels, or null
-export function playOpening(root, { kind = 'first', crane = () => {}, hero = () => null, onSound = () => {}, onMusic = () => {} } = {}) {
+export function playOpening(root, { kind = 'first', crane = () => {}, hero = () => null } = {}) {
   preloadOpening();
   const load = boarding;
   boarding = null;
   const profile = OPENING[kind];
   const frame = root.querySelector('.opening-frame'), skipButton = root.querySelector('.opening-skip');
   const tagline = root.querySelector('.opening-tagline');
-  let copy, film, filmTime = 0, timer, musicTimer, raf, closed = false, skipping = false, music = false;
+  let copy, film, filmTime = 0, timer, raf, closed = false, skipping = false;
   let resolveEnd;
   const ended = new Promise(resolve => { resolveEnd = resolve; });
   const inputs = new AbortController();
-  const startMusic = () => { if (!music) { music = true; onMusic(); } };
   function paint() {
     copy = words();
     tagline.textContent = cardText(copy);
@@ -62,7 +61,6 @@ export function playOpening(root, { kind = 'first', crane = () => {}, hero = () 
   }
   function stop() {
     clearTimeout(timer);
-    clearTimeout(musicTimer);
     cancelAnimationFrame(raf);
     load.controller.abort();
   }
@@ -72,7 +70,6 @@ export function playOpening(root, { kind = 'first', crane = () => {}, hero = () 
     stop();
     inputs.abort();
     crane(1, profile.rise);
-    startMusic();
     film?.dispose();
     film = null;
     skipButton.hidden = true;
@@ -88,8 +85,6 @@ export function playOpening(root, { kind = 'first', crane = () => {}, hero = () 
     skipping = true;
     stop();
     crane(1, profile.rise);
-    startMusic();
-    onSound(OPENING.skip);
     fade(OPENING.skip);
   }
   function draw(time) {
@@ -147,8 +142,6 @@ export function playOpening(root, { kind = 'first', crane = () => {}, hero = () 
   skipButton.addEventListener('click', skip, { signal: inputs.signal });
   root.addEventListener('close', finish, { signal: inputs.signal });
   document.addEventListener('langchange', paint, { signal: inputs.signal });
-  onSound(kind === 'reduced' ? .8 : 2);
-  musicTimer = setTimeout(startMusic, kind === 'reduced' ? 300 : 1000);
   // Do not leave the ticket on black if a map request stalls.
   timer = setTimeout(() => { load.controller.abort(); start(null); }, 5000);
   load.ready.then(result => { if (load.controller.signal.aborted) result?.dispose(); else start(result); });

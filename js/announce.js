@@ -1,26 +1,83 @@
-// Spoken stop announcements through the browser's own speech synthesis: no audio files, no licences.
-// ponytail: voice choice is the first installed voice of the page language (en-GB for English, pt-BR for Portuguese); a visitor with none hears the browser default.
-export const voiceSupported = () => typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
-const TAG = { en: 'en-GB', pt: 'pt-BR' };
+import { announcementLines } from './announcement-lines.js';
+
+// English uses the browser's Daniel voice when available. Portuguese uses the baked Cadu recordings.
+export const voiceSupported = (lang = 'en') => lang === 'pt' ? typeof Audio !== 'undefined'
+  : typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
+const ENGLISH = 'en-GB';
 let current = Promise.resolve();
-// Resolves when the line being read ends, so the auto-ride can wait for it. A line that never starts (blocked until the first click, or no voice) resolves after 1.5 s.
-// ponytail: a reading is cut off after 25 s so a stuck engine cannot hold the ride.
+let finishCurrent, recording;
+// The ride can wait for the current line. A stalled or replaced line also settles.
 export const whenDone = () => current;
-export function speak(text, lang, rate = 0.95) {
-  if (!voiceSupported()) return;
+export const isAnnouncing = () => !!(recording && !recording.paused && !recording.ended) || !!globalThis.speechSynthesis?.speaking;
+export function hush() {
+  finishCurrent?.();
   try {
-    speechSynthesis.cancel(); // a new stop replaces the one still being read
-    const u = new SpeechSynthesisUtterance(text), tag = TAG[lang] || TAG.en;
-    u.lang = tag; u.rate = rate;
-    u.voice = speechSynthesis.getVoices().find(v => v.lang.replace('_', '-') === tag) || null;
-    current = new Promise((resolve) => {
-      let timer = setTimeout(resolve, 1500);
-      u.onstart = () => { clearTimeout(timer); timer = setTimeout(resolve, 25000); };
-      u.onend = u.onerror = () => { clearTimeout(timer); resolve(); };
-    });
-    speechSynthesis.speak(u);
-  } catch { /* speech blocked */ }
+    if (voiceSupported() && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
+  } catch { /* nothing speaking */ }
 }
-// whether the browser has a voice for the page language (the list is empty until the engine has loaded it, which counts as none)
-export const hasVoice = (lang) => voiceSupported() && speechSynthesis.getVoices().some(v => v.lang.replace('_', '-').toLowerCase().startsWith((TAG[lang] || TAG.en).slice(0, 2)));
-export const hush = () => { try { if (voiceSupported()) speechSynthesis.cancel(); } catch { /* nothing speaking */ } };
+function playRecording(cue, rate) {
+  const media = new Audio(`./assets/audio/cadu/${cue}.mp3`);
+  media.playbackRate = rate / 0.95;
+  recording = media;
+  current = new Promise((resolve) => {
+    const events = new AbortController(), options = { once: true, signal: events.signal };
+    const finish = () => {
+      if (recording !== media) return;
+      clearTimeout(timeout);
+      events.abort();
+      media.pause();
+      recording = finishCurrent = null;
+      resolve();
+    };
+    let timeout = setTimeout(finish, 5000);
+    finishCurrent = finish;
+    media.addEventListener('playing', () => {
+      clearTimeout(timeout);
+      timeout = setTimeout(finish, 25000);
+    }, options);
+    media.addEventListener('ended', finish, options);
+    media.addEventListener('error', finish, options);
+    try { media.play().catch(finish); } catch { finish(); }
+  });
+}
+
+export function speak(cue, lang, rate = 0.95) {
+  const text = announcementLines[lang]?.[cue];
+  if (!text || !voiceSupported(lang)) return;
+  hush(); // a new stop replaces the one still being read
+  try {
+    if (lang === 'pt') return playRecording(cue, rate);
+    const synth = speechSynthesis;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = ENGLISH; u.rate = rate;
+    const voices = synth.getVoices().filter(voice => voice.lang.replace('_', '-') === ENGLISH);
+    u.voice = voices.find(voice => voice.name === 'Daniel') || voices[0] || null;
+    current = new Promise((resolve) => {
+      let timeout;
+      const wake = setTimeout(() => {
+        // Chrome can report an utterance as speaking without ever starting it.
+        // Wake that utterance in place so it keeps the visitor's original voice.
+        try { if (synth.speaking || synth.pending) { synth.pause(); synth.resume(); } } catch { /* continue to the timeout */ }
+      }, 750);
+      const finish = () => {
+        clearTimeout(wake);
+        clearTimeout(timeout);
+        if (finishCurrent === finish) finishCurrent = null;
+        resolve();
+      };
+      finishCurrent = finish;
+      timeout = setTimeout(hush, 3500);
+      u.onstart = () => {
+        if (finishCurrent !== finish) return;
+        clearTimeout(wake);
+        clearTimeout(timeout);
+        timeout = setTimeout(hush, 25000);
+      };
+      u.onend = u.onerror = finish;
+    });
+    if (synth.paused) synth.resume();
+    synth.speak(u);
+  } catch { hush(); }
+}
+// The English language-switch preview waits until the browser lists an English voice.
+export const hasVoice = (lang) => voiceSupported(lang) && (lang === 'pt' || speechSynthesis.getVoices().some(v => v.lang.toLowerCase().startsWith('en')));

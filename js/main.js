@@ -9,7 +9,7 @@ import { whenSettled, loadState, onLoadChange } from './world/load-progress.js';
 import { preloadBootAssets } from './boot-assets.js';
 import { introState } from './intro-state.js';
 import { makePostcard, makeTicket, download } from './postcard.js';
-import { setEnabled, setVeil } from './audio/engine.js';
+import { enabled, setEnabled, setVeil } from './audio/engine.js';
 import { fireworksBangs } from './sound.js';
 import { createOnboarding } from './onboarding/controller.js';
 import { discardOpening, playOpening, preloadOpening } from './opening.js';
@@ -174,8 +174,12 @@ const setSound = (v, save = true) => {
   soundBtn.setAttribute('aria-pressed', String(v));
   if (save) try { localStorage.setItem('sound', v ? 'on' : 'off'); } catch { /* storage blocked */ }
   setEnabled(v); // inside the click or key press: browsers only start audio from a gesture
-  if (v && !sound) import('./audio/index.js')
-    .then((m) => { sound ||= m.createSound({ stops, marks, progress: () => progress, night: () => ui.theme === 'night', world: () => world, music: () => musicOn }); if (/[?&]qa\b/.test(location.search)) globalThis.__qaSound = sound; })
+  if (v && !sound && !document.body.classList.contains('intro-on')) import('./audio/index.js')
+    .then((m) => {
+      if (!enabled()) return;
+      sound ||= m.createSound({ stops, marks, progress: () => progress, night: () => ui.theme === 'night', world: () => world, music: () => musicOn });
+      if (/[?&]qa\b/.test(location.search)) globalThis.__qaSound = sound;
+    })
     .catch(() => {});
 };
 soundBtn.addEventListener('click', () => setSound(soundBtn.getAttribute('aria-pressed') !== 'true'));
@@ -189,7 +193,7 @@ musicBtn?.addEventListener('click', () => {
   try { localStorage.setItem('music', musicOn ? 'on' : 'off'); } catch { /* storage blocked */ }
   if (musicOn && soundBtn.getAttribute('aria-pressed') !== 'true') setSound(true);
 });
-// The opening starts the score as the visitor boards (Start is their click), unless they turned music or sound off on an earlier visit.
+// Start the score when the intro closes, unless the visitor turned music or sound off on an earlier visit.
 // Not saved: only the visitor's own toggle is remembered, so a stored 'off' is always their choice. Options shows it on.
 const autoMusic = () => {
   let saved = null;
@@ -229,13 +233,18 @@ notifyRain = () => onboarding.notify('rain');
 let boarded = false;
 const intro = createIntro(document.getElementById('intro'), {
   onDrive: (p) => world?.setProgress(p === null ? progress : p * DRIVE),
-  onBoard: () => { boarded = true; ui.callingAt(); if (cinematic && world?.crane) preloadOpening(); },
-  onClose: () => { discardOpening(); setVeil(1, 0.5); if (boarded) onboarding.boarded(); }, // the Passenger Guide starts only after "Start the Journey" (and its opening), never after the CV shortcut
+  onBoard: () => { boarded = true; if (cinematic && world?.crane) preloadOpening(); },
+  onClose: () => {
+    discardOpening();
+    if (enabled()) setSound(true, false); // the boarding gesture already unlocked the audio context
+    setVeil(1, 0.5);
+    if (boarded) { if (cinematic) autoMusic(); ui.callingAt(); onboarding.boarded(); }
+  },
   // The opening runs inside the ticket dialog while the live world waits at the hero shot.
   opening: cinematic ? ({ returning, reduced }) => {
     if (!world?.crane) return Promise.resolve();
     world.jump(progress); // no spring back from the toy-bus drive under the crane
-    return playOpening(document.getElementById('intro'), { kind: reduced ? 'reduced' : returning ? 'returning' : 'first', crane: (k, rise) => world.crane(k, rise), hero: () => world.heroPoint(), onSound: (s) => setVeil(1, s), onMusic: autoMusic });
+    return playOpening(document.getElementById('intro'), { kind: reduced ? 'reduced' : returning ? 'returning' : 'first', crane: (k, rise) => world.crane(k, rise), hero: () => world.heroPoint() });
   } : null,
 });
 const loading = document.getElementById('loading');
@@ -256,7 +265,7 @@ const hasWebGL = () => { try { const gl = document.createElement('canvas').getCo
 const beginWorld = () => {
   document.body.classList.add('world-loading');
   if (matchMedia('(min-width: 768px)').matches) preloadBootAssets(); // ponytail: desktop only, phones keep the old load order (mobile work is paused)
-  if (cinematic) setVeil(0); // the city stays silent behind the ticket: the opening brings it in
+  setVeil(0); // the city stays silent until the intro closes
   intro.start();
   import('./world/scene.js')
     .then((m) => m.createWorld(document.getElementById('world'), stops, {
@@ -269,7 +278,8 @@ const beginWorld = () => {
         frame(); setTimeout(resolve, 250);
       });
       logIntroTiming('first scene ready'); intro.ready(); logIntroTiming('CTA enabled');
-      whenSettled().then(() => { document.body.classList.add('world-settled'); performance.mark('world-settled'); introState.ready(); logIntroTiming('all assets loaded'); if (intro.active) { ui.readyToDepart(); if (cinematic) preloadOpening(); } }); // the film is built last: the city has finished loading, and the visitor is still at the ticket
+      if (intro.active) ui.readyToDepart();
+      whenSettled().then(() => { document.body.classList.add('world-settled'); performance.mark('world-settled'); introState.ready(); logIntroTiming('all assets loaded'); if (intro.active && cinematic) preloadOpening(); }); // the film is built last: the city has finished loading, and the visitor is still at the ticket
     })
     .catch((err) => { console.warn('3D world unavailable:', err); intro.dismiss(); document.body.classList.add('no-webgl'); });
 };
