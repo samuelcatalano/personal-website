@@ -73,8 +73,8 @@ function title(ctx, lines, t, { titleIn, titleOut, titleAt }, shown) {
 // Loads and builds the whole film off screen, so its first frame is ready when the visitor boards.
 export async function buildFilm(signal) {
   const [atlas, isles, buffer] = await Promise.all([
-    plate('./assets/opening/atlas.webp?v=5', signal),
-    plate('./assets/opening/isles.webp?v=5', signal),
+    plate('./assets/opening/atlas.webp?v=6', signal),
+    plate('./assets/opening/isles.webp?v=6', signal),
     resource('./assets/opening/elevation.bin', signal).then((response) => response.arrayBuffer()),
     document.fonts.load(titleFonts[0]),
     document.fonts.load(titleFonts[1]),

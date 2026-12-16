@@ -171,10 +171,10 @@ body.world-ready #world { opacity: 1; }
 html:has(#intro[open]:not(.opening)) { scrollbar-width: none; }
 /* The departure frame of the Atlantic crossing covers the city during boarding. */
 #intro:not(.opening):not(.cinema)::backdrop {
-  background: #b4d8ec url(../assets/opening/boarding-atlas.webp?v=5) center / cover no-repeat;
+  background: #b4d8ec url(../assets/opening/boarding-atlas.webp?v=6) center / cover no-repeat;
 }
 #intro:lang(pt):not(.opening):not(.cinema)::backdrop {
-  background-image: url(../assets/opening/boarding-atlas-pt.webp?v=5);
+  background-image: url(../assets/opening/boarding-atlas-pt.webp?v=6);
 }
 #intro.opening::backdrop { background: transparent; }
 /* The boarding pass: a landscape paper ticket, body on the left and a tear-off stub on the right, split by a perforation with a notch at each end.

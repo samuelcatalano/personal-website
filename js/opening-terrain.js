@@ -10,7 +10,7 @@ const ISLES = [...project(-30, 63), ...project(12, 44)]; // the part of the map 
 const printed = (bitmap) => {
   const texture = new THREE.Texture(bitmap);
   texture.flipY = false; // the bitmaps are decoded upside down, off the main thread (js/opening-film.js)
-  texture.colorSpace = THREE.NoColorSpace;
+  texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
   return texture;
 };
@@ -24,7 +24,11 @@ export async function createRelief({ atlas, isles, heights }, size, breathe) {
     const before = lerp(heights[offset], heights[offset + 1], xIndex - left);
     const after = lerp(heights[offset + grid.columns], heights[offset + grid.columns + 1], xIndex - left);
     const elevation = lerp(before, after, zIndex - top);
-    return elevation > 0 ? elevation * 0.0093 : Math.max(-6.5, elevation * 0.00125);
+    if (elevation <= 0) return Math.max(-6.5, elevation * 0.00125);
+    // Preserve the lowland station heights. Compress the high peaks smoothly
+    // so a coarse mesh cannot turn individual Andean summits into tall spikes.
+    const summit = Math.max(0, elevation - 900);
+    return (Math.min(elevation, 900) + summit / (1 + summit / 2800)) * 0.0093;
   }
 
   const geometry = new THREE.PlaneGeometry(MAP.width, MAP.height, grid.columns - 1, grid.rows - 1);
@@ -62,10 +66,8 @@ export async function createRelief({ atlas, isles, heights }, size, breathe) {
     vertexShader: `
       varying vec2 mapUV;
       varying vec3 worldNormal;
-      varying float altitude;
       void main(){
         mapUV=uv;
-        altitude=position.y;
         worldNormal=normalize(mat3(modelMatrix)*normal);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }
@@ -73,7 +75,6 @@ export async function createRelief({ atlas, isles, heights }, size, breathe) {
     fragmentShader: `
       varying vec2 mapUV;
       varying vec3 worldNormal;
-      varying float altitude;
       uniform sampler2D atlas,detail;
       uniform vec4 isles;
       uniform vec3 key;
@@ -81,21 +82,11 @@ export async function createRelief({ atlas, isles, heights }, size, breathe) {
       void main(){
         vec2 plate=(mapUV-isles.xy)/(isles.zw-isles.xy);
         vec2 edge=min(plate,1.-plate);
-        vec3 ink=mix(texture2D(atlas,mapUV).rgb,texture2D(detail,plate).rgb,near*smoothstep(0.,.08,min(edge.x,edge.y)));
+        vec3 printColor=mix(texture2D(atlas,mapUV).rgb,texture2D(detail,plate).rgb,near*smoothstep(0.,.08,min(edge.x,edge.y)));
+        // The print contains fine topography and seafloor relief. Only the
+        // broad shading of the displaced 3D surface is applied here.
         float side=dot(normalize(worldNormal),key)-key.y;
-        // Red encodes land and water. Green and blue store measured East/South surface slopes.
-        float land=smoothstep(.29,.75,ink.r);
-        float high=smoothstep(1.3,16.,altitude);
-        vec2 measuredSlope=(ink.gb-vec2(128./255.))*1.56;
-        vec3 normal=normalize(worldNormal);
-        vec3 preciseNormal=normalize(normal+vec3(measuredSlope.x,0.,measuredSlope.y)*mix(.72,.53,near));
-        float detailLight=dot(preciseNormal,key)-key.y;
-        float light=1.+clamp(mix(side,detailLight,.76)*.90,-.43,.18);
-        vec3 sea=mix(vec3(.42,.70,.84),vec3(.55,.78,.89),smoothstep(-6.7,.7,altitude));
-        vec3 earth=mix(vec3(.85,.88,.82),vec3(.45,.65,.49),high*.86);
-        earth=mix(earth,vec3(.73,.77,.69),(1.-smoothstep(.86,.99,ink.r))*land*.37);
-        vec3 mapColor=mix(sea,earth*light,land);
-        gl_FragColor=vec4(mapColor,1.);
+        gl_FragColor=vec4(printColor*(1.+clamp(side,-.7,.4)*.20),1.);
         #include <colorspace_fragment>
       }
     `,
