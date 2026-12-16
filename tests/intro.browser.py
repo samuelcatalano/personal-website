@@ -11,6 +11,18 @@ def arrow(key, code, count=1):
         cdp('Input.dispatchKeyEvent', type='keyDown', key=key, windowsVirtualKeyCode=code)
         cdp('Input.dispatchKeyEvent', type='keyUp', key=key, windowsVirtualKeyCode=code)
 
+opaque_ticket_background = r"""(() => {
+  const intro = document.getElementById('intro');
+  const backdrop = getComputedStyle(intro, '::backdrop');
+  const pixel = document.createElement('canvas').getContext('2d');
+  pixel.fillStyle = backdrop.backgroundColor;
+  pixel.fillRect(0, 0, 1, 1);
+  return pixel.getImageData(0, 0, 1, 1).data[3] === 255 &&
+    /^url\("[^"]*\/boarding-atlas(?:-pt)?\.webp(?:\?v=\d+)?"\)$/.test(backdrop.backgroundImage) &&
+    backdrop.backgroundSize === 'cover' &&
+    getComputedStyle(intro).backdropFilter === 'none';
+})()"""
+
 tab = new_tab('about:blank')
 tab_id = tab if isinstance(tab, str) else tab['targetId']
 activate_tab(tab_id)
@@ -46,7 +58,7 @@ try:
       slider.blur();
       return true;
     })()""")
-    assert js("getComputedStyle(document.querySelector('#intro')).backdropFilter.includes('blur(9px)')")
+    assert js(opaque_ticket_background), 'The loading ticket uses the full opaque atlas'
     assert js("document.querySelector('.intro-stations').children.length === 4"), 'Expected four illustrated stops'
     assert js("document.querySelector('.intro-stations [aria-current]').dataset.previewStop === 'sp'")
     assert js("[...document.querySelectorAll('.intro-stations li')].map(e => e.dataset.stop).join(',') === 'puc,move,toGlasgow,backLondon'")
@@ -114,6 +126,7 @@ try:
         if js("document.body.classList.contains('world-settled')"): break
         time.sleep(.25)
     assert js("document.body.classList.contains('world-settled')")
+    assert js(opaque_ticket_background), 'The rendered city stays covered until boarding'
     assert js("!document.querySelector('[data-intro-skip]').disabled"), 'Skip opens once the city has settled'
     assert js("(() => { const copy = document.documentElement.lang.startsWith('pt') ? 'Começar a viagem' : 'Start the Journey'; return document.querySelector('[data-intro-skip]').textContent === copy; })()"), 'Skip shows the localized start copy'
     js("Object.assign(document.querySelector('.intro-card').style, {transition:'none', transform:'none'})")
