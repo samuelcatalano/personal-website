@@ -11,6 +11,14 @@ def arrow(key, code, count=1):
         cdp('Input.dispatchKeyEvent', type='keyDown', key=key, windowsVirtualKeyCode=code)
         cdp('Input.dispatchKeyEvent', type='keyUp', key=key, windowsVirtualKeyCode=code)
 
+def drive_to(key, code, stop):
+    for _ in range(20):
+        arrow(key, code)
+        current = js("document.querySelector('.intro-stations [aria-current]').dataset.stop")
+        if current == stop:
+            return
+    raise AssertionError(f'{key} did not reach {stop}. Last stop was {current}.')
+
 opaque_ticket_background = r"""(() => {
   const intro = document.getElementById('intro');
   const backdrop = getComputedStyle(intro, '::backdrop');
@@ -95,24 +103,24 @@ try:
     assert js("Number(document.querySelector('#intro').style.getPropertyValue('--p')) > 0")
     assert js("document.querySelector('#intro').dataset.dir === 'down'"), 'Forward should highlight the down arrow for wheel, touch and keyboard'
     if not mobile:
-        js("document.querySelector('[data-intro-skip]').focus()")
-        arrow('ArrowLeft', 37, 10)
-        arrow('ArrowRight', 39, 9)
-        assert js("document.querySelector('.intro-stations [aria-current]').dataset.previewStop === 'london'"), 'Right should drive forward while Skip has focus'
+        js("document.querySelector('#intro .intro-lang').focus()")
+        assert js("document.activeElement.matches('#intro .intro-lang')")
+        drive_to('ArrowLeft', 37, 'puc')
+        drive_to('ArrowRight', 39, 'move')
         assert js("document.querySelector('#intro').dataset.dir === 'down'")
         assert js("getComputedStyle(document.querySelector('.route-vehicle .bus')).display !== 'none'")
         if out:
             time.sleep(.25)
             capture_screenshot(os.path.join(out, 'intro-london.png'))
-        arrow('ArrowRight', 39, 6)
-        assert js("document.querySelector('.intro-stations [aria-current]').dataset.previewStop === 'glasgow'")
+        drive_to('ArrowRight', 39, 'toGlasgow')
+        assert js("document.querySelector('#intro').dataset.preview === 'glasgow'")
         assert js("getComputedStyle(document.querySelector('.route-vehicle .bus')).display !== 'none'")
+        drive_to('ArrowRight', 39, 'backLondon')
+        assert js("document.querySelector('#intro').dataset.preview === 'london'")
         js("document.activeElement.blur()")
-        at_glasgow = js("Number(document.querySelector('#intro').style.getPropertyValue('--p'))")
-        arrow('ArrowLeft', 37)
-        assert js("Number(document.querySelector('#intro').style.getPropertyValue('--p'))") < at_glasgow
-        arrow('ArrowLeft', 37, 20)
-        assert js("document.querySelector('.intro-stations [aria-current]').dataset.previewStop === 'sp'"), 'Left should drive backward after the control loses focus'
+        drive_to('ArrowLeft', 37, 'toGlasgow')
+        drive_to('ArrowLeft', 37, 'move')
+        drive_to('ArrowLeft', 37, 'puc')
         assert js("document.querySelector('#intro').dataset.dir === 'up'")
     alignment = js("""(() => {
       const stub = document.querySelector('.intro-side').getBoundingClientRect(); // the boarding pass keeps the action on its tear-off stub
