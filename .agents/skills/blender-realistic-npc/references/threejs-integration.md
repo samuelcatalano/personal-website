@@ -12,4 +12,4 @@ Run GLB validation, load with real GLTFLoader, inspect bounds/materials/skeleton
 
 Gate before scene rollout: independently viewable character, passed structural checks, approved likeness and contact review, then one isolated scene slice with measured resource/performance delta. Do not declare a citywide rollout from asset-only evidence.
 
-Primary source: [Blender glTF exporter manual, 5.2](https://docs.blender.org/manual/en/5.2/addons/scene_gltf2.html). The English endpoint was unavailable during the original source check; [the 5.2 Dutch page](https://docs.blender.org/manual/nl/5.2/addons/scene_gltf2.html) was accessible. Recheck the installed exporter when using this skill.
+Primary source: [Blender glTF exporter manual, 5.2](https://docs.blender.org/manual/en/5.2/addons/scene_gltf2.html). Recheck the installed exporter when using this skill.

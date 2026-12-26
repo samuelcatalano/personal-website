@@ -12,7 +12,7 @@ Portfolio for Samuel Catalano: a voxel London where a red double-decker bus driv
 - `docs/art-direction.md`: approved visual language. `docs/art/asset-quality-spec.md`: asset budgets.
 - `ASSET_SOURCES.md`: every shipped asset, with its source, licence and approval.
 - `docs/handoff/` and `docs/handoffs/`: status log and agent handoffs. Read the latest one before changing an area.
-- Plans under `docs/plans/` and older records are historical context. The current user request sets the active scope.
+- Plans under `docs/plans/`, prompts under `docs/prompts/` and older records are historical context. The current user request sets the active scope.
 
 ## Rules
 
@@ -33,7 +33,7 @@ Portfolio for Samuel Catalano: a voxel London where a red double-decker bus driv
 python3 -m http.server 8000      # local preview at http://localhost:8000; reuse the owner's server if it is running
 node --test tests/*.test.mjs               # content, route/camera, geometry and audio checks (CI runs it on every push)
 node tools/preload-list.mjs      # modulepreload tags for index.html; tests/preload.test.mjs fails when they drift
-OUT=<dir> SHOTS="5:day,11:night" GRID=1 browser-harness < tools/capture.py   # scene capture (QUERY=weather=rain optional)
+OUT=<dir> SHOTS="5:day,12:night" GRID=1 browser-harness < tools/capture.py   # scene capture (QUERY=weather=rain optional)
 ```
 
 Capture stops: 5 São Paulo, 9.5 London, 12 Glasgow (ids in `js/content.js`; Glasgow moved from 11 when the milestone stops were added).
@@ -74,7 +74,7 @@ Subagents are off by default. Use them only for clearly independent work the use
 ## Codex
 
 - Codex follows the ladder in `AGENTS.md` (Luna, Terra, Sol, Astra). Its configuration is `.codex/config.toml`.
-- Coordinate through handoffs in `docs/handoff/`. Read Codex-owned work before changing its area, and do not overwrite it.
+- Coordinate through handoffs in `docs/handoff/` and `docs/handoffs/`. Read Codex-owned work before changing its area, and do not overwrite it.
 
 ## Skills and tools
 
@@ -83,7 +83,7 @@ Check that a skill, plugin or MCP server is installed before relying on it. Use 
 - `superpowers:using-superpowers` at the start of a session; `superpowers:brainstorming` before new features or unclear scope.
 - `superpowers:test-driven-development` and `superpowers:verification-before-completion` for code changes and before any "done" claim.
 - `superpowers:subagent-driven-development` and `superpowers:dispatching-parallel-agents`: only when subagents are authorized.
-- `ponytail:ponytail` for minimal code; `caveman:caveman` for terse prose.
+- `ponytail:ponytail` for minimal code.
 - `frontend-design:frontend-design` and `product-frontend-design` for UI work.
 - `ctx_execute` for large command output and data analysis.
 - `find-skills` (skill): discover and install a skill when a task needs a capability that is not installed yet.

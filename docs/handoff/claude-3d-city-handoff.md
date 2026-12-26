@@ -2,7 +2,7 @@
 
 Handoff date: 2026-10-21. Continue communicating with the user in Portuguese.
 
-Read this file, `AGENTS.md` (symlink to `CLAUDE.md`), then the current architecture/art/budget references. The visual design is approved and frozen. This handoff is not authorization to implement a fix during the closing Codex task, or to push/deploy.
+Read this file, `AGENTS.md` (Codex) or `CLAUDE.md` (Claude), then the current architecture/art/budget references. The visual design is approved and frozen. This handoff is not authorization to implement a fix during the closing Codex task, or to push/deploy.
 
 ## 1. Current status
 

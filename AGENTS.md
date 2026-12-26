@@ -31,7 +31,7 @@ Default is Luna. Move up only when the tier below cannot do the task, and say wh
 ## Codex setup
 
 - `.codex/config.toml` enables agents, with up to 6 concurrent threads per session.
-- Codex reports live in `docs/codex/`. Handoffs live in `docs/handoff/`. Read the latest handoff for an area before changing it.
+- Codex reports live in `docs/codex/`. Handoffs live in `docs/handoff/` and `docs/handoffs/`. Read the latest handoff for an area before changing it.
 - Shared skills live in `.agents/skills/` (for example `blender-realistic-npc`).
 
 ## Skills and tools
