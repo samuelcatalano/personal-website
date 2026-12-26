@@ -40,7 +40,7 @@ Check that a skill, plugin or MCP server is installed before relying on it. Use 
 
 - `superpowers:using-superpowers`, `superpowers:brainstorming`, `superpowers:test-driven-development`, `superpowers:verification-before-completion`.
 - `superpowers:subagent-driven-development`, `superpowers:dispatching-parallel-agents`: only when subagents are authorized.
-- `ponytail:ponytail` for minimal code; `caveman:caveman` for terse prose.
+- `ponytail:ponytail` for minimal code.
 - `frontend-design:frontend-design` and `product-frontend-design` for UI work.
 - `ctx_execute` for large command output and data analysis.
 - `find-skills` (skill): discover and install a skill when a task needs a capability that is not installed yet.
