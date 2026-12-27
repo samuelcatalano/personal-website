@@ -58,8 +58,9 @@ export const RAIN_LOOKS = {
   gla: { zen: 0x43566b, hor: 0x91a0ad, cloud: 0x91a1b2, light: 0xbac9da },
 };
 export const RAIN_DULL = { sat: 0.05, contrast: 0.02 }; // grade taken off under full overcast or rain (the pre-look grade lost about this much)
-// Night grade: what every city's grade fades to as the night toggle runs (the pre-look night values).
-export const NIGHT_GRADE = { sat: 1.0, contrast: 1.015, gain: [1, 1, 1], lift: [0, 0, 0], gamma: 1.0, vig: 0.16, grain: 0.03, exposure: 1.0 };
+// Night grade: what every city's grade fades to as the night toggle runs (the pre-look night values). cool/hot: night-only split toning,
+// the tint of the shadows and of the highlights at unchanged luminance; the day looks have none on purpose (owner call 2026-12-27).
+export const NIGHT_GRADE = { cool: [0.94, 0.99, 1.1], hot: [1.05, 1.0, 0.93], sat: 1.0, contrast: 1.015, gain: [1, 1, 1], lift: [0, 0, 0], gamma: 1.0, vig: 0.16, grain: 0.03, exposure: 1.0 };
 export const NIGHT_FILL = 0xb9d4ea; // hemisphere sky colour at night (unchanged from before the looks)
 // Shadow camera for the low sun. The ortho box follows the bus; U spans across the light, V along it (ground length = 2*halfV/sin(elev)).
 // dist must exceed the farthest sunward caster whose shadow can reach the frame (40 m tower at 13 deg: ~150 m), far = dist + reach behind.

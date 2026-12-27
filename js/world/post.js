@@ -109,7 +109,7 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun, sunDir
   const ssr = tier === 'high' ? createSSR(composer, neural, camera, rays) : null; // river and puddle reflections of the on-screen city
   const grade = neural.film.uniforms; // the display-space grade runs inside the film pass
   const v = new THREE.Vector3();
-  let disposed = false;
+  let disposed = false, lights = 0; // how far the street and window lights are on, 0..1 (dusk looks included)
   const post = {
     tier,
     composer, // read by the ?perf timing hook
@@ -125,8 +125,11 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun, sunDir
       for (let i = 0; i < 3; i++) {
         grade.uWarm.value.setComponent(i, m.gain[i] + (NIGHT_GRADE.gain[i] - m.gain[i]) * night);
         grade.uLift.value.setComponent(i, m.lift[i] + (NIGHT_GRADE.lift[i] - m.lift[i]) * night);
+        grade.uCool.value.setComponent(i, 1 + (NIGHT_GRADE.cool[i] - 1) * night);
+        grade.uHot.value.setComponent(i, 1 + (NIGHT_GRADE.hot[i] - 1) * night);
       }
       neural.setAerial(m.aerial);
+      lights = night + (1 - night) * (m.lit ?? 0);
     },
     setTier(t) {
       post.tier = t;
@@ -148,6 +151,7 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun, sunDir
       bloom.strength = 0.10 + 0.10 * (1 - day); // night halo on lamps and lit windows; day keeps the restrained 0.10
       // night: lamps and lit panes reach the threshold and the halo spreads wider; day stays at 0.95 and 0.2
       bloom.threshold = 0.95 - 0.18 * (1 - day); bloom.radius = 0.2 + 0.15 * (1 - day);
+      bloom.strength += (0.24 - bloom.strength) * lights; bloom.radius += (0.5 - bloom.radius) * lights; // lamps and lit windows glow as they come on; no change while they are off
       neural.update();
       composer.render(dt);
     },

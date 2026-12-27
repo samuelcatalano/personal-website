@@ -62,11 +62,14 @@ void main(){
   c = mix(c, uFog, aer * uAerial);
   gl_FragColor = vec4(c, c4.a);
 }`;
-const FILM_FRAG = `uniform sampler2D tDiffuse; uniform float uVig, uCA, uGrain, uSeed, uSat, uContrast, uGamma; uniform vec3 uWarm, uLift; varying vec2 vUv;
+const FILM_FRAG = `uniform sampler2D tDiffuse; uniform float uVig, uCA, uGrain, uSeed, uSat, uContrast, uGamma; uniform vec3 uWarm, uLift, uCool, uHot; varying vec2 vUv;
 // restrained display-space grade (the city look, faded to night; city-looks.js): saturation, contrast, then gain (uWarm), lift and gamma
 vec3 grade(vec3 c){
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = clamp(((mix(vec3(l), c, uSat) - 0.5) * uContrast + 0.5) * uWarm, 0.0, 1.0);
+  l = dot(c, vec3(0.2126, 0.7152, 0.0722)); // split toning (1,1,1 by day): shadows lean to uCool, highlights to uHot, at the same luminance
+  vec3 toned = c * mix(uCool, uHot, smoothstep(0.12, 0.72, l));
+  c = min(toned * l / max(dot(toned, vec3(0.2126, 0.7152, 0.0722)), 1e-4), 1.0);
   return pow(c + uLift * (1.0 - c), vec3(1.0 / uGamma));
 }
 float white(uvec3 v){ // integer hash: white noise, no diagonal structure to crawl between frames
@@ -116,7 +119,7 @@ class NeuralFilmPass extends Pass {
     super();
     this.uniforms = {
       tDiffuse: { value: null }, uVig: { value: 0.16 }, uCA: { value: 0.002 }, uGrain: { value: 0.03 }, uSeed: { value: 0 },
-      uSat: { value: 1.18 }, uContrast: { value: 1.07 }, uWarm: { value: new THREE.Vector3(1.03, 1.0, 0.95) }, uLift: { value: new THREE.Vector3() }, uGamma: { value: 1 },
+      uSat: { value: 1.18 }, uContrast: { value: 1.07 }, uWarm: { value: new THREE.Vector3(1.03, 1.0, 0.95) }, uLift: { value: new THREE.Vector3() }, uCool: { value: new THREE.Vector3(1, 1, 1) }, uHot: { value: new THREE.Vector3(1, 1, 1) }, uGamma: { value: 1 },
     };
     this.material = mat(FILM_FRAG, this.uniforms); this.quad = new FullScreenQuad(this.material);
   }

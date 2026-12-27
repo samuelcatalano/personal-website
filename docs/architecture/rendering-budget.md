@@ -1,5 +1,11 @@
 # Rendering budget
 
+## Night light pass — 2026-12-27
+
+Three changes follow the street and window lights and are off while the lights are off: bloom rises to strength 0.24 and radius 0.5 (`post.js`), the night grade gains split toning (`NIGHT_GRADE.cool/hot`), and the lot envelopes in the river's planar mirror gain lit windows (`water.js`, same single draw). No new pass, target or texture. Day captures at stops 0 and 9 match the previous commit (mean difference 0.0 of 255); Glasgow's dusk changes slightly because its lights are partly on. Frame time was not measured for the final version.
+
+Tried and removed the same day: ray-marched sun shafts from the shadow map (20 steps at half resolution, about 2.7 ms in the composer at stop 9 with synchronous readback) and daytime split toning. They cost contrast in the approved day light and the shafts read only in the opening shot.
+
 ## Paving PBR set — 2026-12-27
 
 Pavements and plazas (`P.pave`, `P.paverWarm`) read slope, roughness and albedo from one RGBA texture array: three regional layers, 1024 px over 14.4 m, about 17 MB of texture memory with mipmaps (calculated, not measured). `paving-pixels.js` generates the pixels in `paving.worker.js`, beside the facade atlas, so nothing is downloaded and the scene does not wait longer (340 ms against 1,387 ms for the atlas in one run). Sampling is in world space, so stacked coplanar boxes agree. Desktop only; asphalt is unchanged. `uPavingPbr` 0 restores the previous paving.

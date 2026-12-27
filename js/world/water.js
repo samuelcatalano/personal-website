@@ -164,6 +164,24 @@ function getDetail() {
   detailUsers++;
   return detailMap;
 }
+// The mirrored lots are plain boxes: as the lights come on (uNight follows them, dusk included) their walls gain a window grid, about a third of it lit.
+function bankMaterial(night) {
+  const material = new THREE.MeshLambertMaterial();
+  if (!REALISM) return material;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uBankNight = night;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBankP, vBankN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBankP = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz; vBankN = normal;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uBankNight; varying vec3 vBankP, vBankN;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 bay = vec2(abs(vBankN.x) > 0.5 ? vBankP.z : vBankP.x, vBankP.y) / vec2(2.6, 3.2), pane = fract(bay);
+        float window = step(abs(vBankN.y), 0.5) * step(0.22, pane.x) * step(pane.x, 0.78) * step(0.28, pane.y) * step(pane.y, 0.8);
+        float lamp = step(0.66, fract(sin(dot(floor(bay) + floor(vBankN.xz * 3.0), vec2(127.1, 311.7))) * 43758.5453));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.16, 0.22), window * 0.75 * uBankNight);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * window * lamp * uBankNight * 1.5;');
+  };
+  return material;
+}
 const SUNSET = new THREE.Color(0xff9a50), SUN_GLINT = new THREE.Color(0xfff0c8), MOON_GLINT = new THREE.Color(0xc8d8ff);
 export function createWater({ x0, x1, z, width, reducedMotion = false, piers = [], boats = [], reflectRoots = [], bankPlots = [], cover }) {
   const Y = 0.1;
@@ -206,7 +224,7 @@ export function createWater({ x0, x1, z, width, reducedMotion = false, piers = [
   if (flag !== '0' && banks.length) {
     // ponytail: reflect lot envelopes in one draw; use full geometry only for the diagnostic.
     const bankGeometry = new THREE.BoxGeometry(1, 1, 1);
-    bankReflection = new THREE.InstancedMesh(bankGeometry, new THREE.MeshLambertMaterial(), banks.length);
+    bankReflection = new THREE.InstancedMesh(bankGeometry, bankMaterial(u.uNight), banks.length);
     bankReflection.name = 'river-bank-reflection';
     bankReflection.layers.set(REFLECT_LAYER);
     const matrix = new THREE.Matrix4(), color = new THREE.Color();
