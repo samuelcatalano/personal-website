@@ -8,7 +8,7 @@ The site's real loading percentage stands at 0 for about five seconds and then r
 
 ## Opening film — 2026-12-27
 
-At 1024 px and wider the opening is a film, 2160×1350 at 30 frames per second in H.264: 11.7 MB per language, one of them per visit, against about 2.1 MB of map files before. It is requested once the city can be boarded, so it does not delay the entrance. Its first second is the live clock's own picture.
+At 1024 px and wider the opening is a film, 2160×1350 at 30 frames per second in H.264: 12.2 MB per language, one of them per visit, against about 2.1 MB of map files before. It is requested once the city can be boarded, so it does not delay the entrance. Its first second is the live clock's own picture.
 
 While the film covers the city, the live scene stops drawing. In one headless run on an M3 Max it finished its near blocks in the first second, drew nothing until 7.5 s, then ran again for a second before anyone saw it; 254 film frames were shown and none dropped. The last frame of the film and the live picture had the same mean colour within 1 of 255 in three still areas, at 1440×900. Windows of 1920×1080 and 2560×1080 also line up; cast shadows sit slightly differently there, because the live sun follows the shape of the window. Not measured: weaker machines, slow connections, Safari.
 

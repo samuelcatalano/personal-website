@@ -26,8 +26,9 @@ uniform sampler2D uHour[5], uLabels, uTitle; uniform bool uStrip; uniform float 
 vec3 lin(vec3 c){ return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }
 void weights(float x, out float w[5]){ float u = mod(x - ${f(HOURS[0].from)}, LEN); float r[5]; ${HOURS.map((h, i) => `r[${i}] = smoothstep(${f(turnOf(h.from))}, ${f(turnOf(h.from) + h.to - h.from)}, u);`).join(' ')}
   for (int i = 0; i < 4; i++) w[i] = r[i] * (1. - r[i + 1]); w[4] = r[4] + (1. - r[0]) * step(u, ${f(HOURS[0].to - HOURS[0].from)}); float dawn = smoothstep(${DAWN.map(f).join(', ')}, uDive); for (int i = 0; i < 5; i++) w[i] = mix(w[i], i == 0 ? 1. : 0., dawn); }
-// as the wheel opens, the two ends of the career part at the bottom of the dial: the gap shows what stands beside it instead
-vec2 closed(vec2 q){ if (uDive <= 0. || uRoll.x < 1e-6) return q; float r = 1. / uRoll.x; vec2 p = plane(uInv, uEye, q, ${f(DIAL.z)}).xy - vec2(PX, -r); float a = atan(p.x, p.y), end = LEN * .5 * uRoll.x - .05; if (abs(a) < end) return q; a = sign(a) * end; return project(vec3(PX + length(p) * sin(a), length(p) * cos(a) - r, ${f(DIAL.z)})); }
+// as the wheel opens, the two ends of the career part at the bottom of the dial: the gap shows what stands beside it, 8 m in from the end, instead.
+// The margin is in metres along the route: as an angle it would swallow the whole picture once the ground is flat
+vec2 closed(vec2 q){ if (uDive <= 0. || uRoll.x < 1e-6) return q; float r = 1. / uRoll.x; vec2 p = plane(uInv, uEye, q, ${f(DIAL.z)}).xy - vec2(PX, -r); float a = atan(p.x, p.y), end = (LEN * .5 - 8.) * uRoll.x; if (abs(a) < end) return q; a = sign(a) * end; return project(vec3(PX + length(p) * sin(a), length(p) * cos(a) - r, ${f(DIAL.z)})); }
 void main(){ vec2 at = uStrip ? vec2(${f(X0)} + uv.x * LEN, 100.) : unroll(plane(uInv, uEye, uv, 30.).xy, uRoll); float a[5], b[5]; /* uStrip: the sky alone, unrolled */ weights(at.x, a); weights(uTop, b); float deep = smoothstep(-15., -95., at.y); // toward the centre the dial keeps the hour that stands on top
   // the renderer averages about a dozen moments per frame; this fills the small gap between two of them, along the turn
   vec3 t[5]; for (int i = 0; i < 5; i++) t[i] = vec3(0.); int n = uStep > 1e-5 ? 7 : 1; float r = 1. / max(uRoll.x, 1e-6); vec2 rel = plane(uInv, uEye, uv, 62.).xy - vec2(PX, -r);

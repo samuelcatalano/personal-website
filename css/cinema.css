@@ -2,8 +2,8 @@
 /* The opening film (js/opening.js). It fades in over the live clock of the entrance, which stands on the same picture by then; when it ends, it fades to the live city. */
 @media (min-width: 1024px) {
   html:has(#intro[open].cinema) { scrollbar-width: none; }
-  .opening-frame { background: #10183a url(../assets/opening/clock-en.webp?v=3) center / cover no-repeat; }
-  .opening-frame:lang(pt) { background-image: url(../assets/opening/clock-pt.webp?v=3); }
+  .opening-frame { background: #10183a url(../assets/opening/clock-en.webp?v=4) center / cover no-repeat; }
+  .opening-frame:lang(pt) { background-image: url(../assets/opening/clock-pt.webp?v=4); }
   #intro.cinema .opening-card { position: absolute; inset: 0; overflow: hidden; display: block; z-index: 1; pointer-events: none; animation: opening-in .4s ease-out; }
   @keyframes opening-in { from { opacity: 0; } }
   #intro.uncarded .opening-card { opacity: 0; transition: opacity var(--opening-fade) ease-in-out; }

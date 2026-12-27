@@ -20,12 +20,18 @@ def until(condition, seconds):
         time.sleep(.04)
     raise AssertionError(f'waited {seconds} s for: {condition}')
 CLOSED = "!document.querySelector('#intro').open"
+# looks at every frame of the film as it plays, small: how much there is to see in it (tools/opening/clock/shoot.py also refuses jumps between frames)
+WATCH = """(() => { const film = document.querySelector('.opening-frame video'), g = new OffscreenCanvas(48, 30).getContext('2d', { willReadFrequently: true }); window.__film = [];
+  const look = (_, { mediaTime }) => { g.drawImage(film, 0, 0, 48, 30); const now = g.getImageData(0, 0, 48, 30).data, n = 1440; let sum = 0, square = 0;
+    for (let i = 0; i < now.length; i += 4) { const l = .299 * now[i] + .587 * now[i + 1] + .114 * now[i + 2]; sum += l; square += l * l; }
+    __film.push([+mediaTime.toFixed(2), Math.sqrt(square / n - (sum / n) ** 2)]); film.requestVideoFrameCallback(look); };
+  film.requestVideoFrameCallback(look); })()"""
 LENS = "(() => { const c = __qaCamera; return [Math.round(c.view.offsetX), Math.round(c.view.offsetY), +c.zoom.toFixed(3)]; })()"
 
 try:
     # the film lands on the live city, which waits framed exactly like it and then makes room for the panel
     board(width=1600, height=800)
-    until("document.querySelector('.opening-frame video')?.currentTime > .3", 6)
+    until("!!document.querySelector('.opening-frame video')", 4); js(WATCH); until("document.querySelector('.opening-frame video')?.currentTime > .3", 6)
     assert js("document.querySelector('.opening-frame video').muted"), 'browsers only start a silent film without asking'
     until("document.querySelector('.opening-frame video')?.currentTime > 4", 8)  # by then its near blocks are built
     frames = js('__qaWorldFrames'); time.sleep(1); assert js('__qaWorldFrames') == frames, 'the covered city rests and leaves the GPU to the film'
@@ -33,6 +39,8 @@ try:
     assert js(LENS) == [0, 0, 1.25], ('the live picture is framed like the film', js(LENS))
     before = js('__qaWorldFrames'); time.sleep(.3); assert js('__qaWorldFrames') > before + 2, 'the city is drawn again before anyone sees it'
     until(CLOSED, 4); assert not js("document.querySelector('.opening-frame video')"), 'the film is released'
+    film = js('__film'); plain = min(film, key=lambda f: f[1]); print(f'{len(film)} frames seen, the plainest {plain[1]:.0f} at {plain[0]} s')
+    assert len(film) > 150 and plain[1] > 18, f'nothing to see at {plain[0]} s'  # the approved film never goes below 29; a frame of one colour is 0
     until(f"(() => {{ const [x, , zoom] = {LENS}; return x < -100 && zoom === 1; }})()", 4)
 
     # any key leaves the film at once

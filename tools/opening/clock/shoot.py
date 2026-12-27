@@ -2,7 +2,7 @@
 # STAGE=layers: JOBS "night:0-269 sunrise:205-269" renders hours of the city. STAGE=film: JOBS "en:0-89" puts finished frames together.
 # For the live clock of the entrance: STAGE=photos takes the hours in JOBS straight on, STAGE=pictures makes its pictures out of them. SHAPE=round: dial and city. SHAPE=sky.
 import base64, io, json, os, time
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 STAGE, SHAPE, WORK, URL, FPS = os.environ['STAGE'], os.environ['SHAPE'], os.environ['WORK'], os.environ['URL'], int(os.environ['FPS'])
 WIDTH, HEIGHT, RATIO = {'film': (1440, 900, 1.5), 'round': (2100, 2100, 1.5), 'sky': (2048, 512, 2)}[SHAPE]
 HOURS = ('sunrise', 'morning', 'golden', 'dusk', 'night')
@@ -67,9 +67,11 @@ elif STAGE == 'pictures':
 else:
     goto_url(URL + 'tools/opening/clock/composite.html'); until("typeof window.composite === 'function'")
     for lang, a, b in JOBS:
-        folder = f'{WORK}/film-{lang}'; os.makedirs(folder, exist_ok=True)
+        folder = f'{WORK}/film-{lang}'; os.makedirs(folder, exist_ok=True); before = None
         for i in range(a, b + 1):
             layers = {h: f'/layers/{h}/{i:04d}.jpg' for h in ('sunrise', 'morning', 'golden', 'dusk', 'night') if os.path.exists(f'{WORK}/layers/{h}/{i:04d}.jpg')}
             js(f"composite({i / FPS}, {json.dumps(layers)}, '{lang}')"); data = picture('png'); open(f'{folder}/{i:04d}.png', 'wb').write(data)
+            now = Image.open(io.BytesIO(data)).convert('RGB').resize((48, 30), Image.BOX); plain = ImageStat.Stat(now.convert('L')).stddev[0]; step = sum(ImageStat.Stat(ImageChops.difference(now, before)).mean) / 3 if before else 0; before = now
+            if plain < 18 or step > 34: raise SystemExit(f'{lang} frame {i}: ' + (f'almost one colour ({plain:.0f})' if plain < 18 else f'a jump of {step:.0f} from the frame before') + '. The approved film stays above 29 and below 25: look at this frame')
             if i == 0: Image.open(io.BytesIO(data)).convert('RGB').save(f'{folder}/still.webp', quality=84, method=6)
 print('done %.0f s' % (time.time() - start)); cdp('Target.closeTarget', targetId=tab)
