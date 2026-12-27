@@ -43,7 +43,7 @@ export function createSound({ stops, marks, progress, night, world, music = () =
       const now = performance.now() / 1000, dt = lastS === null ? 0 : Math.min(0.5, now - lastT), s = w?.routeS ?? routeT(progress(), n, marks) * (n - 1);
       if (dt) speed += (Math.abs(s - lastS) / dt - speed) * 0.5;
       lastS = s; lastT = now;
-      nightK += ((night() ? 1 : 0) - nightK) * Math.min(1, dt / 1.4); // the scene eases day and night the same way
+      nightK = w ? w.night : nightK + ((night() ? 1 : 0) - nightK) * Math.min(1, dt / 1.4); // the scene's own night (theme or journey); without a world, the theme eased the same way
       const m = moodAt(s / (n - 1), dt), view = rich ? w?.audioView?.() : null;
       audioState({
         rich, s, speed, night: nightK, rain: m.rain, storm: m.storm, wind: m.wind, rs: m.rs, rl: m.rl, rg: m.rg, world: !!w,

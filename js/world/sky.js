@@ -230,7 +230,8 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
       cam?.updateMatrixWorld();
       const cover=mood.cover ?? Math.min(1,.18+mood.cloudOp+(mood.rain??0)*.8);
       const clear=celestialVisibility(cover,mood.rain??0);
-      const dusk = Math.sin(Math.PI * night) ** 3, golden = (mood.rs ?? 0) * 0.32 * (1 - night), sunset = Math.max(dusk, golden); // São Paulo sits in late-afternoon light
+      const dusk = Math.sin(Math.PI * night) ** 3 * (1 - Math.min(1, (mood.dark ?? 0) * 8)), // the toggle's own sunset; a night that falls with the journey comes after dusk
+         golden = (mood.golden ?? 0) * (1 - night), sunset = Math.max(dusk, golden); // the look says how far the sun disc and horizon lean to sunrise/sunset colours
       // Golden hour warms only the horizon and sun; the zenith stays saturated blue (only real dusk turns it violet).
       authoredZen.lerpColors(day(mood.zen, d1), NIGHT.zen, night).lerp(sunsetZen, dusk * .65 * clear);
       authoredHor.lerpColors(day(mood.hor, d1), NIGHT.hor, night).lerp(sunsetHor, Math.max(dusk * .75, golden * .3) * clear); // a salmon horizon under a blue zenith blends to lilac; golden warmth lives in the sun glow
@@ -268,7 +269,7 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
         place(sunM, cam, ...frame); place(moonM, cam, ...frame);
         u.uSunDir.value.copy(sunM.position).sub(camPos).normalize();
         const sx=u.uSunDir.value.x, sz=u.uSunDir.value.z;
-        lightDir.set(sx,Math.tan(THREE.MathUtils.degToRad(mood.sunElev))*Math.hypot(sx,sz),sz).normalize(); // key keeps the framed sun's azimuth at the look's elevation (the composed sky needs an above-ground key even when the camera looks down)
+        lightDir.set(sx,Math.tan(THREE.MathUtils.degToRad(mood.sunElev+((mood.nightElev??mood.sunElev)-mood.sunElev)*night))*Math.hypot(sx,sz),sz).normalize(); // key keeps the framed sun's azimuth at the look's elevation (the composed sky needs an above-ground key even when the camera looks down)
         halo.position.copy(night>.5?moonM.position:sunM.position);halo.lookAt(cam.position);
       }
       sunM.material.color.lerpColors(sunDay,sunSet,sunset);untone(sunM.material.color);
@@ -287,7 +288,8 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
       stars.material.uniforms.uOp.value=Math.max(0,night*1.3-.3)*clear;
       stars.material.uniforms.uDpr.value=Math.min(globalThis.devicePixelRatio||1,cam?.aspect>1?1.5:1);
       stars.visible=stars.material.uniforms.uOp.value>.005;
-      for (const m of glow) { if (m.userData.uNight) m.userData.uNight.value = night; m.emissive.copy(m.userData.glowColor ?? m.color).multiplyScalar(night * (m.userData.glowK ?? 1.6)); } // each light glows in its own colour; default 1.6 (was 2.2) keeps lit windows under the bloom glare
+      const lit = night + (1 - night) * (mood.lit ?? 0); // a dusk look switches part of the windows on by day
+      for (const m of glow) { if (m.userData.uNight) m.userData.uNight.value = lit; m.emissive.copy(m.userData.glowColor ?? m.color).multiplyScalar(lit * (m.userData.glowK ?? 1.6)); } // each light glows in its own colour; default 1.6 (was 2.2) keeps lit windows under the bloom glare
     },
     dispose(){
       const geometries=new Set(),materials=new Set(),maps=new Set();

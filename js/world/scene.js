@@ -34,7 +34,7 @@ import { towerGlass, towerFacades } from './building-kit.js';
 import { buildVehicle } from './vehicles.js';
 import { heroBoard } from './buses.js';
 import { planePose, smooth, PLANE_IN, PLANE_OUT, TURN_AT, HAZE } from './plane-path.js';
-import { createMood } from './mood.js';
+import { createMood, createNightGoal } from './mood.js';
 import { createRain } from './rain.js';
 import { createWeatherCover } from './weather-cover.js';
 import { lagWetness, weatherGust } from './weather.js';
@@ -558,7 +558,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const landmarkLight = createLandmarkLight(details); // panel focus lights its stop's landmark
   if (qa) globalThis.__qaLandmarkLight = landmarkLight; // QA probe: twin materials per stop
   const camDir = new THREE.Vector3(); // per-frame view direction for the depth-of-field gate
-  let night = 0, nightTarget = 0, mobile = false, themeApplied = false;
+  const nightGoal = createNightGoal();
+  let night = 0, mobile = false, themeApplied = false;
   const bar = document.querySelector('.bar'), panel = document.querySelector('#panel');
   let fitKey = '', fitHidden = false;
   // panel size changes per section: ease the view offset to its new value instead of snapping the camera
@@ -787,11 +788,11 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     updatePlane(t);
     const f = { camera, time: clock, dt, progress: p, t, active: nearestStop(p, n, marks), bus: busPos };
     people.advance(dt, camera.position, { x: busPos.x, z: busPos.z, speed: heroSpeed });
+    const mood = moodAt(t, dt), nightTarget = nightGoal.at(mood.dark);
+    night = reducedMotion || dt === 0 ? nightTarget : approach(night, nightTarget, dt, 1.4);
     figure.userData.update(dt, camera, night);
     for (const u of units) u.update(f); perf?.mark('u:actors');
     streetEnvironment.time.value = clock;
-    night = reducedMotion || dt === 0 ? nightTarget : approach(night, nightTarget, dt, 1.4);
-    const mood = moodAt(t, dt);
     const exposure = EXPOSURE * (mood.exposure + (NIGHT_GRADE.exposure - mood.exposure) * night); // the city look's exposure by day, the base at night
     renderer.toneMappingExposure = exposure; setExposure(exposure); // before sky.update: its untone() must undo the exposure actually applied
     post.setLook?.(mood, night);
@@ -825,11 +826,12 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     post.setFocus?.(camera.position.distanceTo(bus.position), lowShot); // depth of field focuses on the hero vehicle
     vehicleFx.update(dt, { p: busPos, h: bus.rotation.y, len: hl, halfW: hl > 6 ? 1.3 : 0.95, speed: heroSpeed, rain: mood.rain ?? 0, cold: Math.min(1, (1 - (mood.rs ?? 0)) * 0.3 + night * 0.4) /* exhaust steam: far less in the day, so it stops reading as stray dots (audit W-02) */, night, halfH: renderer.domElement.height / 2 });
     fireworks.update(dt, night, renderer.domElement.width, renderer.domElement.height);
-    wetSurfaces.update(clock, wet, mood.rain, night, camera.position, sky.colors, bus.position, bus.rotation.y, post.tier, mood.wind);
-    updateBeams(night); pools.update(night, wet); shopSpill.update(night, wet); lampPosts?.userData.setNight?.(night); if (lampField) lampField.uniforms.uLampNight.value = night; underpass.group.userData.setNight(night);
-    swapTunnel?.group.userData.setNight?.(night);
-    water.update(clock, night, mood, post.tier, sky.colors, sky.sunDir); perf?.mark('u:fx');
-    world.userData.updateLandmarkNight?.(night);
+    const lit = night + (1 - night) * (mood.lit ?? 0); // street and building lights: a dusk look turns them (and their reflections) on before the night toggle does
+    wetSurfaces.update(clock, wet, mood.rain, lit, camera.position, sky.colors, bus.position, bus.rotation.y, post.tier, mood.wind);
+    updateBeams(lit); pools.update(lit, wet); shopSpill.update(lit, wet); lampPosts?.userData.setNight?.(lit); if (lampField) lampField.uniforms.uLampNight.value = lit; underpass.group.userData.setNight(lit);
+    swapTunnel?.group.userData.setNight?.(lit);
+    water.update(clock, lit, mood, post.tier, sky.colors, sky.sunDir); perf?.mark('u:fx');
+    world.userData.updateLandmarkNight?.(lit);
     updateVehicleEnv(night); landmarkEnv.update(night);
     scene.environment = night > 0.5 ? landmarkEnv.night : landmarkEnv.day; scene.environmentIntensity = CITY_ENV * (1 - 0.7 * night); // swap the map, ramp the strength: no new PMREM per frame
     // One matrix pass per frame: both mirror renders and the main render reuse these world matrices (nothing moves between them).
@@ -885,6 +887,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   return {
     get raining() { return raining; },
     get routeS() { return routeS; }, // where the bus is on the route, in stops, on the same fine knots as the picture: the sound driver times the plane from it
+    get night() { return night; }, // 0..1, from the theme or the journey: the sound driver follows it
     get flash() { return flash; }, // lightning brightness this frame: the sound driver times thunder from it
     get samuelGreeting() { return figure.userData.greeting; },
     snapshot() {
@@ -933,8 +936,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
       };
     },
     setTheme(name) {
-      nightTarget = name === 'night' ? 1 : 0;
-      if (!themeApplied) night = nightTarget; // the first call is the saved theme: start in it, no day-to-night fade on a night visitor's first frames
+      nightGoal.setTheme(name);
+      if (!themeApplied) night = nightGoal.at(0); // the first call is the saved theme: start in it, no day-to-night fade on a night visitor's first frames
       themeApplied = true;
       wake();
     },
