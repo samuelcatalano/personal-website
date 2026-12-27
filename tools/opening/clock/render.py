@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Renders the opening film, the career clock, out of the live city itself.
+"""Renders the career clock out of the live city itself: the opening film, and the three pictures the live clock of the entrance is drawn from.
 
-    python3 tools/opening/clock/render.py            # everything, about ten minutes on an M3 Max
-    python3 tools/opening/clock/render.py --work DIR --only film        # names, title, water or grade changed: reuse the layers in DIR
+    python3 tools/opening/clock/render.py            # everything, about fifteen minutes on an M3 Max
+    python3 tools/opening/clock/render.py --only world                  # the pictures of the live clock; render the film again after them, it opens with them
+    python3 tools/opening/clock/render.py --work DIR --only film        # names, title or grade changed: reuse the layers in DIR
     python3 tools/opening/clock/render.py --work DIR --hours sunrise    # only this hour's stretch of the city changed
 
-Writes assets/opening/clock-{en,pt}.mp4 and their first frames, clock-{en,pt}.webp (the picture behind the ticket).
+Writes assets/opening/world-{sky,city,dial}.avif (js/entrance/clock.js), clock-{en,pt}.mp4 and their first frames, clock-{en,pt}.webp.
 Run it again after changing what the film shows: the first shot, its street, the look of the day, a year, a city or the title.
 The film must end on exactly the picture the live city shows next, so clock.js stops with an error when its last pose is not the site's first shot.
 
 1. Copies the site into a work folder and patches the copy (PATCHES): long meshes are cut so they can bend, the shared vertex chunk
    rolls the city round a cylinder, and a few hooks hand the camera, the light and the level of detail to clock.js.
 2. Renders five layers, one per hour of the day. Every frame is the average of 5 to 18 moments: motion blur, soft shadows and depth of field.
-3. Blends the layers round the wheel, prints names, years and title from js/content.js, adds the water, and encodes one film per language.
+3. Blends the layers round the wheel, prints names, years and title from js/content.js, and encodes one film per language.
+   The first second is drawn by the live clock's own code (js/entrance/painter.js), so the page and the film meet on the same picture.
 
 Needs Google Chrome, ffmpeg and browser-harness. Nothing here ships with the site.
 """
@@ -25,8 +27,8 @@ FPS, SECONDS, HOURS, LANGS = 30, 9, ('sunrise', 'morning', 'golden', 'dusk', 'ni
 
 ROLL = '''
 THREE.ShaderChunk.project_vertex = THREE.ShaderChunk.project_vertex.replace('mvPosition = modelViewMatrix * mvPosition;', `
-	const float rollX = -255.45; float rollB = projectionMatrix[0][3] * 1.0e4, rollT = projectionMatrix[1][3] * 1.0e4; mat4 rollP = projectionMatrix; rollP[0][3] = 0.0; rollP[1][3] = 0.0;
-	if (abs(rollB) > 1.0e-6) { vec4 rw = modelMatrix * mvPosition; float ra = (rw.x - rollX) * rollB + rollT, rr = 1.0 / rollB; rw.xy = vec2(rollX + (rr + rw.y) * sin(ra), (rr + rw.y) * cos(ra) - rr); mvPosition = viewMatrix * rw; }
+	const float rollX = -255.45; float rollB = projectionMatrix[0][3] * 1.0e4, rollT = projectionMatrix[1][3] * 1.0e4; mat4 rollP = projectionMatrix; rollP[0][3] = 0.0; rollP[1][3] = 0.0; // [3][3], only for the live clock's pictures: rows further back stand higher
+	if (abs(rollB) > 1.0e-6) { vec4 rw = modelMatrix * mvPosition; rw.y += rollP[3][3] * 1.0e4 * (75.0 - rw.z); rollP[3][3] = 0.0; float ra = (rw.x - rollX) * rollB + rollT, rr = 1.0 / rollB; rw.xy = vec2(rollX + (rr + rw.y) * sin(ra), (rr + rw.y) * cos(ra) - rr); mvPosition = viewMatrix * rw; }
 	else mvPosition = modelViewMatrix * mvPosition;`).replace('gl_Position = projectionMatrix * mvPosition;', 'gl_Position = rollP * mvPosition;');
 const FILM = globalThis.__film;
 '''
@@ -49,6 +51,7 @@ PATCHES = [
     ('js/world/scene.js', 'post.setFocus?.(camera.position.distanceTo(bus.position), lowShot);', 'post.setFocus?.(FILM.focus ?? camera.position.distanceTo(bus.position), FILM.focus ? 0 : lowShot);'),
     ('js/world/scene.js', 'trees.userData.cull(fullMirror ? null : camera,', 'trees.userData.cull(fullMirror || FILM.rolled ? null : camera,'),
     ('js/world/scene.js', '  const nightGoal = createNightGoal();', '  Object.assign(FILM, { post, sky });\n  const nightGoal = createNightGoal();'),
+    ('js/world/post.js', "grade.uVig.value = g('vig'); grade.uGrain.value = g('grain');", "const corners = globalThis.__film.corners ?? 1; grade.uVig.value = g('vig') * corners; grade.uGrain.value = g('grain') * corners; grade.uCA.value = .002 * corners;"),
     ('js/world/post.js', 'if (bloom.highPassUniforms)', 'bloom.strength *= globalThis.__film.bloom ?? 1; if (rays) rays.uniforms.uStrength.value *= globalThis.__film.rays ?? 1;\n      if (bloom.highPassUniforms)'),
 ]
 
@@ -65,7 +68,7 @@ def copy_site(work):
     for entry in (ROOT / 'tools').iterdir():
         if entry.name != 'opening': (site / 'tools' / entry.name).symlink_to(entry)
     shutil.copytree(HERE, site / 'tools/opening/clock')
-    (work / 'layers').mkdir(exist_ok=True); (site / 'layers').symlink_to(work / 'layers')
+    for made in ('layers', 'photos'): (work / made).mkdir(exist_ok=True); (site / made).symlink_to(work / made)
     for name, old, new in PATCHES:
         text = (site / name).read_text()
         if text.count(old) != 1: sys.exit(f'{name}: expected this once, found it {text.count(old)} times. Bring PATCHES up to date:\n  {old}')
@@ -90,27 +93,30 @@ def free_port():
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument('--work', type=Path, help='work folder; kept when given, a temporary one otherwise'); ask.add_argument('--browsers', type=int, default=3)
-    ask.add_argument('--only', choices=('layers', 'film')); ask.add_argument('--hours', nargs='+', choices=HOURS); ask.add_argument('--frames', help='A-B, for a trial: composited frames stay in the work folder and nothing is encoded')
+    ask.add_argument('--only', choices=('world', 'layers', 'film')); ask.add_argument('--hours', nargs='+', choices=HOURS); ask.add_argument('--frames', help='A-B, for a trial: composited frames stay in the work folder and nothing is encoded')
     args = ask.parse_args(); work = (args.work or Path(tempfile.mkdtemp(prefix='career-clock-'))).resolve(); work.mkdir(parents=True, exist_ok=True)
     site, port, last = copy_site(work), free_port(), FPS * SECONDS - 1; first, last = map(int, args.frames.split('-')) if args.frames else (0, last)
     server = Server(('127.0.0.1', port), functools.partial(Quiet, directory=str(site))); threading.Thread(target=server.serve_forever, daemon=True).start()
     ports = [free_port() for _ in range(args.browsers)]
     browsers = [subprocess.Popen([CHROME, '--headless=new', f'--remote-debugging-port={p}', f'--user-data-dir={work}/browser-{i}', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--no-first-run', 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for i, p in enumerate(ports)]
 
-    def shoot(stage, jobs):
+    def shoot(stage, jobs, shape='film'):
         """One job list per browser, all at once."""
-        crew = [subprocess.Popen(['browser-harness'], stdin=open(HERE / 'shoot.py'), stdout=open(work / f'{stage}-{i}.log', 'w'), stderr=subprocess.STDOUT, env={**os.environ, 'BU_NAME': f'clock{i}', 'BU_CDP_URL': f'http://127.0.0.1:{ports[i]}', 'STAGE': stage, 'JOBS': job, 'WORK': str(work), 'URL': f'http://127.0.0.1:{port}/', 'FPS': str(FPS)}) for i, job in enumerate(jobs) if job]
-        if any(p.wait() for p in crew): sys.exit(f'{stage} failed, see {work}/{stage}-*.log')
+        crew = [subprocess.Popen(['browser-harness'], stdin=open(HERE / 'shoot.py'), stdout=open(work / f'{stage}-{shape}-{i}.log', 'w'), stderr=subprocess.STDOUT, env={**os.environ, 'BU_NAME': f'clock{i}', 'BU_CDP_URL': f'http://127.0.0.1:{ports[i]}', 'STAGE': stage, 'SHAPE': shape, 'JOBS': job, 'WORK': str(work), 'URL': f'http://127.0.0.1:{port}/', 'FPS': str(FPS)}) for i, job in enumerate(jobs) if job]
+        if any(p.wait() for p in crew): sys.exit(f'{stage} failed, see {work}/{stage}-{shape}-*.log')
 
     try:
         time.sleep(1.5)
-        if args.only != 'film':
-            spans = lambda hours: ' '.join(f'{h}:{first}-{last}' for h in hours)
+        spans = lambda hours: ' '.join(f'{h}:{first}-{last}' for h in hours)
+        if args.only in (None, 'world'):
+            for shape in ('round', 'sky'): shoot('photos', [spans(HOURS[i::args.browsers]) for i in range(args.browsers)], shape); shoot('pictures', ['all:0-0'], shape)
+            for name in ('sky', 'city', 'dial'): shutil.copy(work / f'world-{name}.avif', ROOT / 'assets/opening'); print(f'world-{name}.avif {os.path.getsize(work / f"world-{name}.avif") / 1e6:.2f} MB')
+        if args.only in (None, 'layers'):
             if args.hours: jobs = [' '.join(f'{h}:{span}' for h in args.hours) for span in ('0-102', '103-204', '205-269')]
             elif args.frames: jobs = [spans(HOURS[i::args.browsers]) for i in range(args.browsers)]
             else: jobs = (['night:0-269 sunrise:205-269', 'dusk:0-269 morning:0-269', 'golden:0-269 sunrise:0-204'] + [''] * args.browsers)[:max(3, args.browsers)] if args.browsers >= 3 else [spans(HOURS[i::args.browsers]) for i in range(args.browsers)]  # the way down to the street is one take, so traffic and people never jump
             shoot('layers', jobs)
-        if args.only != 'layers':
+        if args.only in (None, 'film'):
             for lang in LANGS:
                 step = (last - first) // args.browsers + 1
                 shoot('film', [f'{lang}:{a}-{min(last, a + step - 1)}' for a in range(first, last + 1, step)])

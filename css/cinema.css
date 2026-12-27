@@ -1,42 +1,11 @@
-.opening-card, .intro-boarded-stamp { display: none; }
-@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  #intro:has(.intro-peeling) { overflow: hidden; }
-  .intro-peeling { pointer-events: none; transition: none; }
-  .intro-peeling::before { clip-path: inset(0 var(--stub) 0 0); }
-  .intro-peeling .intro-ticket { position: relative; }
-  .intro-peeling .intro-boarded-stamp {
-    display: block; position: absolute; left: 50%; transform: translateX(-50%) rotate(-8deg);
-    border: 1px solid currentColor; padding: 3px 7px; color: var(--ticket-green);
-    font: 700 12px/1.2 var(--sans); letter-spacing: .12em; text-transform: uppercase;
-  }
-  .intro-card .intro-side {
-    transform-origin: left top;
-    transition: transform 700ms cubic-bezier(.3, .65, .35, 1), opacity 520ms ease 180ms;
-  }
-  .intro-peeling .intro-side {
-    position: relative; isolation: isolate;
-    transform: translate(184px, 12px) rotate(7deg); opacity: 0;
-  }
-  .intro-peeling :is(.intro-main *, .intro-side *),
-  .intro-peeling :is(.intro-main *, .intro-side *)::before,
-  .intro-peeling :is(.intro-main *, .intro-side *)::after { animation-play-state: paused; transition: none; }
-  .intro-peeling .intro-side::before {
-    content: ''; position: absolute; inset: 0 0 0 -2px; z-index: -1; border-radius: 0 3px 3px 0;
-    background: var(--ticket-paper); background-position-x: right, calc(var(--stub) - var(--intro-ticket-width)), left;
-    mask-image: radial-gradient(circle var(--notch) at left top, transparent 97%, black),
-      radial-gradient(circle var(--notch) at left bottom, transparent 97%, black);
-    mask-composite: intersect;
-  }
-}
-/* The career clock (js/opening.js). Its first frame lies behind the ticket, so boarding only has to take the ticket away. */
+.opening-card { display: none; }
+/* The opening film (js/opening.js). It fades in over the live clock of the entrance, which stands on the same picture by then; when it ends, it fades to the live city. */
 @media (min-width: 1024px) {
   html:has(#intro[open].cinema) { scrollbar-width: none; }
-  #intro:not(.opening):not(.cinema)::backdrop, .opening-frame { background: #10183a url(../assets/opening/clock-en.webp?v=1) center / cover no-repeat; }
-  #intro:lang(pt):not(.opening):not(.cinema)::backdrop, .opening-frame:lang(pt) { background-image: url(../assets/opening/clock-pt.webp?v=1); }
-  #intro.cinema { overflow: hidden; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
-  #intro.cinema .intro-card { z-index: 2; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .35s ease-out, visibility 0s .35s; }
-  #intro.cinema :is(.door, .door-gap) { display: none; }
-  #intro.cinema .opening-card { position: absolute; inset: 0; overflow: hidden; display: block; z-index: 1; pointer-events: none; }
+  .opening-frame { background: #10183a url(../assets/opening/clock-en.webp?v=3) center / cover no-repeat; }
+  .opening-frame:lang(pt) { background-image: url(../assets/opening/clock-pt.webp?v=3); }
+  #intro.cinema .opening-card { position: absolute; inset: 0; overflow: hidden; display: block; z-index: 1; pointer-events: none; animation: opening-in .4s ease-out; }
+  @keyframes opening-in { from { opacity: 0; } }
   #intro.uncarded .opening-card { opacity: 0; transition: opacity var(--opening-fade) ease-in-out; }
   .opening-frame { position: absolute; inset: 0; }
   .opening-frame video { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -49,12 +18,9 @@
     --f: max(62.5vw, 100vh); left: 50%; top: calc(50% + var(--f) * .19); width: calc(var(--f) * .5); height: auto; clip-path: none; white-space: normal;
     transform: translate(-50%, -50%); margin: 0; text-align: center; text-wrap: balance; color: #2a2623; font: 400 calc(var(--f) * .067)/1.09 var(--display);
   }
-  .opening-skip {
-    position: absolute; right: clamp(30px,5vw,72px); bottom: clamp(24px,4vw,57px); z-index: 3;
-    min-height: 44px; padding: 0 14px; border: 1px solid #28291f; border-radius: 3px;
-    background: #f0e6d0; color: #28291f; font: 600 13px var(--sans); cursor: pointer;
+  #intro .opening-skip { /* an enamel plate like the entrance's (css/entrance.css), small, in the corner */
+    position: absolute; right: clamp(24px, 2.4vw, 40px); bottom: clamp(20px, 2.4vw, 36px); z-index: 3; min-width: 0; height: 44px; font-size: 15px;
   }
-  .opening-skip:hover { background: #28291f; color: #f0e6d0; }
-  #intro .opening-skip:focus-visible { outline: 2px solid #28291f; box-shadow: 0 0 0 4px #f0e6d0; outline-offset: 4px; }
+  #intro .opening-skip:focus-visible { outline: 3px solid #ffd877; outline-offset: 3px; }
   #intro.uncarded .opening-skip { opacity: 0; transition: opacity .3s; }
 }

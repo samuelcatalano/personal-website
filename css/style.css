@@ -218,8 +218,6 @@ html:has(#intro[open]:not(.opening)) { scrollbar-width: none; }
 .intro-profile { display: grid; gap: 10px; justify-items: center; }
 .intro-direct { padding: 10px 16px; background: color-mix(in srgb, var(--ticket-red) 5%, transparent); border: 1px solid var(--ticket-line); color: var(--ticket-ink); font: 700 13px var(--sans); letter-spacing: .02em; cursor: pointer; transition: border-color .2s, color .2s, background .2s; }
 .intro-direct::after { content: ' →' / ''; }
-/* desktop only (where the "Skip to CV" label shows): one line, the arrow never wraps; the longer PT label fits the ticket column without the wider tracking */
-@media (min-width: 1024px) { .intro-direct { white-space: nowrap; letter-spacing: 0; padding: 10px 12px; } }
 /* the page interface stays out of sight behind the ticket, then arrives once it leaves */
 body.intro-on :is(.bar, .panel, #ui-restore) { opacity: 0; }
 body.intro-arrive :is(.bar, .panel, #ui-restore) { animation: ui-arrive .8s ease-out both; }
@@ -334,9 +332,9 @@ body.intro-arrive :is(.bar, .panel, #ui-restore) { animation: ui-arrive .8s ease
   min-height: 44px; padding: 0 16px; border: 1px solid transparent; border-radius: 4px;
   font: 700 13px var(--sans); cursor: pointer;
 }
-[data-intro-skip] { background: transparent; color: var(--ticket-red); }
+.actions [data-intro-skip] { background: transparent; color: var(--ticket-red); }
 #intro .actions [data-intro-skip] { border-color: currentColor; }
-[data-intro-skip]:hover, [data-intro-skip]:focus-visible { background: var(--ticket-red); color: var(--c-fff8ec); }
+.actions [data-intro-skip]:hover, .actions [data-intro-skip]:focus-visible { background: var(--ticket-red); color: var(--c-fff8ec); }
 #intro :focus-visible { outline: 2px solid var(--ticket-green); outline-offset: 3px; }
 #intro.leaving {
   opacity: 0; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0);
@@ -636,7 +634,7 @@ body.theme-night .detail { background: #2a2622; color: var(--ink); } body.theme-
 @media (prefers-reduced-motion: reduce) { .detail { transform: none; transition: none; } }
 /* No selection box where focus is only placed by the page: the heading after the intro closes and the Skip button it opens on. Keyboard users still see the Skip fill red on focus. */
 #panel :is(h1, h2)[tabindex="-1"]:focus { outline: none; } /* a programmatic focus target, not a control: no ring */
-#intro [data-intro-skip]:focus:not(:focus-visible) { outline: none; }
+#intro .actions [data-intro-skip]:focus:not(:focus-visible) { outline: none; }
 /* Stop change: the ticket slides in from the heading side; a visited stop keeps a punched hole, the first visit stamps it */
 @keyframes ticket-in { from { opacity: 0; transform: translateX(var(--sx, 22px)) rotate(calc(var(--dir, 1) * 1.6deg)); } }
 @keyframes pane-in { from { opacity: 0; transform: translateX(calc(var(--sx, 22px) * .6)); } }
@@ -655,13 +653,13 @@ body.theme-night .detail { background: #2a2622; color: var(--ink); } body.theme-
   .panel .linkish { display: inline-flex; align-items: center; min-height: 44px; }
 }
 /* Boarding action opens only after the real city settles; progress is shown on its own line. */
-[data-intro-skip] { width: 100%; background: var(--ticket-red); color: var(--c-fff8ec); font-variant-numeric: tabular-nums; transition: background .4s ease, color .4s ease, border-color .4s ease, --fill .6s ease-out; }
+.actions [data-intro-skip] { width: 100%; background: var(--ticket-red); color: var(--c-fff8ec); font-variant-numeric: tabular-nums; transition: background .4s ease, color .4s ease, border-color .4s ease, --fill .6s ease-out; }
 /* while the city loads the button is the progress bar: a pale red fill grows inside it, and fills solid when it opens */
-[data-intro-skip]:disabled { background: linear-gradient(90deg, color-mix(in srgb, var(--ticket-red) 22%, transparent) var(--fill), transparent var(--fill)); color: var(--ticket-muted); border-style: dashed; cursor: progress; }
+.actions [data-intro-skip]:disabled { background: linear-gradient(90deg, color-mix(in srgb, var(--ticket-red) 22%, transparent) var(--fill), transparent var(--fill)); color: var(--ticket-muted); border-style: dashed; cursor: progress; }
 #intro .actions [data-intro-skip]:disabled { border-color: color-mix(in srgb, var(--ticket-red) 40%, var(--ticket-line)); }
-[data-intro-skip]:not(:disabled) { animation: intro-ready .45s ease-out, cta-ring 1.2s .45s ease-out 1; }
-[data-intro-skip]:not(:disabled):hover, [data-intro-skip]:not(:disabled):focus-visible { background: #841920; color: var(--c-fff8ec); }
-#intro.bell [data-intro-skip]:disabled { background: var(--ticket-red); color: var(--c-fff8ec); border-style: solid; animation: none; }
+.actions [data-intro-skip]:not(:disabled) { animation: intro-ready .45s ease-out, cta-ring 1.2s .45s ease-out 1; }
+.actions [data-intro-skip]:not(:disabled):hover, .actions [data-intro-skip]:not(:disabled):focus-visible { background: #841920; color: var(--c-fff8ec); }
+#intro.bell .actions [data-intro-skip]:disabled { background: var(--ticket-red); color: var(--c-fff8ec); border-style: solid; animation: none; }
 #intro.bell .actions [data-intro-skip]:disabled { border-color: transparent; }
 @keyframes intro-ready { from { transform: translateY(2px); } to { transform: translateY(0); } }
 #intro-hint kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; margin: 0 2px; padding: 0 6px; border: 1px solid var(--ticket-line); border-bottom-width: 3px; border-radius: 5px; background: #fffaf0; font: 700 13px/1 var(--sans); color: var(--ticket-ink); vertical-align: middle; }
@@ -685,11 +683,11 @@ body.theme-night .detail { background: #2a2622; color: var(--ink); } body.theme-
 body.theme-night #intro { --ticket: #211c17; --ticket-ink: #f1e6d3; --ticket-muted: #b9aa94; --ticket-line: #3d352c; --ticket-red: #d8383f; --ticket-green: #58b788; }
 body.theme-night .intro-card { filter: drop-shadow(0 1px 2px #0008) drop-shadow(0 24px 40px #000a); }
 body.theme-night .intro-ticket-stamp { color: color-mix(in srgb, var(--ticket-red) 75%, var(--ticket-ink)); }
-body.theme-night [data-intro-skip]:not(:disabled) { color: var(--c-fff); }
+body.theme-night .actions [data-intro-skip]:not(:disabled) { color: var(--c-fff); }
 body.theme-night #intro-hint kbd { background: var(--c-2c2620); }
 body.theme-night .intro-map { background: repeating-linear-gradient(90deg, transparent 0 15px, #ffffff08 15px 16px); }
 body.theme-night .intro-windshield { border-color: var(--ticket-line); background: #0f0c09; }
-@media (prefers-reduced-motion: reduce) { .live-view, [data-intro-skip]:not(:disabled) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .live-view, .actions [data-intro-skip]:not(:disabled) { animation: none; } }
 body.theme-night .blind { background: var(--c-0c0a08); box-shadow: inset 0 0 0 1px #3d352c; }
 /* Hide the interface: panel, bar and banner fade out, one small button stays to bring them back */
 .bar, #panel, #arrival { transition: opacity .35s ease, transform .35s ease; }
@@ -765,13 +763,13 @@ body.ui-hidden #arrival { opacity: 0; }
 
 /* Start button: the loading fill, the door light and a single ring when the doors are ready */
 @property --fill { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
-[data-intro-skip] { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
-[data-intro-skip]::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ticket-line); transition: background .4s, box-shadow .4s; }
-[data-intro-skip]:not(:disabled)::before, #intro.bell [data-intro-skip]::before { background: #55e08f; box-shadow: 0 0 0 2px rgba(85, 224, 143, .28), 0 0 10px 1px rgba(85, 224, 143, .8); }
-[data-intro-skip]:not(:disabled)::before { animation: door-led 2.4s 1.8s ease-in-out 3; }
+.actions [data-intro-skip] { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.actions [data-intro-skip]::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ticket-line); transition: background .4s, box-shadow .4s; }
+.actions [data-intro-skip]:not(:disabled)::before, #intro.bell .actions [data-intro-skip]::before { background: #55e08f; box-shadow: 0 0 0 2px rgba(85, 224, 143, .28), 0 0 10px 1px rgba(85, 224, 143, .8); }
+.actions [data-intro-skip]:not(:disabled)::before { animation: door-led 2.4s 1.8s ease-in-out 3; }
 @keyframes door-led { 50% { opacity: .45; } }
 @keyframes cta-ring { 0% { box-shadow: 0 0 0 0 rgba(85, 224, 143, .7); } 100% { box-shadow: 0 0 0 16px rgba(85, 224, 143, 0); } }
-@media (prefers-reduced-motion: reduce) { [data-intro-skip]::before { animation: none !important; } [data-intro-skip] { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .actions [data-intro-skip]::before { animation: none !important; } .actions [data-intro-skip] { transition: none; } }
 
 /* Request stop: the red sign that appears while the full auto-ride runs */
 #stop-request { position: fixed; left: 50%; bottom: 22px; z-index: 7; translate: -50% 0; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px 0 20px; border: 2px solid var(--c-fff8ec); border-radius: 999px; background: #c8102e; color: var(--c-fff8ec); font: 700 13px var(--sans); letter-spacing: .04em; cursor: pointer; box-shadow: 0 6px 20px rgba(120, 10, 25, .4); transition: background .2s, transform .15s; }
@@ -844,12 +842,6 @@ body.ui-hidden #stop-request, body.intro-on #stop-request { display: none; }
   .validated-stamp { display: inline-block; justify-self: start; margin: 6px 0 0; padding: 2px 8px; border: 1px solid var(--ticket-green); color: var(--ticket-green); font: 600 12px/1.2 ui-monospace, monospace; letter-spacing: .08em; transform: rotate(-4deg); }
   .panel .why, .panel .avail, .panel .clock, .panel .profile-status p, .profile-head .role, .panel[data-section="hero"] .tagline, .panel .current-stop > p:last-child, .panel a.repo small, .detail, .line li, .route-line { font-size: 14px; }
 }
-/* Intro Start button, desktop: a clear primary once the city is ready (larger, a visible focus ring). While it loads it is a progress bar with a solid red edge, not a pale outline that reads as disabled. */
-@media (min-width: 1024px) {
-  #intro .actions [data-intro-skip] { min-height: 52px; font-size: 14px; letter-spacing: .01em; padding-inline: 12px; }
-  #intro .actions [data-intro-skip]:disabled { border-style: solid; border-color: var(--ticket-red); color: var(--ticket-ink); background: linear-gradient(90deg, color-mix(in srgb, var(--ticket-red) 34%, var(--ticket)) var(--fill), var(--ticket) var(--fill)); }
-  #intro [data-intro-skip]:not(:disabled):focus-visible { outline: 3px solid var(--ticket-red); outline-offset: 3px; }
-}
 /* Intro, desktop: a photo that arrives already in place (its opacity rule matches on insertion) used to cut in. It now fades in over the flat illustration (0.45 s). */
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
   @keyframes live-in { from { opacity: 0; } }
@@ -872,8 +864,6 @@ body.ui-hidden #stop-request, body.intro-on #stop-request { display: none; }
   .panel { width: min(var(--panel-w), calc(100vw - 48px)); background: color-mix(in srgb, var(--card) 95%, transparent); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); --muted: #635c52; }
   body.theme-night .panel { --muted: #c2b9ac; --accent: #f7857f; }
 }
-/* the night eyebrow on the ticket ("The career journey") was the ticket red at 3.7:1 on the dark paper; a lighter red reaches 5.0:1. The Start button and stamps keep their own colours. */
-@media (min-width: 1024px) { body.theme-night #intro .intro-eyebrow { color: #ee5a5f; } }
 /* the kicker under the hero's name ("Backend & platform engineering") is tertiary: lighter, smaller, still muted and AA. The name and the role carry the hierarchy. */
 /* hero e-mail, desktop: a compact secondary button. The solid red fill was the loudest thing on the profile card, so it stays for the primary action */
 @media (min-width: 1024px) {

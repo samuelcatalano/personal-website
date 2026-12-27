@@ -1,6 +1,6 @@
 // The career clock plays inside the boarding dialog: the whole city rolled into one round world, turning back from the last job to the first stop,
 // then opening out and landing on the live city's own first shot. It is a film because no visitor's machine could draw it live
-// (tools/opening/clock renders it out of this same city). Its first frame is the picture behind the ticket, so it starts without a cut.
+// (tools/opening/clock renders it out of this same city). Its first second is drawn by the live clock of the entrance, so it starts without a cut.
 import { i18n } from './content.js';
 
 // Seconds. settled: the clock has come to rest, São Paulo on top. landed: the camera stands on the first shot, and the city takes over.
@@ -8,7 +8,7 @@ import { i18n } from './content.js';
 export const FILM = { seconds: 9, settled: 5.3, landed: 8.5, fade: 0.5, still: 3.5, skip: 0.4, wait: 4, stall: 1.5, ratio: 1.6, fov: 40 };
 const language = () => (document.documentElement.lang.startsWith('pt') ? 'pt' : 'en');
 export const cardText = (ui) => ui.opening.card.join(' ');
-export const filmFiles = (lang) => ({ film: `assets/opening/clock-${lang}.mp4?v=1`, still: `assets/opening/clock-${lang}.webp?v=1` }); // the still is used by css/cinema.css
+export const filmFiles = (lang) => ({ film: `assets/opening/clock-${lang}.mp4?v=3`, still: `assets/opening/clock-${lang}.webp?v=3` }); // the still is used by css/cinema.css and css/entrance.css
 // It comes down in São Paulo, at sunrise. A visit that starts further along the route (a link to a stop, a reload) or with the night theme leaves from the clock instead.
 export const filmEnd = (progress, night = false) => (progress < 0.01 && !night ? FILM.landed : FILM.settled);
 // The film covers the window like a background picture. This much zoom gives the live camera the same framing in a window of any shape.
@@ -16,14 +16,14 @@ const reach = (degrees) => Math.tan((degrees * Math.PI) / 360);
 export const filmZoom = (aspect, fov) => (reach(fov) / reach(FILM.fov)) * Math.max(1, aspect / FILM.ratio);
 
 let loaded = null; // { lang, video }
-export function preloadOpening() { // while the visitor reads the ticket; again when the language changes
+export function preloadOpening() { // while the visitor is on the clock; again when the language changes
   const lang = language();
   if (loaded?.lang === lang) return;
   discardOpening();
   loaded = { lang, video: Object.assign(document.createElement('video'), { muted: true, playsInline: true, disablePictureInPicture: true, preload: 'auto', src: filmFiles(lang).film }) };
   document.addEventListener('langchange', preloadOpening);
 }
-export function discardOpening() { // the visitor left the ticket without the film (Skip to CV): stop the download
+export function discardOpening() { // the visitor left without the film (Skip to CV): stop the download
   document.removeEventListener('langchange', preloadOpening);
   if (loaded) release(loaded.video);
   loaded = null;

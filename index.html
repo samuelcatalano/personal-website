@@ -42,6 +42,7 @@
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/onboarding.css">
   <link rel="stylesheet" href="css/cinema.css">
+  <link rel="stylesheet" href="css/entrance.css" media="(min-width: 1024px)">
   <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/" } }</script>
   <link rel="modulepreload" href="js/announce.js">
   <link rel="modulepreload" href="js/announcement-lines.js">
@@ -49,6 +50,10 @@
   <link rel="modulepreload" href="js/autoride.js">
   <link rel="modulepreload" href="js/boot-assets.js">
   <link rel="modulepreload" href="js/content.js">
+  <link rel="modulepreload" href="js/entrance/career.js">
+  <link rel="modulepreload" href="js/entrance/clock.js">
+  <link rel="modulepreload" href="js/entrance/entrance.js">
+  <link rel="modulepreload" href="js/entrance/turning.js">
   <link rel="modulepreload" href="js/fresh-modules.js">
   <link rel="modulepreload" href="js/intro-state.js">
   <link rel="modulepreload" href="js/intro.js">
@@ -76,7 +81,6 @@
       <div class="intro-main">
       <div class="intro-ticket">
         <span data-i18n="intro.owner"></span>
-        <span class="intro-boarded-stamp" aria-hidden="true" data-i18n="intro.boarded"></span>
         <span class="intro-ticket-tools"><button type="button" class="intro-lang" data-lang></button><span class="intro-ticket-stamp" data-i18n="intro.ticket"></span></span>
       </div>
       <div class="blind" aria-hidden="true">
@@ -166,13 +170,6 @@
           <p id="intro-hint"></p>
         </div>
       </div>
-      <div class="intro-ride-preview">
-        <h3 class="intro-ride-title" data-i18n="onboarding.ridePreviewTitle"></h3>
-        <dl class="intro-ride-list">
-          <div><dt data-i18n="onboarding.autoRide"></dt><dd data-i18n="onboarding.autoRideDetail"></dd></div>
-          <div><dt data-i18n="onboarding.guidedRide"></dt><dd data-i18n="onboarding.guidedRideDetail"></dd></div>
-        </dl>
-      </div>
       </div>
       <div class="intro-side">
       <div class="intro-stub">
@@ -187,12 +184,6 @@
         <span data-i18n="intro.passenger"></span>
         <span class="intro-validated" aria-hidden="true"></span>
       </div>
-      <fieldset class="intro-guide-choice" hidden>
-        <legend class="sr-only" data-i18n="onboarding.boardGroup"></legend>
-        <p class="intro-board-title" data-i18n="onboarding.boardTitle"></p>
-        <p class="intro-board-body" data-i18n="onboarding.boardBody"></p>
-        <span class="intro-choices"><button type="button" class="primary" data-onb-choice="guide" aria-disabled="true"><i aria-hidden="true">◉</i><span class="intro-choice-label" data-i18n="onboarding.guide"></span><small class="intro-choice-detail" data-i18n="onboarding.guideDetail"></small></button><button type="button" data-onb-choice="explore" aria-disabled="true"><i aria-hidden="true">→</i><span class="intro-choice-label" data-i18n="onboarding.explore"></span><small class="intro-choice-detail" data-i18n="onboarding.exploreDetail"></small></button></span>
-      </fieldset>
       <div class="status" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="intro-status-text"><span class="leds" aria-hidden="true"></span><span class="status-line"><span id="intro-status-text" aria-live="off"></span><span class="intro-stage" aria-hidden="true"></span></span></div>
       <span id="intro-status-announcement" class="sr-only" aria-live="polite"></span>
       <div class="actions">
@@ -207,11 +198,43 @@
       <i class="door l" aria-hidden="true"></i><i class="door r" aria-hidden="true"></i>
       <span class="door-gap" aria-hidden="true" data-i18n="led.gap"></span>
     </section>
+    <template id="entrance">
+      <section class="entrance" aria-labelledby="entrance-name" data-says="loading">
+        <canvas class="entrance-clock" aria-hidden="true"></canvas>
+        <div class="entrance-year" role="slider" tabindex="0" aria-valuemin="1" aria-valuemax="14" aria-valuenow="1"></div>
+        <svg class="entrance-hand" viewBox="0 0 34 40" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="hand-light" x2="0" y2="1"><stop stop-color="#f3c763"/><stop offset=".35" stop-color="#ffe7a6"/><stop offset="1" stop-color="#c08426"/></linearGradient>
+            <linearGradient id="hand-dark" x2="0" y2="1"><stop stop-color="#d99a34"/><stop offset=".5" stop-color="#a86a18"/><stop offset="1" stop-color="#6d420c"/></linearGradient>
+          </defs>
+          <path d="M17 39C16 17 11 3.4 0 .6L17 0z" fill="url(#hand-light)"/><path d="M17 39C18 17 23 3.4 34 .6L17 0z" fill="url(#hand-dark)"/>
+        </svg>
+        <div class="entrance-dial">
+          <div class="entrance-says">
+            <div class="entrance-loading" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="entrance-stage"><span id="entrance-stage"></span></div>
+            <p class="entrance-hint"><svg viewBox="0 0 18 26" aria-hidden="true" focusable="false"><rect x="1.2" y="1.2" width="15.6" height="23.6" rx="7.8"/><path d="M9 6v5"/></svg><span></span></p>
+            <p class="entrance-stop" aria-hidden="true"><b></b><span></span></p>
+          </div>
+          <h2 id="entrance-name" data-i18n="intro.owner"></h2>
+          <p id="entrance-role" data-i18n="intro.sub"></p>
+          <fieldset class="entrance-plates" data-guide-choice hidden>
+            <legend class="sr-only" data-i18n="onboarding.boardGroup"></legend>
+            <button type="button" class="plate" data-onb-choice="guide" data-i18n="onboarding.guide" aria-disabled="true"></button>
+            <button type="button" class="plate" data-onb-choice="explore" data-i18n="onboarding.explore" aria-disabled="true"></button>
+          </fieldset>
+          <div class="entrance-plates"><button type="button" class="plate" data-intro-skip aria-disabled="true"></button></div>
+          <button type="button" class="entrance-direct" data-intro-direct data-i18n="intro.direct"></button>
+          <nav class="entrance-links"><a data-link="cv" data-i18n="intro.resume" download></a><a data-link="linkedin" rel="noopener" target="_blank">LinkedIn</a><a data-link="github" rel="noopener" target="_blank">GitHub</a></nav>
+        </div>
+        <button type="button" class="entrance-lang" data-lang></button>
+        <span class="entrance-news sr-only" aria-live="polite"></span>
+      </section>
+    </template>
     <div class="opening-card">
       <div class="opening-frame" aria-hidden="true"></div>
       <p class="opening-tagline" id="opening-tagline"></p>
     </div>
-    <button type="button" class="opening-skip" hidden></button>
+    <button type="button" class="opening-skip plate" hidden></button>
   </dialog>
   <canvas id="world" aria-hidden="true"></canvas>
   <div class="transit" aria-hidden="true"></div>

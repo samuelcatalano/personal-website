@@ -53,6 +53,15 @@
         ],
         "createdAt": "2026-12-08T23:24:37.016Z",
         "reason": "Codex: existing city-color rails on the panel and arrival banner are intentional route and location markers, retained during this scroll-hint redesign."
+      },
+      {
+        "rule": "radial-halo",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-27T20:52:59.874Z",
+        "reason": "assistant triage: css/entrance.css (.entrance background) draws the career clock's opal dial before its pictures arrive. The colour is solid up to 99.6% and stops there: a hard-edged ellipse that is the dial's shape, not a wash or a glow"
       }
     ]
   }

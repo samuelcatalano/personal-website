@@ -16,8 +16,11 @@ css/style.css              layout, day/night tokens, responsive panel and WebGL 
 js/content.js              sections, stops, localized copy, articles, repos, stack and external links
 js/main.js                 panel boot, stop-sized scroll track, WebGL detection, lazy world import and wiring
 js/ui.js                   HTML panel rendering, section navigation, language/theme preferences and announcements
+js/entrance/               the entrance from 1024 px up, the career clock with the words on its dial. entrance.js: the dialog, its words, gestures and boarding. turning.js: how the clock
+                           turns (pure). clock.js: where everything stands, shared with the film. career.js: what is written on the dial. painter.js: the drawing. clock.worker.js: its thread
+js/intro.js                the boarding ticket, on phones and tablets only
 js/opening.js              the opening film after boarding: preload, playback, fallbacks, and the framing that lets the live city take over
-tools/opening/clock/       renders that film out of the live city (dev-only): timeline, scene, compositor and the one command that runs them
+tools/opening/clock/       renders that film, and the three pictures the live clock is drawn from, out of the live city (dev-only): timeline, scene, compositor and the one command that runs them
 js/sound.js                intro bell and door hiss: a facade over the audio engine's direct output
 js/audio/engine.js         one AudioContext: buses -> outside low-pass -> mix (Sound toggle) -> compressor -> master
 js/audio/state.js          pure mix: scene facts in, voice gains / cutoffs / event rates out (node-tested)

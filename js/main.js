@@ -14,9 +14,12 @@ import { enabled, setEnabled, setVeil } from './audio/engine.js';
 import { fireworksBangs } from './sound.js';
 import { createOnboarding } from './onboarding/controller.js';
 import { discardOpening, filmEnd, playOpening, preloadOpening } from './opening.js';
+import { createEntrance, mountEntrance } from './entrance/entrance.js';
 const n = stops.length;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const cinematic = matchMedia('(min-width: 1024px)').matches; // the film opening is desktop only: phones keep the shipped intro (mobile work is paused)
+// The career clock and its film are for wide screens: phones and tablets keep the ticket (mobile work is paused), and so does an older page served from the cache beside newer modules
+const cinematic = matchMedia('(min-width: 1024px)').matches && !!document.getElementById('entrance');
+if (cinematic) mountEntrance();
 const introDebug = new URLSearchParams(location.search).has('debugIntro');
 const navigationStart = performance.getEntriesByType('navigation')[0]?.startTime ?? 0;
 const logIntroTiming = (event = 'event') => { if (introDebug) console.debug(`[intro-timing] ${event}: ${Math.round(performance.now() - navigationStart)}ms`); };
@@ -232,21 +235,21 @@ const DRIVE = 0.03; // share of the route the intro lets the visitor drive (abou
 const onboarding = createOnboarding();
 notifyRain = () => onboarding.notify('rain');
 let boarded = false;
-const intro = createIntro(document.getElementById('intro'), {
+const intro = (cinematic ? createEntrance : createIntro)(document.getElementById('intro'), {
   onDrive: (p) => world?.setProgress(p === null ? progress : p * DRIVE),
   onBoard: () => { boarded = true; },
   onClose: () => {
-    discardOpening();
+    discardOpening(); if (cinematic) world?.film(null);
     if (enabled()) setSound(true, false); // the boarding gesture already unlocked the audio context
     setVeil(1, 0.5);
     if (boarded) { if (cinematic) autoMusic(); ui.callingAt(); onboarding.boarded(); }
   },
-  // The opening runs inside the ticket dialog, and ends on the picture the live city shows next.
-  opening: cinematic ? ({ reduced }) => {
+  // The opening runs inside the same dialog, and ends on the picture the live city shows next.
+  opening: ({ reduced }) => {
     if (!world) return Promise.resolve();
-    world.jump(progress); // no spring back from the toy-bus drive under the film
+    world.jump(progress);
     return playOpening(document.getElementById('intro'), { still: reduced, end: filmEnd(progress, ui.theme === 'night'), city: (state) => world.film(state) });
-  } : null,
+  },
 });
 const loading = document.getElementById('loading');
 const loadingText = loading?.querySelector('[data-i18n="loading"]');
@@ -268,7 +271,7 @@ const refresher = createRefresher({
   storage: (() => { try { return sessionStorage; } catch { return null; } })(), reload: () => location.reload(),
   loaded: () => performance.getEntriesByType('resource').map((e) => e.name).filter((url) => url.startsWith(location.origin) && /\.js(\?|$)/.test(url)),
 });
-const recoverCity = async () => intro.active && refresher.recover(); // only behind the ticket: nobody loses their place in the panel to a reload
+const recoverCity = async () => intro.active && refresher.recover(); // only behind the entrance: nobody loses their place in the panel to a reload
 addEventListener('error', (e) => { if (/\/js\/world\//.test(e.filename ?? '')) recoverCity(); }); // mismatched modules can also fail later, on every frame
 const beginWorld = () => {
   document.body.classList.add('world-loading');
@@ -287,8 +290,8 @@ const beginWorld = () => {
       });
       logIntroTiming('first scene ready'); intro.ready(); logIntroTiming('CTA enabled');
       if (intro.active) ui.readyToDepart();
-      if (intro.active && cinematic && !reducedMotion) preloadOpening(); // about 10 MB, once the city can be boarded: it never delays the ticket
-      whenSettled().then(() => { document.body.classList.add('world-settled'); performance.mark('world-settled'); introState.ready(); refresher.settled(); logIntroTiming('all assets loaded'); });
+      if (intro.active && cinematic && !reducedMotion) preloadOpening(); // about 12 MB, once the city can be boarded: it never delays the clock
+      whenSettled().then(() => { document.body.classList.add('world-settled'); performance.mark('world-settled'); introState.ready(); refresher.settled(); logIntroTiming('all assets loaded'); if (cinematic && intro.active) world.film('covered'); }); // complete, and nothing of it shows behind the clock: it rests
     })
     .catch(async (err) => {
       console.warn('3D world unavailable:', err);

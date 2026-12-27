@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { shotFor } from '../js/world/camera.js';
 import { FILM, cardText, filmEnd, filmFiles, filmZoom } from '../js/opening.js';
-import { LEN, MINI, X0, hoursAt, poseAt, weightsAt } from '../tools/opening/clock/timeline.js';
+import { LEN, MINI, X0, hoursAt, liveAt, poseAt, weightsAt } from '../tools/opening/clock/timeline.js';
+import { CAMERA, REST, WORLD } from '../js/entrance/clock.js';
+import { FRAGMENT } from '../js/entrance/painter.js';
 import { i18n, stops } from '../js/content.js';
 import { createWeather } from '../js/world/weather.js';
 import { createMood } from '../js/world/mood.js';
@@ -16,13 +18,14 @@ const first = shotFor('hero', { x: MINI[0], y: MINI[1], z: MINI[2] });
 
 // What the film shows and the site can change without touching the film. A difference here means the film is out of date:
 // run tools/opening/clock/render.py, look at the result, then copy the new value from the failing test.
-const RENDERED = { shot: 'f90102e8af', light: 'ffbdb2f2aa', words: '6b2fc7f12f' };
+const RENDERED = { shot: 'f90102e8af', light: 'ffbdb2f2aa', words: '6b2fc7f12f', clock: '64e8b48c11' };
 const mark = (value) => createHash('sha1').update(JSON.stringify(value, (_, v) => (typeof v === 'number' ? +v.toFixed(3) : v))).digest('hex').slice(0, 10);
 
-test('the film still matches the city it was rendered from: first shot, first light, and every word on the dial', () => {
+test('the film still matches the city it was rendered from: first shot, first light, every word on the dial, and the live clock it opens with', () => {
   assert.deepEqual({
     shot: mark(first), light: mark(LOOKS.entry),
     words: mark([stops.map((s) => s.year).filter((y) => /^\d{4}$/.test(y)), ...['en', 'pt'].map((l) => [i18n[l].ui.cities, i18n[l].ui.opening.card])]),
+    clock: mark([FRAGMENT, ...Object.values(WORLD).map((url) => createHash('sha1').update(readFileSync(new URL(`../${url.split('?')[0]}`, import.meta.url))).digest('hex'))]),
   }, RENDERED);
 });
 
@@ -33,6 +36,12 @@ test('the film ends standing still on the first shot, so the live city can take 
     assert.deepEqual([pose.fov, pose.curve, pose.title], [FILM.fov, 0, 0], 'flat ground, the site\'s own lens, no title left');
   }
   assert.ok(FILM.landed + FILM.fade <= FILM.seconds, 'the picture is still there while it fades');
+});
+
+test('the film starts as the live clock at rest, and the rendered city takes over only while the wheel is already turning', () => {
+  const start = poseAt(0); assert.ok(near(start.eye, CAMERA.eye) && near(start.target, CAMERA.target)); assert.deepEqual([start.fov, start.x, start.title], [CAMERA.fov, REST, 0]);
+  assert.equal(liveAt(0), 1); assert.equal(liveAt(1.2), 1); assert.equal(liveAt(1.9), 0);
+  const speed = (t) => Math.abs(poseAt(t + 1 / 60).x - poseAt(t - 1 / 60).x); assert.ok(speed(.5) < .01 && speed(1.4) > 1.5, `the wheel turns ${speed(1.4).toFixed(1)} m per frame when the change begins`);
 });
 
 test('the career is one full turn of the clock, and it comes to rest with the first stop on top', () => {

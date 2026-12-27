@@ -1,0 +1,57 @@
+/* The entrance on wide screens (js/entrance): the career clock, with the words set on its dial like a fine watch.
+   --u is one pixel of a 1440 x 900 window. The clock's axis lies 296u below the middle of the window, the top of its inner ring 6u above it. */
+#intro:has(.entrance) { --u: .9px; --ink: #2b2521; --ink-soft: #574c40; --brass: linear-gradient(178deg, #ffeab0, #d99f38 32%, #8f5c14 62%, #f0c868 96%); padding: 0; overflow: hidden; outline: none; background: #0b1028; }
+#intro:has(.entrance):not(.opening):not(.cinema)::backdrop { background: none; } /* the ticket's atlas stays with the ticket */
+.entrance {
+  position: absolute; inset: 0; isolation: isolate; overflow: hidden; color: var(--ink); touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; --axis: 50% calc(50% + 296 * var(--u));
+  /* what stands here until the pictures arrive: dial, enamel rim and the first sunrise */
+  background:
+    radial-gradient(calc(456 * var(--u)) calc(459 * var(--u)) at var(--axis), #f8ecd9 99.6%, transparent),
+    radial-gradient(calc(466 * var(--u)) calc(470 * var(--u)) at var(--axis), #dca13c 99.6%, transparent),
+    radial-gradient(calc(489 * var(--u)) calc(495 * var(--u)) at var(--axis), #1d2156 99.6%, transparent),
+    radial-gradient(calc(498 * var(--u)) calc(504 * var(--u)) at var(--axis), #e2aa45 99.6%, transparent),
+    linear-gradient(98deg, #1b2454, #a98099 32%, #efc3ae 48%, #a6c1e6 66%, #3f7fcf);
+}
+/* no live clock: the film's first picture, over the drawn dial, so the words always have it under them */
+.entrance[data-clock="still"]::before { content: ''; position: absolute; inset: 0; background: url(../assets/opening/clock-en.webp?v=3) center / cover no-repeat; }
+.entrance[data-clock="still"]:lang(pt)::before { background-image: url(../assets/opening/clock-pt.webp?v=3); }
+.entrance[data-clock="still"] :is(.entrance-clock, .entrance-hand, .entrance-year, .entrance-hint) { visibility: hidden; }
+.entrance-clock { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .6s ease-out; cursor: grab; } [data-clock="live"] .entrance-clock { opacity: 1; } .held .entrance-clock { cursor: grabbing; }
+
+/* the hand is a thorn of the rim's own gold; the years pass under it. The slider is the place it points at */
+.entrance-hand { position: absolute; left: 50%; top: calc(50% - 164 * var(--u)); width: calc(27 * var(--u)); height: calc(31 * var(--u)); transform: translateX(-50%); filter: drop-shadow(0 calc(2 * var(--u)) calc(2 * var(--u)) rgb(60 30 0 / .45)); pointer-events: none; }
+.entrance-year { position: absolute; left: 50%; top: calc(50% - 176 * var(--u)); width: calc(150 * var(--u)); height: calc(112 * var(--u)); transform: translateX(-50%); pointer-events: none; }
+
+/* everything on the dial sits inside its inner ring */
+.entrance-dial { position: absolute; left: 50%; top: calc(50% + 64 * var(--u)); width: calc(600 * var(--u)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; text-align: center; pointer-events: none; }
+.entrance-dial > * { pointer-events: auto; }
+.entrance-says { position: relative; width: calc(320 * var(--u)); height: calc(40 * var(--u)); pointer-events: none; }
+.entrance-says > * { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .13s ease; color: var(--ink-soft); font-size: max(13px, calc(15 * var(--u))); line-height: 1.25; white-space: nowrap; }
+[data-says="loading"] .entrance-loading, [data-says="hint"] .entrance-hint, [data-says="stop"] .entrance-stop { opacity: 1; transition: opacity .26s ease .15s; } /* one line leaves before the next arrives: words never cross */
+.entrance-hint { gap: .6em; } .entrance-hint svg { width: calc(13 * var(--u)); height: calc(20 * var(--u)); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.entrance-stop { flex-direction: column; } .entrance-stop b { font: 400 max(14px, calc(18 * var(--u)))/1.2 var(--display); color: var(--ink); } .entrance-stop span { font-size: max(12.5px, calc(13.5 * var(--u))); }
+.entrance h2 { margin: calc(9 * var(--u)) 0 0; font: 400 calc(48 * var(--u))/1.05 var(--display); letter-spacing: -.012em; }
+#entrance-role { margin: calc(8 * var(--u)) 0 0; max-width: 30em; font-size: max(14px, calc(17 * var(--u))); line-height: 1.42; color: var(--ink-soft); text-wrap: balance; }
+.entrance-plates { display: flex; justify-content: center; gap: calc(12 * var(--u)); margin: calc(17 * var(--u)) 0 0; padding: 0; border: 0; min-inline-size: 0; } .entrance-plates[hidden], .entrance-plates:not([hidden]) + .entrance-plates { display: none; } /* a first visit chooses between two; every other one just starts */
+.entrance-direct { margin: calc(11 * var(--u)) 0 0; padding: 2px 4px; border: 0; background: none; color: var(--ink); font: 400 max(14px, calc(15 * var(--u)))/1.4 var(--sans); text-decoration: underline 1px rgb(43 37 33 / .45); text-underline-offset: .28em; cursor: pointer; } .entrance-direct:hover { text-decoration-color: currentColor; }
+.entrance-links { display: flex; gap: calc(26 * var(--u)); margin: calc(30 * var(--u)) 0 0; font-size: max(14px, calc(15 * var(--u))); line-height: 1.4; } .entrance-links a { color: var(--ink-soft); text-decoration: none; border-bottom: 1px solid transparent; } .entrance-links a:hover { color: var(--ink); border-color: currentColor; }
+
+/* an enamel plate: gold rim, navy glass, like the bezel. Until the city is ready it is only the engraving */
+.plate { position: relative; isolation: isolate; width: auto; min-width: calc(202 * var(--u)); height: max(44px, calc(48 * var(--u))); padding: 0 calc(22 * var(--u)); border: 1px solid transparent; border-radius: calc(11 * var(--u)); background: none; color: var(--ink-soft); font: 400 max(15px, calc(17.5 * var(--u)))/1 var(--display); letter-spacing: 0; white-space: nowrap; cursor: progress; box-shadow: inset 0 0 0 1.5px rgb(110 84 40 / .42), 0 1px 0 rgb(255 255 255 / .8); transition: color .16s ease .06s, transform .18s cubic-bezier(.2, .8, .2, 1); }
+.plate::before, .plate::after { content: ''; position: absolute; z-index: -1; transition: clip-path .5s cubic-bezier(.16, 1, .3, 1), filter .2s ease; }
+.plate::before { inset: -1px; border-radius: inherit; background: var(--brass); box-shadow: 0 calc(7 * var(--u)) calc(16 * var(--u)) calc(-7 * var(--u)) rgb(56 34 4 / .55), 0 1px 2px rgb(56 34 4 / .35); clip-path: inset(-30px 100% -30px -30px); }
+.plate::after { inset: calc(1.5 * var(--u)); border-radius: calc(8.5 * var(--u)); background: radial-gradient(110% 120% at 50% -42%, rgb(196 205 255 / .5), rgb(120 132 224 / .16) 52%, transparent 60%), linear-gradient(#2a2f78, #171a4a 58%, #10123a); box-shadow: inset 0 1px 1px rgb(210 218 255 / .35), inset 0 -2px 5px rgb(4 5 24 / .55); clip-path: inset(0 100% 0 0); }
+.plate:not([aria-disabled="true"]) { color: #fff6e2; cursor: pointer; } .plate:not([aria-disabled="true"])::before { clip-path: inset(-30px); } .plate:not([aria-disabled="true"])::after { clip-path: inset(0); }
+.plate:not([aria-disabled="true"]):hover::after { filter: brightness(1.28); } .plate:not([aria-disabled="true"]):hover { transform: translateY(-1px); } .plate:not([aria-disabled="true"]):active { transform: translateY(1px); }
+
+.entrance-lang { position: absolute; z-index: 1; right: calc(30 * var(--u)); top: calc(28 * var(--u)); display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: linear-gradient(#262b70, #11143c) padding-box, var(--brass) border-box; color: #0c0f30; box-shadow: 0 6px 16px -6px rgb(0 0 0 / .6); cursor: pointer; } .entrance-lang .flag { width: 24px; height: 24px; }
+#intro .entrance :focus-visible { outline: 3px solid #1f5fe0; outline-offset: 3px; border-radius: 8px; } #intro .entrance .plate:focus-visible { border-radius: calc(11 * var(--u)); } #intro .entrance .entrance-lang:focus-visible { outline-color: #ffd877; } #intro .entrance .entrance-lang:focus-visible { border-radius: 50%; }
+
+/* boarding: the words go first, then the clock moves in, then the film lies over it */
+.entrance > :is(.entrance-dial, .entrance-lang, .entrance-hand, .entrance-year) { transition: opacity .26s ease; }
+.entrance.leaving { pointer-events: none; } .entrance.leaving > :is(.entrance-dial, .entrance-lang, .entrance-hand, .entrance-year) { opacity: 0; }
+#intro.cinema:has(.entrance) { background: transparent; transition: background-color 0s .5s; } #intro.cinema .entrance { visibility: hidden; transition: visibility 0s .5s; } /* out of the way before the film fades to the live city */
+
+@media (max-height: 560px) { .entrance-dial { top: calc(50% + 40 * var(--u)); } .entrance-links { margin-top: 10px; } } /* very low windows, or a zoomed page */
+@media (prefers-reduced-motion: no-preference) { .entrance-hint path { animation: entrance-roll 2.4s ease-in-out infinite; } @keyframes entrance-roll { 45% { transform: translateY(5px); } } }
+@media (prefers-reduced-motion: reduce) { .plate, .plate::before, .plate::after { transition: none; } }

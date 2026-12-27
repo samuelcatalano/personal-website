@@ -1,4 +1,5 @@
-// The career clock: builds the dial, the rim, the green edge and the sky round the live city, and poses all of it for one second of the film.
+// The career clock: builds the dial, the rim, the green edge and the sky round the live city, and poses all of it for one second of the film,
+// or for one of the pictures the live clock of the entrance is made of (photograph).
 // Runs inside the copy of the site that render.py patches. Everything is modelled flat (x along the career, y up, z toward the camera);
 // the patched vertex chunk bends it, reading the curve and the turn from two spare cells of the projection matrix.
 import * as THREE from 'three';
@@ -7,7 +8,8 @@ import { stops } from '../../../js/content.js';
 import { routePoints } from '../../../js/world/layout.js';
 import { untone } from '../../../js/world/sky.js';
 import { stopMarks } from '../../../js/scroll.js';
-import { DIAL, FRONT, HOURS, LEN, MINI, R, X0, ease, poseAt, smooth } from './timeline.js';
+import { PICTURE } from '../../../js/entrance/clock.js';
+import { DIAL, FRONT, HOURS, LEN, MINI, R, STRAIGHT, X0, ease, poseAt, smooth } from './timeline.js';
 
 const F = globalThis.__film, scene = globalThis.__qaScene, renderer = globalThis.__qaRenderer;
 const CUT = 66.5, BACK = -150; // the city is cut here at the front, where the line misses almost every house, and at the back
@@ -70,7 +72,7 @@ const painter = new FullScreenQuad(new THREE.ShaderMaterial({
     // stars, a faint milky way and the moon
     float dark = smoothstep(.45, 1.0, night) * smoothstep(4.0, 34.0, alt) * smoothstep(7.0, 26.0, lm);
     for (int k = 0; k < 2; k++) { float cs = k == 0 ? 3.0 : 7.0; vec2 cell = floor(p / cs), f = fract(p / cs) - .5; float h = hash(cell + float(k) * 17.0), m = pow(hash(cell + 3.7), k == 0 ? 6.0 : 3.0); vec2 o = vec2(hash(cell + 1.3), hash(cell + 2.1)) - .5; float d = length((f - o * .7) * cs), rad = k == 0 ? .15 : .2 + .12 * m;
-      c += step(k == 0 ? .62 : .8, h) * (k == 0 ? .25 + 1.6 * m : .9 + 4.5 * m) * exp(-d * d / (rad * rad)) * mix(vec3(.75, .85, 1.0), vec3(1.0, .86, .7), step(.7, hash(cell + 9.1))) * dark; }
+      c += step(k == 0 ? .62 : .8, h) * (k == 0 ? .25 + 1.6 * m : .9 + 4.5 * m) * exp(-d * d / (rad * rad)) * mix(vec3(.75, .85, 1.0), vec3(1.0, .86, .7), step(.7, hash(cell + 9.1))) * dark * ${(F.stars ?? 1).toFixed(1)}; }
     float band = exp(-pow((alt - 78.0 - (x - 690.0) * .42) / 26.0, 2.0)); c += vec3(.028, .032, .055) * band * dark * texture(uNoise, vec3(p / 95.0, .2)).r * 1.7;
     float disc = smoothstep(6.6, 6.2, lm), maria = texture(uNoise, vec3(dM / 26.0 + .3, .6)).r; c = mix(c, vec3(1.5, 1.6, 1.75) * (.62 + .55 * maria), disc * step(.3, night)); c += vec3(.32, .4, .62) * (exp(-lm / 9.0) * .5 + exp(-lm / 30.0) * .14) * smoothstep(.3, .9, night) * (1.0 - disc);
     // the two low suns: sunrise over Sao Paulo, sunset after London, and the faint ring that ice crystals split out of the sunrise
@@ -95,11 +97,12 @@ const painter = new FullScreenQuad(new THREE.ShaderMaterial({
   for (let i = 0; i < 16; i++) { pano.texture.generateMipmaps = i === 15; pano.scissor.set(i * 512, 0, 512, 2048); renderer.setRenderTarget(pano); painter.render(renderer); renderer.getContext().finish(); }
   renderer.setRenderTarget(target); renderer.autoClear = auto;
 }
-const skyU = { uPano: { value: pano.texture }, uRoll: { value: new THREE.Vector2() }, uEye: { value: V(0, 0, 0) }, uInv: { value: new THREE.Matrix4() }, uFade: { value: 0 }, uHaze: { value: F.sky.uniforms.uHor.value } };
+const skyU = { uPano: { value: pano.texture }, uRoll: { value: new THREE.Vector2() }, uEye: { value: V(0, 0, 0) }, uInv: { value: new THREE.Matrix4() }, uFade: { value: 0 }, uHaze: { value: F.sky.uniforms.uHor.value }, uPlain: { value: new THREE.Vector4() } }; // uPlain: for the pictures. w 1: one flat colour, 2: the panorama itself, unrolled
 const dome = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false, toneMapped: false, fog: false, uniforms: skyU, vertexShader: 'varying vec2 vN; void main(){ vN = position.xy; gl_Position = vec4(position.xy, 0.9999, 1.0); }',
-  fragmentShader: `uniform sampler2D uPano; uniform vec3 uHaze, uEye; uniform float uFade; uniform vec2 uRoll; uniform mat4 uInv; varying vec2 vN;
-  void main(){ vec4 f = uInv * vec4(vN, .5, 1.0); vec3 d = f.xyz / f.w - uEye, p = uEye + d * (d.z < -1e-4 ? (-60.0 - uEye.z) / d.z : 1e4); float x = p.x, alt = p.y, b = uRoll.x;
+  fragmentShader: `uniform sampler2D uPano; uniform vec4 uPlain; uniform vec3 uHaze, uEye; uniform float uFade; uniform vec2 uRoll; uniform mat4 uInv; varying vec2 vN;
+  void main(){ if (uPlain.w > .5) { gl_FragColor = vec4(uPlain.w > 1.5 ? textureLod(uPano, vN * .5 + .5, 0.0).rgb : uPlain.rgb, 1.0); return; }
+    vec4 f = uInv * vec4(vN, .5, 1.0); vec3 d = f.xyz / f.w - uEye, p = uEye + d * (d.z < -1e-4 ? (-60.0 - uEye.z) / d.z : 1e4); float x = p.x, alt = p.y, b = uRoll.x;
     if (abs(b) > 1e-6) { float r = 1.0 / b; vec2 q = vec2(p.x - ${MINI[0]}, p.y + r); alt = length(q) - r; x = (atan(q.x, q.y) - uRoll.y) / b + ${MINI[0]}; }
     vec2 g = vec2(0.0, length(vec2(dFdx(alt), dFdy(alt))) / ${ALT.toFixed(1)} * .7);
     gl_FragColor = vec4(mix(textureGrad(uPano, vec2((x - ${X0.toFixed(1)}) / ${LEN.toFixed(4)}, clamp(alt / ${ALT.toFixed(1)}, .0015, .998)), g, g).rgb, uHaze, uFade), 1.0); }`,
@@ -201,7 +204,7 @@ kinds.forEach((kind, k) => {
 const posts = Array.from({ length: 88 }, (_, i) => LEFT + (i + .5) / 88 * LEN);
 const lamps = []; scene.traverse((o) => { const style = o.isInstancedMesh && /^lamp-(uk|br)-/.exec(o.name)?.[1]; if (style) lamps.push([o, posts.filter((x) => (wrap(x) < 0 ? 'br' : 'uk') === style)]); });
 for (const [o, list] of lamps) for (const m of [copies(o.geometry, freed(o.material), list, (x) => { O.position.set(x, .3, 75.9); O.rotation.set(0, 0, 0); O.scale.setScalar(1.15); O.updateMatrix(); return O.matrix; }, false).material].flat()) F.sky.track(m);
-const ROLL = 'float b = projectionMatrix[0][3] * 1.0e4, a0 = projectionMatrix[1][3] * 1.0e4, ra = 0.0; mat4 P = projectionMatrix; P[0][3] = 0.0; P[1][3] = 0.0; if (abs(b) > 1.0e-6) { ra = (w.x - ' + MINI[0].toFixed(2) + ') * b + a0; float r = 1.0 / b; w = vec3(' + MINI[0].toFixed(2) + ' + (r + w.y) * sin(ra), (r + w.y) * cos(ra) - r, w.z); } vec4 q = viewMatrix * vec4(w, 1.0);';
+const ROLL = 'float b = projectionMatrix[0][3] * 1.0e4, a0 = projectionMatrix[1][3] * 1.0e4, ra = 0.0; mat4 P = projectionMatrix; P[0][3] = 0.0; P[1][3] = 0.0; if (abs(b) > 1.0e-6) { w.y += P[3][3] * 1.0e4 * (75.0 - w.z); P[3][3] = 0.0; ra = (w.x - ' + MINI[0].toFixed(2) + ') * b + a0; float r = 1.0 / b; w = vec3(' + MINI[0].toFixed(2) + ' + (r + w.y) * sin(ra), (r + w.y) * cos(ra) - r, w.z); } vec4 q = viewMatrix * vec4(w, 1.0);';
 const glow = copies(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uL: { value: 0 } }, vertexShader: `varying vec2 u; void main(){ u = uv - .5; vec3 w = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; ${ROLL} q.xy += position.xy * 15.0; gl_Position = P * q; }`,
   fragmentShader: 'uniform float uL; varying vec2 u; void main(){ float d = length(u) * 2.0; gl_FragColor = vec4(vec3(1.0, .68, .34) * (pow(max(0.0, 1.0 - d), 3.0) * .5 + exp(-d * d * 260.0) * 5.0) * uL, 1.0); }',
@@ -249,21 +252,22 @@ export function setHour(id) {
 
 // ---- the pose of one moment
 const eye = new THREE.PerspectiveCamera(37, 1.6, 1, 1400), bent = (x, y, z) => { if (!pose.curve) return V(x, y, z); const r = 1 / pose.curve, a = (x - MINI[0]) * pose.curve + pose.turn; return V(MINI[0] + (r + y) * Math.sin(a), (r + y) * Math.cos(a) - r, z); };
-const shake = { pixel: [0, 0], lens: [0, 0], sun: [0, 0] }; let focus = 380, aperture = 1;
+const shake = { pixel: [0, 0], lens: [0, 0], sun: [0, 0] }; let focus = 380, aperture = 1, photo = null;
+export function photograph(view) { photo = view; } // { near, far, sky: [r, g, b, w], glow }: a slice of the scene in depth, on one flat sky (uPlain), with or without the light that spills over its edges
 export function setPose(t) {
-  pose = poseAt(t); const d = pose.dive, landed = d >= .93, wide = hour.id === 'sunrise' && d > .3; if (drawn !== hour.id + wide) draw(hour, wide);
+  pose = photo ? STRAIGHT : poseAt(t); const d = pose.dive, landed = d >= .93, wide = hour.id === 'sunrise' && d > .3; if (drawn !== hour.id + wide) draw(hour, wide);
   birdsU.uT.value = t; birdsU.uA.value = smooth(4.0, 4.8, t) * (1 - smooth(6.9, 7.4, t)) * .85;
-  F.rolled = pose.curve > 0; F.rays = 1 + 1.6 * (1 - smooth(.35, .8, d)); F.focus = d < .9 ? 420 : undefined; F.post.passes.ao.aoMat.uniforms.uRadius.value = 1.6 + 1.9 * (1 - ease(.4, .95, d));
+  F.rolled = pose.curve > 0; F.rays = photo ? 0 : 1 + 1.6 * (1 - smooth(.35, .8, d)); F.focus = photo ? PICTURE.far : d < .9 ? 420 : undefined; F.corners = photo ? 0 : 1; if (photo) F.bloom = photo.glow ? look.bloom : 0; skyU.uPlain.value.set(...(photo?.sky ?? [0, 0, 0, 0])); F.post.passes.ao.aoMat.uniforms.uRadius.value = 1.6 + 1.9 * (1 - ease(.4, .95, d));
   front.constant = CUT + 900 * ease(.82, 1, d); back.constant = -BACK + 1400 * ease(.45, .95, d); skyline.visible = landed; hoods.visible = d > .45; film.visible = !landed; skyU.uFade.value = smooth(.62, .90, d);
   for (const o of [...sky, ...stiff]) if (landed) o.layers.enable(0); else o.layers.disableAll();
-  const far = Math.hypot(pose.eye[0] - pose.target[0], pose.eye[1] - pose.target[1], pose.eye[2] - 40), mini = Math.hypot(...pose.eye.map((v, i) => v - MINI[i] - (i === 1 ? 1 : 0))); focus = far + (mini - far) * smooth(.15, .6, d); aperture = (1 - smooth(.45, .88, d)) * Math.min(1, focus / 380) ** 2;
-  eye.fov = pose.fov; eye.position.set(...pose.eye); eye.lookAt(...pose.target); eye.updateMatrixWorld(); eye.updateProjectionMatrix(); skyU.uInv.value.multiplyMatrices(eye.matrixWorld, eye.projectionMatrixInverse); skyU.uEye.value.copy(eye.position); skyU.uRoll.value.set(pose.curve, pose.turn);
+  const far = Math.hypot(pose.eye[0] - pose.target[0], pose.eye[1] - pose.target[1], pose.eye[2] - 40), mini = Math.hypot(...pose.eye.map((v, i) => v - MINI[i] - (i === 1 ? 1 : 0))); focus = far + (mini - far) * smooth(.15, .6, d); aperture = (photo ? 0 : 1 - smooth(.45, .88, d)) * Math.min(1, focus / 380) ** 2;
+  eye.fov = pose.fov; eye.aspect = innerWidth / innerHeight; eye.position.set(...pose.eye); eye.lookAt(...pose.target); eye.updateMatrixWorld(); eye.updateProjectionMatrix(); skyU.uInv.value.multiplyMatrices(eye.matrixWorld, eye.projectionMatrixInverse); skyU.uEye.value.copy(eye.position); skyU.uRoll.value.set(pose.curve, pose.turn);
 }
 // what the patched site calls on every frame it draws
 F.camera = (camera) => {
   if (pose.dive === 1) { const off = Math.hypot(...pose.eye.map((v, i) => v - camera.position.getComponent(i))); if (hour.id === 'sunrise' && off > .05) throw new Error(`the film lands ${off.toFixed(2)} m away from the site's first shot: correct MINI in timeline.js`); }
-  camera.position.set(...pose.eye); camera.lookAt(...pose.target); camera.fov = pose.fov; camera.updateProjectionMatrix();
-  const P = camera.projectionMatrix.elements, [ax, ay] = shake.lens.map((v) => v * aperture); P[3] = pose.curve * 1e-4; P[7] = pose.turn * 1e-4;
+  camera.position.set(...pose.eye); camera.lookAt(...pose.target); camera.fov = pose.fov; if (photo) { camera.near = photo.near; camera.far = photo.far; } camera.updateProjectionMatrix();
+  const P = camera.projectionMatrix.elements, [ax, ay] = shake.lens.map((v) => v * aperture); P[3] = pose.curve * 1e-4; P[7] = pose.turn * 1e-4; if (photo) P[15] = PICTURE.lift * 1e-4;
   if (ax || ay) { camera.updateMatrixWorld(); const e = camera.matrixWorld.elements; camera.position.add(V(e[0] * ax + e[4] * ay, e[1] * ax + e[5] * ay, e[2] * ax + e[6] * ay)); P[8] -= P[0] * ax / focus; P[9] -= P[5] * ay / focus; }
   P[8] += shake.pixel[0]; P[9] += shake.pixel[1]; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 };
@@ -272,7 +276,7 @@ F.light = (toSun, sun) => { // the site's sun stands behind the city; the clock 
   if (k > 0) toSun.lerp(V(-.6223, 0, .7828).multiplyScalar(side).setY(up), k).normalize(); sun.intensity *= 1 + (look.key - 1) * k;
   if (quiet > 0) { const u = V(0, 1, 0).cross(toSun).normalize(), v = toSun.clone().cross(u); toSun.addScaledVector(u, shake.sun[0] * quiet).addScaledVector(v, shake.sun[1] * quiet).normalize(); }
   c.right = 80 + 130 * box; c.left = -c.right; c.top = 56 + 60 * box; c.bottom = -c.top; c.far = 420 + 200 * box; c.updateProjectionMatrix();
-  const fog = 1 + 2.6 * (1 - ease(.35, 1, d)); scene.fog.near *= fog; scene.fog.far *= fog;
+  const fog = photo ? 1e4 : 1 + 2.6 * (1 - ease(.35, 1, d)); scene.fog.near *= fog; scene.fog.far *= fog;
   if (d < .9) { const away = (p) => Math.abs(((pose.x - p[0]) % LEN + LEN * 1.5) % LEN - LEN / 2), low = away(SUNRISE) < away(SUNSET) ? SUNRISE : SUNSET; F.sky.uniforms.uSunDir.value.copy(bent(low[0], low[1], -60)).sub(eye.position).normalize(); } // rays leave the film's own sun
 };
 

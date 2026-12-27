@@ -49,7 +49,7 @@ test('the guide has at most six steps and every step and tip has copy in both la
     const o = i18n[lang].ui.onboarding;
     for (const st of STEPS) { assert.ok(o.steps[st.id]?.title && o.steps[st.id]?.body, `${lang} step ${st.id}`); }
     for (const t of TIPS) assert.ok(o.tips[t.id], `${lang} tip ${t.id}`);
-    assert.ok(i18n[lang].ui.controlHowTo && o.pass.go && o.boardTitle && o.guide && o.explore);
+    assert.ok(i18n[lang].ui.controlHowTo && o.pass.go && o.boardGroup && o.guide && o.explore);
     assert.equal(o.steps.ride.modes.length, 2); assert.ok(o.pass.cv && o.pass.tools);
   }
   assert.deepEqual(Object.keys(i18n.en.ui.onboarding).sort(), Object.keys(i18n.pt.ui.onboarding).sort());
@@ -57,13 +57,8 @@ test('the guide has at most six steps and every step and tip has copy in both la
 });
 test('index.html carries the boarding choice, the Options entry and the stylesheet', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /class="intro-guide-choice" hidden/);
+  assert.match(html, /data-guide-choice hidden/);
   assert.match(html, /data-onb-choice="guide"/); assert.match(html, /data-onb-choice="explore"/);
   assert.match(html, /data-howto/);
   assert.match(html, /css\/onboarding\.css/);
-});
-test('the ride options sit on the body of the ticket, not on the stub that holds the boarding choice', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), at = (cls) => html.indexOf(`class="${cls}"`);
-  assert.ok(at('intro-map') < at('intro-ride-preview') && at('intro-ride-preview') < at('intro-side'));
-  assert.ok(at('intro-guide-choice') > at('intro-side'));
 });

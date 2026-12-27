@@ -3,18 +3,18 @@
 // while the camera comes down to the street.
 import { shotFor } from '../../../js/world/camera.js';
 import { FILM } from '../../../js/opening.js';
+import { CAMERA, DIAL, LEN, MINI_X, PICTURE, R, REST, X0 } from '../../../js/entrance/clock.js'; // the film starts from the live clock of the entrance: both read the same numbers
 
-export const R = 183, LEN = 2 * Math.PI * R, X0 = -315; // the whole career is one full turn; X0: the left end of Sao Paulo
-export const MINI = [-255.45, 0, 1.69]; // where the Mini waits at the first stop, and what stands on top of the clock when it comes to rest
-export const WATER = -187, FRONT = 77; // the still water the clock rises from; the front of its rim (z)
-export const DIAL = { z: 75, top: -14.2, depth: 168 }; // the flat face: its plane, and the band of it that is printed
+export { DIAL, LEN, R, X0 };
+export const FRONT = 77; // the front of the rim (z)
+export const MINI = [MINI_X, 0, 1.69]; // where the Mini waits at the first stop, and what stands on top of the clock when it comes to rest
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
 export const ease = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * x * (x * (6 * x - 15) + 10); };
 export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 
-const START = 700, wide = { eye: [MINI[0], 24, 488], target: [MINI[0], -104, -30], fov: 38 }, near = { eye: [MINI[0], 58, 432], target: [MINI[0], -91, -28], fov: 37 };
+const START = REST, wide = CAMERA, near = { eye: [MINI[0], 58, 432], target: [MINI[0], -91, -28], fov: 37 };
 // The film ends on the site's own first shot, so the live city can take over from its last frame
 const landing = (() => { const { position, target } = shotFor('hero', { x: MINI[0], y: MINI[1], z: MINI[2] }); return { eye: position, target, fov: FILM.fov }; })();
 
@@ -25,6 +25,11 @@ export function poseAt(t) {
   const roll = (1 - dive) ** 1.7 / R, curve = roll < 2e-5 ? 0 : roll;
   return { t, x, dive, eye, target, fov: (wide.fov + (near.fov - wide.fov) * push) * (1 - dive) + landing.fov * dive, curve, turn: curve ? -(x - MINI[0]) * roll : 0, title: smooth(.35, 1.05, t) * (1 - smooth(4.3, 4.9, s)) };
 }
+
+// The film opens with the live clock's own picture, so the page hands over to it without a seam. The rendered city takes over while the wheel is already turning
+export const liveAt = (t) => 1 - smooth(1.25, 1.85, t);
+// How the three pictures of the live clock are taken (PICTURE in js/entrance/clock.js): the wheel at rest, straight on, through a very long lens
+export const STRAIGHT = { t: 0, x: START, dive: 0, eye: [MINI_X, -R, PICTURE.far], target: [MINI_X, -R, 0], fov: Math.atan(PICTURE.half / (PICTURE.far - DIAL.z)) * 360 / Math.PI, curve: 1 / R, turn: -(START - MINI_X) / R, title: 0 };
 
 // One day along the career. Each hour lights its own stretch and is rendered on its own: the stop whose look it uses, the middle of its stretch,
 // what it draws, and where it takes over from the hour before. The night hands back to the sunrise where the career loops.
@@ -56,8 +61,7 @@ export function hoursAt(t) {
   for (let i = 0; i <= 32; i++) for (let j = 0; j <= 20; j++) {
     const u = (i / 16 - 1) * c.k * FILM.ratio, v = (j / 10 - 1) * c.k, ray = c.x.map((q, n) => q * u + c.y[n] * v - c.z[n]), k = (30 - pose.eye[2]) / ray[2];
     if (k <= 0) { most[0] = 1; continue; }
-    const y = pose.eye[1] + ray[1] * k; if (y < WATER && pose.dive < .5) continue;
-    const [x, height] = flat(pose, pose.eye[0] + ray[0] * k, y), deep = smooth(-15, -95, height);
+    const [x, height] = flat(pose, pose.eye[0] + ray[0] * k, pose.eye[1] + ray[1] * k), deep = smooth(-15, -95, height);
     weightsAt(x, pose.dive).forEach((w, n) => { most[n] = Math.max(most[n], w * (1 - deep) + top[n] * deep); });
   }
   return HOURS.map((h) => h.id).filter((_, i) => most[i] > .06);

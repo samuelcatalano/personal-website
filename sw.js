@@ -4,7 +4,7 @@
 //   network (4 s): a per-file limit could serve one old module beside new ones, and the city then fails on every frame
 // Bump CACHE when assets change in place without a new ?v= query. Add ?nosw to a URL to skip registration (tests, captures).
 const CACHE = 'catalano-v5'; // v5: drops the models cached during a short trial that was rolled back
-const STATIC = /\.(glb|gltf|hdr|bin|ktx2|png|jpe?g|webp|woff2?)$/i;
+const STATIC = /\.(glb|gltf|hdr|bin|ktx2|png|jpe?g|webp|avif|woff2?)$/i;
 const CODE = /\.(m?js|css|html|json)$/i;
 
 self.addEventListener('install', () => self.skipWaiting());

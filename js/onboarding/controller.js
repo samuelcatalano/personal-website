@@ -101,7 +101,7 @@ export function createOnboarding({ search = location.search } = {}) {
   const watch = () => { watcher ||= watchEvents(onEvent); };
   function release() { if (machine.status !== 'running' && saved.tips.length >= TIPS.length) { watcher?.stop(); watcher = null; } else if (machine.status !== 'running') watch(); }
   addEventListener('resize', () => overlay.reposition());
-  const choice = () => document.querySelector('.intro-guide-choice');
+  const choice = () => document.querySelector('[data-guide-choice]');
   const showChoice = () => { const c = choice(); if (c) c.hidden = !(saved.status === 'new' && eligible()); };
   // langchange fires while the panel is being redrawn: the tip is repainted once the new content is in place
   showChoice(); document.addEventListener('langchange', () => { if (machine.status === 'running') paintStep(); else queueMicrotask(() => { if (tipId) paintTip(TIPS.find((t) => t.id === tipId)); }); });
