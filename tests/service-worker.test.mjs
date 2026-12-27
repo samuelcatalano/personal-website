@@ -78,15 +78,23 @@ test('network failure keeps the cached fallback for assets and code', async () =
   }
 });
 
-test('slow code requests fall back to cache after four seconds', async () => {
+test('a slow page falls back to cache after four seconds', async () => {
   const old = response('cached');
   let timeout;
   const event = dispatch({
-    path: 'app.js', hit: old, fetch: () => new Promise(() => {}), put: async () => {},
+    path: '', mode: 'navigate', hit: old, fetch: () => new Promise(() => {}), put: async () => {},
     setTimeout: (callback, ms) => { timeout = ms; callback(); },
   });
   assert.equal(await event.result, old);
   assert.equal(timeout, 4000);
+});
+
+test('a slow module waits for the network, so one visit never mixes old and new code', async () => {
+  const old = response('cached'), fresh = response('fresh'), network = deferred();
+  const event = dispatch({ path: 'js/world/mood.js', hit: old, fetch: () => network.promise, put: async () => {}, setTimeout: callback => callback() });
+  await new Promise(setImmediate);
+  network.resolve(fresh);
+  assert.equal(await event.result, fresh);
 });
 
 test('cache write failures do not break successful asset or code responses', async () => {

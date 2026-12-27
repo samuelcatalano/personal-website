@@ -1,6 +1,7 @@
 // Service worker: a second visit should not download the 3D assets again. No build step, no dependency.
 // - models, textures, fonts and the pinned three.js from jsDelivr: stale-while-revalidate (instant from cache, refreshed in the background for the next visit)
-// - HTML, JS, CSS and JSON: network first (4 s), cache as the offline / slow fallback, so a deploy is picked up on the next load
+// - HTML, JS, CSS and JSON: network first, cache as the offline fallback, so a deploy is picked up on the next load. Only the page itself gives up on a slow
+//   network (4 s): a per-file limit could serve one old module beside new ones, and the city then fails on every frame
 // Bump CACHE when assets change in place without a new ?v= query. Add ?nosw to a URL to skip registration (tests, captures).
 const CACHE = 'catalano-v5'; // v5: drops the models cached during a short trial that was rolled back
 const STATIC = /\.(glb|gltf|hdr|bin|ktx2|png|jpe?g|webp|woff2?)$/i;
@@ -32,7 +33,8 @@ async function networkFirst(request) {
   const network = fetch(request, { cache: 'no-cache' });
   let timer;
   try {
-    const res = await Promise.race([network, new Promise(resolve => { timer = setTimeout(resolve, 4000); })]).catch(() => null);
+    const slow = request.mode === 'navigate' ? [new Promise(resolve => { timer = setTimeout(resolve, 4000); })] : [];
+    const res = await Promise.race([network, ...slow]).catch(() => null);
     if (!res || res.status >= 500) {
       let cached = await cache?.match(request).catch(() => null);
       if (!cached && request.mode === 'navigate') {
