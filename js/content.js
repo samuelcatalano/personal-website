@@ -118,14 +118,9 @@ export const i18n = {
       }, loading: 'Warming up the vehicle…', intro: { owner: 'Samuel Catalano', ticket: 'Travel ticket', ticketReturn: 'Return ticket', validated: 'Validated {time}', boarded: 'Boarded', routeLabel: 'Career route', ticketNumber: 'Ticket No. 0083', passenger: 'Passenger: you', stages: { vehicles: 'Painting the buses…', landmarks: 'Raising the landmarks…', npc: 'Sending the crowd out…', buildings: 'Building the skyline…', vegetation: 'Planting the trees…', city: 'Setting the scene…', facades: 'Finishing the facades…' }, photo: 'Photographing {city}…', touches: 'Final touches…', tips: ['Press H to hide the panel and see the city.', 'Choose Guided tour and the bus drives itself.', 'Auto ride drives the whole route in one steady pass, with no stops.', 'Click a year on the line to jump straight there.', 'Every stop has a button to save a postcard of the view.'], ready: 'All aboard', start: 'Start the Journey', loadingBtn: 'Preparing your journey…', loadingProgress: 'Loading {stage} · {percent}%', firstVisit: 'First journey', finishing: 'Getting ready to depart…', loaded: 'Ready to depart.', greet: { morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening' }, eyebrow: 'The career journey', direct: 'Professional profile', skipCv: 'Skip to CV / Summary', from: 'From', via: 'Via', to: 'To', cv: 'CV', title: 'Every career has a journey', sub: 'Senior backend & platform engineer, 17+ years: from São Paulo to the UK.', hint: 'Scroll down to move forward, up to go back.', keyboardHint: 'Or use {←} {→}', t_hint: 'Swipe to drive', skip: 'Skip', d1: 'São Paulo', d2: 'London', d3: 'Glasgow' }, scrollHint: { page: 'Page', pageAction: 'Scroll to move the bus', panel: 'Panel', panelAction: 'Scroll to read' }, navLabel: 'Sections', beforeLondon: 'Before London', present: 'Present', skip: 'Skip to content', footer: 'Designed and built by Samuel Catalano.',
       signpost: { saoPaulo: 'São Paulo', london: 'London', km: '9,480 km' }, // 3D fingerpost on the plaza over the SP -> London tunnel
       controlHowTo: 'How to use this site',
-      // The opening after Start the Journey: a title card on black (it may use {city} and {year} of the first career stop), then the crane down to São Paulo
+      // The opening after Start the Journey. The card is printed on the clock's dial when the film is rendered (tools/opening/clock): render it again after a change
       opening: {
-        card: ['Every career', 'has a journey'], ocean: 'Atlantic Ocean', skip: 'Skip intro',
-        map: {
-          ireland: 'Ireland', irishSea: 'Irish Sea', scotland: 'Scotland', england: 'England', northSea: 'North Sea',
-          dublin: 'Dublin', belfast: 'Belfast', edinburgh: 'Edinburgh', manchester: 'Manchester', cardiff: 'Cardiff', newcastle: 'Newcastle',
-          canada: 'Canada', unitedStates: 'United States', brazil: 'Brazil', spain: 'Spain', algeria: 'Algeria',
-        },
+        card: ['Every career', 'has a journey'], skip: 'Skip intro',
       },
       onboarding: {
         boardTitle: 'All aboard', boardBody: 'Choose a short guide or head straight into the city.', boardGroup: 'Passenger guide', guide: 'Show me around', guideDetail: '5 steps · learn the controls at your pace.', explore: 'Explore on my own', exploreDetail: 'Skip the guide · choose a stop or scroll freely.', ridePreviewTitle: 'Ride options', autoRide: 'Auto Ride', autoRideDetail: '≈100 seconds · one steady pass with no stops.', guidedRide: 'Guided Tour', guidedRideDetail: '≈1–2 minutes · pauses at every stop; voice can add time.',
@@ -194,12 +189,7 @@ export const i18n = {
       signpost: { saoPaulo: 'São Paulo', london: 'Londres', km: '9.480 km' },
       controlHowTo: 'Como usar este site',
       opening: {
-        card: ['Toda carreira', 'é uma jornada'], ocean: 'Oceano Atlântico', skip: 'Pular abertura',
-        map: {
-          ireland: 'Irlanda', irishSea: 'Mar da Irlanda', scotland: 'Escócia', england: 'Inglaterra', northSea: 'Mar do Norte',
-          dublin: 'Dublin', belfast: 'Belfast', edinburgh: 'Edimburgo', manchester: 'Manchester', cardiff: 'Cardiff', newcastle: 'Newcastle',
-          canada: 'Canadá', unitedStates: 'Estados Unidos', brazil: 'Brasil', spain: 'Espanha', algeria: 'Argélia',
-        },
+        card: ['Toda carreira', 'é uma jornada'], skip: 'Pular abertura',
       },
       onboarding: {
         boardTitle: 'Todos a bordo', boardBody: 'Escolha uma orientação breve ou vá direto para a cidade.', boardGroup: 'Guia do passageiro', guide: 'Mostre-me o caminho', guideDetail: '5 etapas · conheça os controles no seu ritmo.', explore: 'Explorar sozinho', exploreDetail: 'Pule o guia · escolha uma parada ou role livremente.', ridePreviewTitle: 'Opções de passeio', autoRide: 'Automático', autoRideDetail: '≈100 segundos · trajeto contínuo, sem paradas.', guidedRide: 'Tour guiado', guidedRideDetail: '≈1–2 minutos · para em cada etapa; avisos de voz podem aumentar o tempo.',

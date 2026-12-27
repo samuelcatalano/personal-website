@@ -7,6 +7,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { fixed, paint } from './vehicles.js';
 import { destMat } from './buses.js';
 import { updateFadedVehicle } from './fade.js';
+import { lacquer } from './lacquer.js';
 // Authored vehicle GLBs (tools/vehicles/*), loaded once and shared. Resolves null on failure so callers keep their procedural model.
 const URLS = { a330: 'a330.glb', bus: 'double-decker-bus.glb', 'sao-paulo': 'sao-paulo-bus.glb', mini: 'mini-cooper-2011.glb', cab: 'london-cab.glb' };
 // Full-quality Meshopt preserves source vertex/image bytes and normals; ?glb=processed opts into the older simplified assets.
@@ -77,7 +78,7 @@ export const BUS_VARIANTS = {
 // prefiltered studio environment generated in-browser (no texture download). Only these materials get it, so the rest of
 // the scene keeps its approved look; intensity follows day/night (updateVehicleEnv).
 let envTex = null; const envMats = new Set(), physCache = new Map();
-let skyEnv = null; // sky-lit day/night maps from the landmark environment, once scene.js hands them over
+let skyEnv = null; // the live sky map from landmark-env.js, once scene.js hands it over: { map, rotation }
 const rearLights = new Map();
 const frontLights = new Map();
 const parkedLenses = new Map();
@@ -88,13 +89,12 @@ export function initVehicleEnv(renderer) {
   const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
   for (const m of envMats) { m.envMap = envTex; m.needsUpdate = true; }
 }
-// Vehicles reflect the same sky the city uses (day or night map), instead of a generic room; the room map stays the fallback.
-export function setVehicleSkyEnv(day, night) { skyEnv = { day, night }; }
+// Vehicles reflect the same sky the city uses, instead of a generic room; the room map stays the fallback.
+export function setVehicleSkyEnv(env) { skyEnv = env; }
 export function updateVehicleEnv(night) {
   lampNight.value = night;
   if (skyEnv) {
-    const want = night > 0.5 ? skyEnv.night : skyEnv.day;
-    for (const m of envMats) if (m.envMap !== want) m.envMap = want; // materials registered later get the same map on their next frame
+    for (const m of envMats) if (m.envMap !== skyEnv.map) { m.envMap = skyEnv.map; m.envMapRotation = skyEnv.rotation; } // materials registered later get the same map on their next frame
   }
   for (const m of envMats) m.envMapIntensity = m.userData.envDay * (1 - 0.94 * night);
   for (const [key, floor] of CAB_ENV_NIGHT) {
@@ -120,8 +120,8 @@ const lowAO = (m) => tweak(m, 'lowAO', (v) => 'varying float vH;\n' + v.replace(
   (f) => 'varying float vH;\n' + f.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(0.32, 1.0, smoothstep(0.1, 0.55, vH));'));
 const fresnel = (m, a0) => tweak(m, 'fres' + a0, (v) => v,
   (f) => f.replace('#include <opaque_fragment>', 'diffuseColor.a = mix(' + a0.toFixed(2) + ', 1.0, pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 2.5));\n#include <opaque_fragment>'));
-const carPaint = (c) => phys('paint' + c, () => lowAO(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.34, metalness: 0.08, clearcoat: 0.35, clearcoatRoughness: 0.16, envMapIntensity: 0.22 })));
-const busPaint = (c) => phys('busPaint' + c, () => lowAO(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.45, metalness: 0.05, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 0.06 })));
+const carPaint = (c) => phys('paint' + c, () => lacquer(lowAO(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.34, metalness: 0.08, clearcoat: 0.35, clearcoatRoughness: 0.16, envMapIntensity: 0.22 }))));
+const busPaint = (c) => phys('busPaint' + c, () => lacquer(lowAO(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.45, metalness: 0.05, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 0.06 }))));
 // Automotive glass: dark blue-green tint, mirror-like at grazing angles, clearer head-on; vertex colours (where authored) carry the frit border.
 const glass = (key, color, a0, env, vc) => phys(key, () => fresnel(new THREE.MeshPhysicalMaterial({ color, vertexColors: !!vc, roughness: 0.04, metalness: 0, envMapIntensity: env, transparent: true, opacity: a0, depthWrite: false }), a0));
 // The GLBs use closed shells behind the panes. Trace a virtual saloon in bus space
@@ -181,7 +181,7 @@ const CAR_FINISH = {
   CarTrim: () => phys('trim', () => new THREE.MeshPhysicalMaterial({ color: '#16181b', roughness: 0.55, metalness: 0, clearcoat: 0.3, envMapIntensity: 0.25 })),
 };
 const CAB_FINISH = {
-  CabBody: () => phys('cabBody', () => lowAO(new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.008, 0.009, 0.011), vertexColors: true, roughness: 0.29, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.4 }))),
+  CabBody: () => phys('cabBody', () => lacquer(lowAO(new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.008, 0.009, 0.011), vertexColors: true, roughness: 0.29, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.4 })))),
   CabGlass: () => glass('cabGlass', new THREE.Color(0.05, 0.085, 0.10), 0.62, 0.6, true),
   CabRubber: () => phys('cabRubber', () => new THREE.MeshStandardMaterial({ color: new THREE.Color(0.015, 0.018, 0.021), vertexColors: true, roughness: 0.8, envMapIntensity: 0.1 })),
   CabTrim: () => phys('cabTrim', () => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.53, 0.57, 0.61), vertexColors: true, roughness: 0.23, metalness: 0.8, envMapIntensity: 0.7 })),
@@ -202,7 +202,7 @@ const ROLES = {
   CarChrome: CAR_FINISH.CarChrome, CarHeadlight: () => fixed('head'), CarTaillight: () => fixed('tail'),
 };
 const FLEET_FINISH = {
-  FleetBody: (v) => phys('fleetBody' + v.body, () => lowAO(new THREE.MeshPhysicalMaterial({ color: v.body, vertexColors: true, roughness: 0.34, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.34 }))),
+  FleetBody: (v) => phys('fleetBody' + v.body, () => lacquer(lowAO(new THREE.MeshPhysicalMaterial({ color: v.body, vertexColors: true, roughness: 0.34, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.34 })))),
   FleetGlass: () => glass('fleetGlass', '#2c3f48', 0.72, 0.6, true),
   FleetTrim: () => phys('fleetTrim', () => new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.3, metalness: 0.45, envMapIntensity: 0.35 })),
   FleetRubber: () => phys('fleetRubber', () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.8, envMapIntensity: 0.1 })),
@@ -215,7 +215,7 @@ const FLEET_FINISH = {
 };
 const CASTS = new Set(['BusBody', 'BusAccent', 'BusStripe', 'BusSkirtF', 'BusSweep', 'BusLilac', 'BusRear', 'BusMark', 'BusMark2', 'CarBody', 'CarRoof', 'CabBody']); // only painted shells cast: trim/glass/wheels add shadow-pass calls for no visible gain
 // Keep the authored paint role on each component while sharing materials for equal model roles and instance colours.
-const fleetPaint = (name, c) => phys('fleetPaint:' + name + ':' + c, () => lowAO(new THREE.MeshPhysicalMaterial({ name, color: c, roughness: 0.38, metalness: 0.08, clearcoat: 0.35, clearcoatRoughness: 0.16, envMapIntensity: 0.22 })));
+const fleetPaint = (name, c) => phys('fleetPaint:' + name + ':' + c, () => lacquer(lowAO(new THREE.MeshPhysicalMaterial({ name, color: c, roughness: 0.38, metalness: 0.08, clearcoat: 0.35, clearcoatRoughness: 0.16, envMapIntensity: 0.22 })), { coat: 0.4, rough: 0.16 })); // ordinary traffic stays subdued (2026-10-30), the hero vehicles shine
 // Source materials of the authored cars that no role replaces. Glass (untextured, dark, blended) becomes the shared tinted fresnel glass; tyres lose their
 // stray metalness (they rendered shiny blue-black); every other metallic material gets the studio env, otherwise metals have nothing to reflect and render black.
 const finished = new WeakSet();

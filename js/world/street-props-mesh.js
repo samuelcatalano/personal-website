@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FOOT } from './street-props.js';
+import { lacquer } from './lacquer.js';
+import { REALISM } from './textures.js';
+import { fxOn } from './fx.js';
 // Street prop geometry: one InstancedMesh per prop type, all sharing one painted-metal material; the Belisha globe has its own glowing one (sky.js night loop).
 // Footprints live in street-props.js (FOOT); every mesh here fits inside its footprint.
+const CAST = REALISM && fxOn('shadow'); // desktop: shelters, pillar boxes, bins, bollards and bikes ground themselves with a real shadow
 const part = (g, color, x = 0, y = 0, z = 0) => {
   g = (g.index ? g.toNonIndexed() : g).translate(x, y, z); g.deleteAttribute('uv');
   const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
@@ -66,8 +70,10 @@ const bikeGeom = () => {
 export function buildProps(items) {
   const group = new THREE.Group(), o = new THREE.Object3D(), counts = {}, geoms = []; group.name = 'street-props';
   const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 });
+  const enamel = lacquer(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 }), { rough: 0.22, glint: 0.12 }); // pillar boxes and hydrants, as the phone boxes
   const glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, emissive: '#000000' });
-  glass.userData.glow = true; glass.userData.glowK = 2.2; glass.userData.glowColor = new THREE.Color('#ffa21f'); // sky.js: emissive = glowColor * night * glowK
+  glass.userData.glow = true; glass.userData.glowK = REALISM && fxOn('hdr') ? 7 : 2.2; // Belisha globes, HDR as the lamps
+  glass.userData.glowColor = new THREE.Color('#ffa21f'); // sky.js: emissive = glowColor * night * glowK
   const advert = glass.clone(); advert.userData = { glow: true, glowK: .85, glowColor: new THREE.Color('#ffe7c4') }; advert.map = routePlate();
   const shelterGlass = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.24, roughness: 0.2, metalness: 0.08, depthWrite: false, side: THREE.DoubleSide });
   for (const kind of Object.keys(FOOT)) {
@@ -76,10 +82,10 @@ export function buildProps(items) {
     counts[kind] = list.length;
     GEOMS[kind]().forEach((g, j) => {
       geoms.push(g);
-      const material = !j ? metal : kind !== 'shelter' ? glass : j === 1 ? advert : shelterGlass;
+      const material = !j ? (kind === 'pillar' || kind === 'hydrant' ? enamel : metal) : kind !== 'shelter' ? glass : j === 1 ? advert : shelterGlass;
       const m = new THREE.InstancedMesh(g, material, list.length); m.name = `prop-${kind}${j ? j === 2 ? '-glazing' : '-glass' : ''}`;
       list.forEach(({ x, y, z, yaw }, i) => { o.position.set(x, y, z); o.rotation.y = yaw; o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
-      m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); // no cast: tiny props, keeps the shadow pass untouched
+      m.castShadow = CAST && !j; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); // one shadow draw per kind; globes, adverts and glazing do not cast
     });
   }
   const racks = items.filter((i) => i.kind === 'rack').filter((_, i) => i % 2 === 0);
@@ -87,7 +93,7 @@ export function buildProps(items) {
     const g = bikeGeom(); geoms.push(g);
     const m = new THREE.InstancedMesh(g, metal, racks.length); m.name = 'prop-bike';
     racks.forEach(({ x, y, z, yaw }, i) => { o.position.set(x, y, z); o.rotation.y = yaw + Math.PI / 2; o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
-    m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); counts.bike = racks.length;
+    m.castShadow = CAST; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); counts.bike = racks.length;
   }
   const contactGeometry = new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2);
   const contactMaterial = new THREE.MeshBasicMaterial({ color: '#252726', transparent: true, opacity: 0.12, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
@@ -96,6 +102,6 @@ export function buildProps(items) {
   items.forEach(({ x, y, z, r }, i) => { o.position.set(x, y + 0.012, z); o.rotation.set(0, 0, 0); o.scale.setScalar(Math.min(0.7, Math.max(0.15, r * 0.65))); o.updateMatrix(); contacts.setMatrixAt(i, o.matrix); });
   contacts.computeBoundingSphere(); group.add(contacts);
   group.userData.counts = counts;
-  group.userData.dispose = () => { geoms.forEach((g) => g.dispose()); contacts.dispose(); contactGeometry.dispose(); contactMaterial.dispose(); metal.dispose(); glass.dispose(); advert.map?.dispose(); advert.dispose(); shelterGlass.dispose(); };
+  group.userData.dispose = () => { geoms.forEach((g) => g.dispose()); contacts.dispose(); contactGeometry.dispose(); contactMaterial.dispose(); metal.dispose(); enamel.dispose(); glass.dispose(); advert.map?.dispose(); advert.dispose(); shelterGlass.dispose(); };
   return group;
 }

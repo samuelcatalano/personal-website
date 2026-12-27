@@ -8,7 +8,9 @@ export const PAVING_LAYERS = [ // slab sizes follow the regional paving in textu
   { name: 'sao-paulo', w: 0.72, d: 0.72, bond: false },
   { name: 'london', w: 0.9, d: 0.6, bond: true },
   { name: 'glasgow', w: 1.2, d: 0.6, bond: true },
+  { name: 'ashlar', w: 1.2, d: 0.48, bond: true }, // not a floor: coursed stone blocks for upright faces, d is the course height
 ];
+export const ASHLAR = 3;
 const hash = (x, y, k) => { let n = Math.imul(x + 131, 374761393) ^ Math.imul(y + 719, 668265263) ^ Math.imul(k + 17, 1442695041); n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967295; };
 const mod = (x, n) => (x % n + n) % n;
 const smooth = (t) => t * t * (3 - 2 * t), clamp01 = (t) => Math.max(0, Math.min(1, t));

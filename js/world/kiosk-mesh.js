@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lacquer } from './lacquer.js';
 
 // Red K6-style kiosk (~1 x 2.75 x 1): plinth, dark corner posts, glazed grid on 3 sides + door, light sign band, 4 curved crown pediments.
 // (node tests import city.js without three: this module is loaded lazily)
@@ -39,7 +40,7 @@ function kioskParts() {
 export function buildKiosks(spots) {
   const [bg, gg, sg] = kioskParts(), group = new THREE.Group(), o = new THREE.Object3D(); group.name = 'phone-boxes';
   const mats = [
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 }),
+    lacquer(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 }), { rough: 0.22, glint: 0.12 }), // gloss enamel
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.3 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }),
   ];

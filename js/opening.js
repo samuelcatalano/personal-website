@@ -1,149 +1,86 @@
-// The map plays inside the boarding dialog. It ends over São Paulo, where a circle opens on the city's own vehicle.
+// The career clock plays inside the boarding dialog: the whole city rolled into one round world, turning back from the last job to the first stop,
+// then opening out and landing on the live city's own first shot. It is a film because no visitor's machine could draw it live
+// (tools/opening/clock renders it out of this same city). Its first frame is the picture behind the ticket, so it starts without a cut.
 import { i18n } from './content.js';
 
-// Seconds of film. routes: when each leg is drawn. approach: the move in on the United Kingdom. move: the flight back starts; it is over
-// São Paulo at reveal, where a circle opens onto the city, and down at move + descend. The city's own crane lands with the circle (fade),
-// so the panel can follow at once.
-const hold = 3.5, settled = 3.65, titleOut = settled + hold, move = titleOut + 0.08;
-const ukDeparture = 1.5, ukLeg = 0.75, ukReturn = ukDeparture + ukLeg + 0.125;
-const fade = 0.75;
-const journey = {
-  routes: [[0.16, 1.42], [ukDeparture, ukDeparture + ukLeg], [ukReturn, ukReturn + ukLeg]],
-  approach: [0.18, 1.83], titleIn: settled - 0.51, titleAt: [150, 372], settled, hold, titleOut,
-  move, reveal: move + 1.16, descend: 1.45, climb: 0.8, fade, crane: fade, rise: 0.12,
-};
-export const OPENING = {
-  first: journey, returning: journey,
-  reduced: { routes: [[-2, -1], [-2, -1], [-2, -1]], titleIn: -1, titleAt: [730, 570], titleOut: Infinity, hold, move: Infinity, fade: 0.35, crane: 0, rise: 0 },
-  skip: 0.4,
-};
-const words = () => i18n[document.documentElement.lang.startsWith('pt') ? 'pt' : 'en'].ui;
-export const cardText = copy => copy.opening.card.join(' ');
-const ignore = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab'];
+// Seconds. settled: the clock has come to rest, São Paulo on top. landed: the camera stands on the first shot, and the city takes over.
+// still: how long the picture stays when the film cannot or should not move. ratio and fov: the frame it was rendered in.
+export const FILM = { seconds: 9, settled: 5.3, landed: 8.5, fade: 0.5, still: 3.5, skip: 0.4, wait: 4, stall: 1.5, ratio: 1.6, fov: 40 };
+const language = () => (document.documentElement.lang.startsWith('pt') ? 'pt' : 'en');
+export const cardText = (ui) => ui.opening.card.join(' ');
+export const filmFiles = (lang) => ({ film: `assets/opening/clock-${lang}.mp4?v=1`, still: `assets/opening/clock-${lang}.webp?v=1` }); // the still is used by css/cinema.css
+// It comes down in São Paulo, at sunrise. A visit that starts further along the route (a link to a stop, a reload) or with the night theme leaves from the clock instead.
+export const filmEnd = (progress, night = false) => (progress < 0.01 && !night ? FILM.landed : FILM.settled);
+// The film covers the window like a background picture. This much zoom gives the live camera the same framing in a window of any shape.
+const reach = (degrees) => Math.tan((degrees * Math.PI) / 360);
+export const filmZoom = (aspect, fov) => (reach(fov) / reach(FILM.fov)) * Math.max(1, aspect / FILM.ratio);
 
-let boarding;
-// Builds the film ahead: while the visitor reads the ticket (js/main.js), or at the latest when they board.
-export function preloadOpening() {
-  if (boarding) return;
-  const controller = new AbortController();
-  const ready = import('./opening-film.js').then((module) => module.buildFilm(controller.signal)).then((film) => {
-    try {
-      controller.signal.throwIfAborted(); // the visitor left while it was being built
-      film.draw(OPENING.first.settled, words(), OPENING.first); // every part once, out of sight: shaders and geometry are ready for the first real frame
-      return film;
-    } catch { film.dispose(); return null; }
-  }).catch(() => null);
-  boarding = { controller, ready };
+let loaded = null; // { lang, video }
+export function preloadOpening() { // while the visitor reads the ticket; again when the language changes
+  const lang = language();
+  if (loaded?.lang === lang) return;
+  discardOpening();
+  loaded = { lang, video: Object.assign(document.createElement('video'), { muted: true, playsInline: true, disablePictureInPicture: true, preload: 'auto', src: filmFiles(lang).film }) };
+  document.addEventListener('langchange', preloadOpening);
 }
-export function discardOpening() { // the visitor left the ticket without the film (Skip to CV)
-  boarding?.controller.abort();
-  boarding?.ready.then((film) => film?.dispose());
-  boarding = null;
+export function discardOpening() { // the visitor left the ticket without the film (Skip to CV): stop the download
+  document.removeEventListener('langchange', preloadOpening);
+  if (loaded) release(loaded.video);
+  loaded = null;
 }
+const release = (video) => { video.pause(); video.removeAttribute('src'); video.load(); video.remove(); };
+const modifiers = ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab'];
 
-// hero(): where the city's camera sees its vehicle, in window pixels, or null
-export function playOpening(root, { kind = 'first', crane = () => {}, hero = () => null } = {}) {
-  preloadOpening();
-  const load = boarding;
-  boarding = null;
-  const profile = OPENING[kind];
-  const frame = root.querySelector('.opening-frame'), skipButton = root.querySelector('.opening-skip');
-  const tagline = root.querySelector('.opening-tagline');
-  let copy, film, filmTime = 0, timer, raf, closed = false, skipping = false;
-  let resolveEnd;
-  const ended = new Promise(resolve => { resolveEnd = resolve; });
-  const inputs = new AbortController();
-  function paint() {
-    copy = words();
-    tagline.textContent = cardText(copy);
-    skipButton.textContent = copy.opening.skip;
-    film?.draw(filmTime, copy, profile, hero());
-  }
-  function stop() {
-    clearTimeout(timer);
-    cancelAnimationFrame(raf);
-    load.controller.abort();
-  }
-  function finish() {
-    if (closed) return;
-    closed = true;
-    stop();
-    inputs.abort();
-    crane(1, profile.rise);
-    film?.dispose();
-    film = null;
-    skipButton.hidden = true;
-    resolveEnd();
-  }
-  function fade(seconds) {
-    root.style.setProperty('--opening-fade', seconds + 's');
-    root.classList.add('revealed', 'uncarded');
-    timer = setTimeout(finish, seconds * 1000);
-  }
-  function skip() {
-    if (skipping || closed) return;
-    skipping = true;
-    stop();
-    crane(1, profile.rise);
-    fade(OPENING.skip);
-  }
-  function draw(time) {
-    filmTime = time;
-    film?.draw(time, copy, profile, hero());
-  }
-  function animate(from, to, render, next) {
-    const start = performance.now();
-    function step(now) {
-      const time = Math.min(to, from + Math.max(0, now - start) / 1000);
-      render(time);
-      if (time < to) raf = requestAnimationFrame(step);
-      else next();
-    }
-    raf = requestAnimationFrame(step);
-  }
-  function start(result) {
-    if (skipping || closed) { result?.dispose(); return; }
-    clearTimeout(timer);
-    film = result; // null without a second WebGL context or the map files: the bilingual title and the live world carry on
-    film?.show(frame);
-    root.classList.toggle('opening-fallback', !film);
-    root.classList.add('carded');
-    const still = kind === 'reduced' || !film;
-    crane(still ? 1 : 0, profile.rise);
-    draw(0);
-    if (still) {
-      timer = setTimeout(() => fade(OPENING.reduced.fade), profile.hold * 1000);
-      return;
-    }
-    const play = () => animate(0, profile.settled, draw, () => {
-      // Anchor the hold to the frame which actually painted the settled title.
-      timer = setTimeout(() => {
-        animate(profile.titleOut, profile.reveal + profile.fade, time => {
-          if (time >= profile.reveal) {
-            root.classList.add('revealed');
-            crane((time - profile.reveal) / profile.crane, profile.rise);
-          }
-          draw(time);
-        }, finish);
-      }, profile.hold * 1000);
-    });
-    // The first picture can take a tenth of a second to reach the screen. The clock starts once it is there, so the film never opens with a jump.
-    raf = requestAnimationFrame(() => { raf = requestAnimationFrame(play); });
-  }
-  root.classList.add('cinema');
-  skipButton.hidden = false;
-  paint();
-  skipButton.setAttribute('aria-describedby', tagline.id);
-  skipButton.focus({ preventScroll: true });
-  for (const name of ['pointerdown', 'wheel', 'touchstart']) {
-    addEventListener(name, skip, { capture: true, passive: true, signal: inputs.signal });
-  }
-  addEventListener('keydown', event => { if (!ignore.includes(event.key) && !event.repeat) skip(); }, { capture: true, signal: inputs.signal });
-  skipButton.addEventListener('click', skip, { signal: inputs.signal });
-  root.addEventListener('close', finish, { signal: inputs.signal });
-  document.addEventListener('langchange', paint, { signal: inputs.signal });
-  // Do not leave the ticket on black if a map request stalls.
-  timer = setTimeout(() => { load.controller.abort(); start(null); }, 5000);
-  load.ready.then(result => { if (load.controller.signal.aborted) result?.dispose(); else start(result); });
-  return ended;
+// still: no motion, the picture and the title only. end: where the city takes over (filmEnd).
+// city('covered' | 'landing' | null): nothing of the city shows; it is about to, framed like the film; it is back beside the panel
+export function playOpening(root, { still = false, end = FILM.landed, city = () => {} } = {}) {
+  if (!still) preloadOpening();
+  const video = still ? null : loaded.video, tagline = root.querySelector('.opening-tagline'), skipButton = root.querySelector('.opening-skip'), inputs = new AbortController();
+  document.removeEventListener('langchange', preloadOpening);
+  loaded = null;
+  return new Promise((resolve) => {
+    let timer, raf, closed = false, leaving = false, awake = false, seen = 0, seenAt = performance.now();
+    const paint = () => { const ui = i18n[language()].ui; tagline.textContent = cardText(ui); skipButton.textContent = ui.opening.skip; };
+    const finish = () => {
+      if (closed) return;
+      closed = true; clearTimeout(timer); cancelAnimationFrame(raf); inputs.abort();
+      if (video) release(video);
+      skipButton.hidden = true;
+      city(null);
+      resolve();
+    };
+    const wake = () => { if (awake) return; awake = true; city(video && end === FILM.landed ? 'landing' : null); };
+    const leave = (seconds) => {
+      if (leaving || closed) return;
+      leaving = true; clearTimeout(timer); cancelAnimationFrame(raf); wake();
+      root.style.setProperty('--opening-fade', `${seconds}s`); root.classList.add('uncarded');
+      timer = setTimeout(finish, seconds * 1000);
+    };
+    const hold = () => { if (leaving || closed) return; cancelAnimationFrame(raf); wake(); root.classList.add('opening-still'); timer = setTimeout(leave, FILM.still * 1000, FILM.fade); };
+    const watch = (now) => {
+      if (video.currentTime !== seen) { seen = video.currentTime; seenAt = now; }
+      if (seen >= end) return leave(FILM.fade);
+      if (seen > end - 1) wake(); // a second to draw its first frames before anyone sees them
+      const quiet = (now - seenAt) / 1000;
+      if (!seen && quiet > FILM.wait) return hold(); // a slow connection gets the picture and the title
+      if (seen && quiet > FILM.stall) return leave(FILM.fade);
+      raf = requestAnimationFrame(watch);
+    };
+    const skip = () => leave(FILM.skip);
+    paint();
+    root.classList.add('cinema');
+    skipButton.hidden = false; skipButton.setAttribute('aria-describedby', tagline.id); skipButton.focus({ preventScroll: true });
+    const { signal } = inputs;
+    for (const name of ['pointerdown', 'wheel', 'touchstart']) addEventListener(name, skip, { capture: true, passive: true, signal });
+    addEventListener('keydown', (event) => { if (!modifiers.includes(event.key) && !event.repeat) skip(); }, { capture: true, signal });
+    skipButton.addEventListener('click', skip, { signal });
+    root.addEventListener('close', finish, { signal });
+    document.addEventListener('langchange', paint, { signal });
+    if (!video) { hold(); return; }
+    city('covered');
+    root.querySelector('.opening-frame').append(video);
+    video.addEventListener('ended', () => leave(FILM.fade), { signal }); // a hidden tab stops the frame clock, not the film
+    raf = requestAnimationFrame(watch); // not after play(): that promise never settles when the film never arrives
+    video.play().catch(hold);
+  });
 }

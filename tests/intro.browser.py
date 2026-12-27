@@ -30,7 +30,7 @@ opaque_ticket_background = r"""(() => {
   pixel.fillStyle = backdrop.backgroundColor;
   pixel.fillRect(0, 0, 1, 1);
   return pixel.getImageData(0, 0, 1, 1).data[3] === 255 &&
-    /^url\("[^"]*\/boarding-atlas(?:-pt)?\.webp(?:\?v=\d+)?"\)$/.test(backdrop.backgroundImage) &&
+    /^url\("[^"]*\/clock-(?:en|pt)\.webp\?v=\d+"\)$/.test(backdrop.backgroundImage) &&
     backdrop.backgroundSize === 'cover' &&
     getComputedStyle(intro).backdropFilter === 'none';
 })()"""
@@ -174,8 +174,8 @@ try:
           const observer = new MutationObserver(() => {
             if (!intro.classList.contains('cinema')) return;
             window.__boardingCut = {
-              ticket: getComputedStyle(intro.querySelector('.intro-card')).visibility,
-              backdrop: getComputedStyle(intro, '::backdrop').backgroundColor,
+              still: getComputedStyle(intro.querySelector('.opening-frame')).backgroundImage.match(/clock-..[.]webp/)?.[0],
+              video: intro.querySelector('.opening-frame video')?.src.match(/clock-..[.]mp4/)?.[0],
               released: transitions.includes('transform') && transitions.includes('opacity'),
               filter: getComputedStyle(paper).filter
             };
@@ -210,19 +210,22 @@ try:
                 assert js("document.querySelector('#intro').dataset.choice") == choice
             else:
                 assert js("!document.querySelector('.intro-peeling') && !document.querySelector('#intro').dataset.choice"), 'Start keeps the stub attached'
-            assert js(opaque_ticket_background), 'The atlas stays behind the ticket as it separates'
+            assert js(opaque_ticket_background), 'The clock stays behind the ticket as it separates'
             for _ in range(120):
                 if js("document.querySelector('#intro').classList.contains('opening')"): break
                 time.sleep(.03)
             assert js("document.querySelector('#intro').classList.contains('opening')"), 'The opening follows the stub animation'
             assert js("document.querySelectorAll('#intro .intro-card > .door').length === 2")
-            for _ in range(300):  # the film opening runs ~6.4 s inside the dialog before it closes
-                open_now, hidden = js("[document.querySelector('#intro').open, document.hidden]")
+            played = 0
+            for _ in range(400):  # the film runs 9 s inside the dialog before it closes
+                open_now, hidden, at = js("[document.querySelector('#intro').open, document.hidden, document.querySelector('.opening-frame video')?.currentTime ?? 0]")
+                played = max(played, at)
                 if not open_now: break
                 if hidden: cdp('Page.bringToFront')  # Chrome suspends the film's animation frames in a hidden tab.
                 time.sleep(.04)
             cut = js("window.__boardingCut")
-            assert cut == {'ticket': 'hidden', 'backdrop': 'rgb(10, 8, 7)', 'released': detaches, 'filter': 'none'}, cut
+            assert cut == {'still': 'clock-en.webp', 'video': 'clock-en.mp4', 'released': detaches, 'filter': 'none'}, cut  # the picture behind the ticket carries on as the film's first frame
+            assert played > 8, f'The whole film plays: it stopped at {played:.1f} s'
     assert js("!document.querySelector('#intro').open && !document.body.classList.contains('no-webgl')"), js(
         "[document.visibilityState, document.querySelector('#intro').className, document.body.className]"
     )

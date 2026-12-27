@@ -3,7 +3,7 @@ import { dirname, extname, join, relative } from 'node:path';
 
 const root = new URL('../', import.meta.url).pathname;
 const output = join(root, 'dist');
-const runtimeExtensions = new Set(['.glb', '.gltf', '.hdr', '.bin', '.ktx2', '.png', '.jpg', '.jpeg', '.webp', '.woff', '.woff2', '.mp3', '.pdf']);
+const runtimeExtensions = new Set(['.glb', '.gltf', '.hdr', '.bin', '.ktx2', '.png', '.jpg', '.jpeg', '.webp', '.woff', '.woff2', '.mp3', '.mp4', '.pdf']);
 
 async function copyRuntimeAssets(source, destination) {
   for (const entry of await readdir(source, { withFileTypes: true })) {
@@ -11,7 +11,7 @@ async function copyRuntimeAssets(source, destination) {
     const path = relative(join(root, 'assets'), from).split(/[\\/]/).join('/');
     if (path === 'models/source' || path.startsWith('models/source/')) continue;
     if (entry.isDirectory()) await copyRuntimeAssets(from, to);
-    else if (runtimeExtensions.has(extname(entry.name).toLowerCase()) || path === 'opening/Newsreader-OFL.txt') {
+    else if (runtimeExtensions.has(extname(entry.name).toLowerCase())) {
       await mkdir(dirname(to), { recursive: true });
       await cp(from, to);
     }

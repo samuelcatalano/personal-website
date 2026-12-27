@@ -51,12 +51,14 @@ import { cacheStaticShadows } from './static-shadows.js';
 import { createParked } from './parked.js';
 import { parkingBays } from './bays.js';
 import { createPeople } from './people.js';
+import { createLeafLitter } from './leaf-litter.js';
 import { createNpc3d } from './npc3d.js';
 import { buildFigure } from './figure.js';
 import { createLandmarkPicker } from './landmark-pick.js';
 import { createLandmarkLight } from './landmark-light.js';
 import { laneSide } from './lanes.js';
-import { SECTION_SHOT, shotFor, blendShots, spring, approach, CINE, cinePose, skyOf } from './camera.js';
+import { SECTION_SHOT, shotFor, blendShots, spring, approach, CINE, cinePose } from './camera.js';
+import { filmZoom } from '../opening.js';
 import { updateBeams, addBeams, refitBeams } from './beams.js';
 import { createLampPools } from './lamps.js';
 import { createLampField, applyLampField } from './lamp-field.js';
@@ -64,7 +66,7 @@ import { treeSun } from './authored-trees.js';
 import { disposeNpcBodyAtlas } from './npc-atlas.js';
 import { createPost } from './post.js';
 import { createPerf } from './perf.js';
-import { createVehicleFx } from './vehicle-fx.js';
+import { createParticles } from './particles.js';
 import { createFireworks } from './fireworks.js';
 import { createRoadMarks } from './roadmarks.js';
 import { loadVehicleAsset, adoptVisual, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv, setVisualPreparer } from './vehicle-assets.js';
@@ -137,7 +139,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const sun = new THREE.DirectionalLight(0xfff0d0, 2.4);
   sun.castShadow = true;
   Object.assign(sun.shadow, { bias: SHADOW.bias, normalBias: SHADOW.normalBias, intensity: 0.9 }); // day 0.9, set per frame in sky.js: cast shadows keep 10% of the key, so trees, props and facades ground without going black; night stays 0.8, where long low-sun shadows read lighter (PCFSoft ignores shadow.radius in r169)
-  sun.shadow.mapSize.set(2048, 2048); // desktop: 7.8 cm texels across the light (1024 gave 15.6 cm: soft, detached small shadows); along it the low sun stretches them by 1/sin(elev)
+  const SHADOW_TEXELS = fxOn('shadow') ? 3072 : 2048; // desktop: 5.2 cm texels across the light, so people, posts and glazing bars cast readable shadows (2048 gave 7.8 cm; 4096 looks little better for 2.4x the memory, and the static cache keeps a second map); along it the low sun stretches them by 1/sin(elev)
+  sun.shadow.mapSize.set(SHADOW_TEXELS, SHADOW_TEXELS);
   Object.assign(sun.shadow.camera, { left: -SHADOW.halfU, right: SHADOW.halfU, top: SHADOW.halfV, bottom: -SHADOW.halfV, far: SHADOW.far }); // low sun: deeper box, shorter V keeps the ground footprint
   sun.shadow.camera.updateProjectionMatrix();
   const SUN = SUN_DIR.clone().multiplyScalar(SHADOW.dist), LD = SUN.clone().normalize();
@@ -380,10 +383,10 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const world = buildMeshes(list, { glow: [P.lit, '#ffd86b', '#fff7c2', P.arch, WIN_L, RG, RB], glowK: { [P.arch]: 1.1, [WIN_L]: 1.0, [RG]: 0.55, [RB]: 0.2 }, grass: { trees: treePlacements, plots: [...architecturePlots, ...roadGrassPlots(urbanRoadRects)], lamps: lampClearance, kiosks: kioskClearance } });
   world.traverse((o) => { const h = o.material?.color?.getHexString(); if (o.material?.userData.glow) { if (h === WIN_L.slice(1)) o.material.userData.glowColor = new THREE.Color('#ffb04a'); if (h === RG.slice(1)) o.material.userData.glowColor = new THREE.Color('#d8e86a'); if (h === RB.slice(1)) o.material.userData.glowColor = new THREE.Color('#bcd4ff'); } });
   const landmarkEnv = createLandmarkEnv(renderer);
-  // City-wide environment: the same prefiltered day/night maps at low strength, for standard materials that carry no envMap of their own (registered landmark materials keep theirs).
+  // City-wide environment: the same live sky map at low strength, for standard materials that carry no envMap of their own (registered materials set their own strength).
   // ponytail: a single intensity knob (CITY_ENV); the rest of the scene's look is the thing to A/B against.
   const CITY_ENV = 0.2;
-  scene.environment = landmarkEnv.day; scene.environmentIntensity = CITY_ENV; // set before compileAsync so the program change is compiled at startup, not mid-flight
+  scene.environment = landmarkEnv.map; scene.environmentRotation = landmarkEnv.rotation; scene.environmentIntensity = CITY_ENV; // set before compileAsync so the program change is compiled at startup, not mid-flight
   // Reuse the existing prefiltered sky for ordinary PBR: no new environment capture/target.
   for (const material of [townhouseMaterials().architecture, townhouseMaterials().glass, roomGlassMaterial(), officeFacadeMaterials().glass]) landmarkEnv.register(material, { k: material.name==='slice-architecture'?.28:.40 });
   if (lampField) for (const material of [townhouseMaterials().architecture, townhouseMaterials().glass, roomGlassMaterial(), officeFacadeMaterials().glass]) applyLampField(material, lampField.uniforms);
@@ -423,11 +426,13 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const people = createPeople({ curve, pts, stops, obstacles: kioskClearance, space: pedestrianSpace, reducedMotion });
   if (qa) globalThis.__qaPedestrians = { people, space: pedestrianSpace, inputs: pedestrianSpaceInputs };
   const pavementHeight = createPavementHeight(pavement);
+  const litter = REALISM && fxOn('leaves') ? createLeafLitter(treePlacements, createPavementHeight([...pavement, ...pedestrianSpaceInputs.lawns]), treeRegion(stops, pts)) : null;
+  if (litter) { scene.add(litter); freezeStatic(litter); }
   const units = [await createNpc3d(scene, { people, pts, stops, pavementHeight, lookTargets: details.children.filter(o=>o.name.endsWith('-geometry')) })]; // finish startup NPCs before the bulk fleet can occupy the download queue
   let disposed = false, raf = 0, landmarksReady = false, startupLandmarksCancelled = false;
   const wetReflectionHidden = [];
   initVehicleEnv(renderer);
-  setVehicleSkyEnv(landmarkEnv.day, landmarkEnv.night); // same sky maps as the city environment
+  setVehicleSkyEnv(landmarkEnv); // same sky map as the city environment
   upgradeMini(mini, { isDisposed: () => disposed }).then(() => {
     refitBeams(mini);
     // Brake discs share this chrome mesh and reflect as bright circles under the car.
@@ -442,7 +447,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   loadVehicleAsset('a330').then((glb) => { if (glb && !disposed) adoptVisual(plane, glb, ['nav', 'strobe']); }); // authored A330 (tools/vehicles/a330); procedural stays on failure
   const wake = () => { if (landmarksReady && !disposed && !raf && !document.hidden) raf = requestAnimationFrame(frame); };
   canvas.addEventListener('webglcontextrestored', () => { // three.js uploads the scene again by itself; only the sky maps drawn on the GPU have to be redrawn
-    landmarkEnv.restore(); setVehicleSkyEnv(landmarkEnv.day, landmarkEnv.night);
+    landmarkEnv.restore();
     document.body.classList.remove('no-webgl'); wake();
   });
   const stopLoadWake = onLoadChange(wake);
@@ -507,12 +512,14 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     const ta = curve.getTangentAt(i / roadSamples), tb = curve.getTangentAt((i + 1) / roadSamples);
     for (const side of [-1, 1]) kerbs.push([a.x - ta.z * ROAD.half * side, a.z + ta.x * ROAD.half * side, b.x - tb.z * ROAD.half * side, b.z + tb.x * ROAD.half * side]);
   }
-  const wetSurfaces = createWetSurfaces(scene, { lamps, reducedMotion, cover: weatherCover, kerbs, reflectRoots: [mini, londonBus, glasgowBus] }), vehicleFx = createVehicleFx(scene, { reducedMotion });
+  const wetSurfaces = createWetSurfaces(scene, { lamps, reducedMotion, cover: weatherCover, kerbs, reflectRoots: [mini, londonBus, glasgowBus] });
+  const CHIMNEY = 1.4; // m from its foot to the pots (roof_chimney_* in the townhouse kit)
+  const particles = createParticles(THREE, scene, { reducedMotion, soft: REALISM, ...(REALISM && fxOn('smoke') ? { chimneys: architecture.getObjectByName('citywide-architecture').userData.chimneys.filter((_, i) => i % 2 === 0).map(([x, y, z]) => [x, y + CHIMNEY, z]), fountain: heroRealm?.position.toArray() } : {}) });
   const fireworks = createFireworks(scene, new THREE.Box3().setFromObject(details.getObjectByName('wembley-geometry'))); // hidden until celebrate()
   if (qa) globalThis.__qaFireworks = (skip = 0) => { const times = fireworks.start(skip); wake(); return times; }; // QA: start the show, skip seconds in
   if (qa) globalThis.__qaFireworksLive = () => fireworks.mesh.visible; // QA: is a show running
   wetReflectionHidden.push(...sky.objects);
-  if (vehicleFx.points) wetReflectionHidden.push(vehicleFx.points);
+  if (particles.points) wetReflectionHidden.push(particles.points);
   // Foam rings Tower Bridge's piers and moored boats. The river reflects landmarks and bank-side lots.
   const piers = towerPierBounds(towerX(stops, pts), RIVER_Z), boatBox = new THREE.Box3(), reflectRoots = [eye];
   const boatBounds = () => {
@@ -562,11 +569,13 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   let night = 0, mobile = false, themeApplied = false;
   const bar = document.querySelector('.bar'), panel = document.querySelector('#panel');
   let fitKey = '', fitHidden = false;
+  // The opening film (js/opening.js) ends on this very picture, seen whole: while it plays the camera takes the film's framing, then eases back beside the panel.
+  let filming = null; // 'covered': nothing of the city shows, so once its near blocks are built it rests and leaves the GPU to the film. 'landing': about to be seen
   // panel size changes per section: ease the view offset to its new value instead of snapping the camera
   const vo = {}, applyView = () => camera.setViewOffset(innerWidth, innerHeight, vo.x, vo.y, innerWidth, innerHeight);
   const fit = () => {
     const width = innerWidth, height = innerHeight, headerBottom = bar?.getBoundingClientRect().bottom ?? 0, panelBox = panel?.getBoundingClientRect();
-    const hidden = !mobile && document.body.classList.contains('ui-hidden'); // hidden panel and bar leave the city whole, so the bus goes back to the centre
+    const hidden = !mobile && (!!filming || document.body.classList.contains('ui-hidden')); // hidden panel and bar leave the city whole, so the bus goes back to the centre
     const key = JSON.stringify([width, height, mobile, headerBottom, panelBox, hidden]);
     if (key === fitKey) return false;
     fitKey = key;
@@ -636,6 +645,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
     camera.fov = Math.max(40, Math.min(65, Math.atan(0.48 / camera.aspect) * 360 / Math.PI));
+    if (filming) camera.zoom = filmZoom(camera.aspect, camera.fov);
     renderer.shadowMap.enabled = !mobile;
     post?.setSize(innerWidth, innerHeight);
     fit();
@@ -647,7 +657,6 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   if (panel) observer?.observe(panel);
   const busPos = { x: 0, y: 0, z: 0 }, prevBus = { x: null, z: 0, h: 0 }, MINI_WHEELBASE = 2.5, MAX_STEER = 0.5;
   const audioDir = new THREE.Vector3(); // audioView's scratch vector
-  const heroAt = new THREE.Vector3(); // heroPoint's scratch vector
   if (qa) globalThis.__qaBus = busPos; // QA probe: projects the bus onto screen for framing checks (no visual effect)
   let heroSpeed = 0, steer = 0, rest = 0, cine = 0; // rest: 0..1, how long the bus has stood still at a journey stop (camera breathing)
   // Flyover at the first UK stop: the path, the pull-in that keeps it clear of the buildings and the timing live in plane-path.js.
@@ -684,8 +693,6 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     nav.visible = plane.visible && night > 0.35; strobe.visible = nav.visible && clock % 1.3 < 0.12; // red left / green right steady, white strobe blinks
     if (shadow.visible) { shadow.position.set(plane.position.x, 0.14, plane.position.z); shadow.scale.set(34, 1, 15); shadow.scale.multiplyScalar(k); shadow.material.opacity = 0.3 * (1 - night) * present * k * Math.max(0.15, 1 - (plane.position.y - 24) / 70); } // smaller and fainter as it recedes and climbs
   };
-  let craneK = 1, craneRise = 1; // 1 = no crane; ?qa=1&crane=0.4 freezes it for captures
-  const qaCrane = qa && new URLSearchParams(location.search).has('crane') ? Math.min(1, Math.max(0, Number(new URLSearchParams(location.search).get('crane')) || 0)) : -1;
   let scroll = { value: 0, velocity: 0 }, target = 0, clock = 0, last = 0, raining = false, flash = 0, pendingSnapshot = null;
   // Developer view (js/devmode.js): raw frame intervals and per-frame draw totals, kept only while it is open
   const STATS_N = 240, statsMs = new Float32Array(STATS_N), drawn = { calls: 0, triangles: 0 };
@@ -693,7 +700,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const lateral = new THREE.Vector3();
   function frame(now) {
     raf = 0;
-    if (document.hidden) { last = 0; statsAt = 0; return; }
+    if (document.hidden || (filming === 'covered' && !streaming)) { last = 0; statsAt = 0; return; }
     if (!innerWidth || !innerHeight) { last = 0; wake(); return; } // a 0x0 viewport has zero-size render targets: skip the frame instead of drawing into incomplete framebuffers
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
     if (statsOn) { // the raw interval since the last drawn frame (dt is capped), and one info reset per frame: the composer renders several passes
@@ -706,6 +713,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     if (document.body.classList.contains('ui-hidden') !== fitHidden) { fitHidden = !fitHidden; fit(); } // the offset follows the panel: back to the centre while the interface is hidden
     const ox = reducedMotion || !dt ? vo.tx : approach(vo.x, vo.tx, dt, 300), oy = reducedMotion || !dt ? vo.ty : approach(vo.y, vo.ty, dt, 300);
     if (ox !== vo.x || oy !== vo.y) { vo.x = ox; vo.y = oy; applyView(); camera.updateProjectionMatrix(); }
+    if (!filming && camera.zoom !== 1) { camera.zoom = reducedMotion || !dt || camera.zoom < 1.0005 ? 1 : 1 + (camera.zoom - 1) * Math.exp(-4 * dt); camera.updateProjectionMatrix(); }
     const p = scroll.value, t = routeT(p, n, knots); routeS = t * (n - 1);
     const bp = curve.getPointAt(t), tan = curve.getTangentAt(t);
     lateral.set(tan.z, 0, -tan.x).normalize().multiplyScalar(BUS_LANE * laneSide((t - swapFrame.t) * swapFrame.speed)); // right-hand lane in Sao Paulo, left-hand in the UK, crossing over under the tunnel cover
@@ -736,8 +744,6 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     const cineStop = CINE[stops[Math.round(s)].id], atStop = Math.abs(s - Math.round(s)) < 0.05;
     cine = reducedMotion || heroSpeed !== 0 || !cineStop || !atStop ? Math.max(0, cine - dt / 1.5) : Math.min(1, cine + dt / 5); // ~5 s push-in once stopped, ~1.5 s ease-back when the bus moves on
     if (cine > 0 && cineStop) shot.position = cinePose(shot.position, [busPos.x, busPos.y, busPos.z], cine, cineStop);
-    const craneAt = qaCrane >= 0 ? qaCrane : craneK;
-    if (craneAt < 1) Object.assign(shot, blendShots(skyOf(shot, craneRise), shot, craneAt)); // the opening's crane down from the sky (js/opening.js)
     camera.position.fromArray(shot.position);
     camera.lookAt(shot.target[0], shot.target[1], shot.target[2]); perf?.mark('u:camera');
     if (closeUp) { camera.position.set(...closeUp.p); camera.lookAt(...closeUp.t); camera.fov = closeUp.fov; camera.updateProjectionMatrix(); } // QA only: ?qa=1&closeup=px,py,pz,tx,ty,tz,fov
@@ -824,7 +830,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     const pitch = THREE.MathUtils.radToDeg(Math.asin(camDir.y)), above = camera.position.y - bus.position.y;
     const lowShot = THREE.MathUtils.smoothstep(pitch, DOF.pitchOff, DOF.pitchOn) * (1 - THREE.MathUtils.smoothstep(above, DOF.heightOn, DOF.heightOff)); // 0 in every overhead shot
     post.setFocus?.(camera.position.distanceTo(bus.position), lowShot); // depth of field focuses on the hero vehicle
-    vehicleFx.update(dt, { p: busPos, h: bus.rotation.y, len: hl, halfW: hl > 6 ? 1.3 : 0.95, speed: heroSpeed, rain: mood.rain ?? 0, cold: Math.min(1, (1 - (mood.rs ?? 0)) * 0.3 + night * 0.4) /* exhaust steam: far less in the day, so it stops reading as stray dots (audit W-02) */, night, halfH: renderer.domElement.height / 2 });
+    particles.update(dt, { p: busPos, h: bus.rotation.y, len: hl, halfW: hl > 6 ? 1.3 : 0.95, speed: heroSpeed, rain: mood.rain ?? 0, cold: Math.min(1, (1 - (mood.rs ?? 0)) * 0.3 + night * 0.4) /* exhaust steam: far less in the day, so it stops reading as stray dots (audit W-02) */, night, wind: weatherGust(clock, mood.wind ?? 1), light: sun.color });
     fireworks.update(dt, night, renderer.domElement.width, renderer.domElement.height);
     const lit = night + (1 - night) * (mood.lit ?? 0); // street and building lights: a dusk look turns them (and their reflections) on before the night toggle does
     wetSurfaces.update(clock, wet, mood.rain, lit, camera.position, sky.colors, bus.position, bus.rotation.y, post.tier, mood.wind);
@@ -832,8 +838,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     swapTunnel?.group.userData.setNight?.(lit);
     water.update(clock, lit, mood, post.tier, sky.colors, sky.sunDir); perf?.mark('u:fx');
     world.userData.updateLandmarkNight?.(lit);
-    updateVehicleEnv(night); landmarkEnv.update(night);
-    scene.environment = night > 0.5 ? landmarkEnv.night : landmarkEnv.day; scene.environmentIntensity = CITY_ENV * (1 - 0.7 * night); // swap the map, ramp the strength: no new PMREM per frame
+    updateVehicleEnv(night); landmarkEnv.update(night, lit, sky.authored);
+    scene.environmentIntensity = CITY_ENV * (1 - 0.7 * night);
     // One matrix pass per frame: both mirror renders and the main render reuse these world matrices (nothing moves between them).
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
     if (renderer.shadowMap.enabled) sun.shadow.updateMatrices(sun);
@@ -913,9 +919,12 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     setBoard(num, text) { for (const b of boards) b.userData.show(num, text); },
     highlight(ids) { landmarkLight.set(ids); wake(); },
     celebrate() { if (reducedMotion) return []; wake(); return fireworks.start(); }, // fireworks over Wembley; returns each burst's time from now (s) // panel focus or hover: the landmarks of these stops glow (empty clears them)
+    film(state) { // the opening film: 'covered', 'landing', then null when the panel arrives
+      filming = state; fit();
+      if (state) { vo.x = vo.tx; vo.y = vo.ty; camera.zoom = filmZoom(camera.aspect, camera.fov); applyView(); camera.updateProjectionMatrix(); }
+      wake();
+    },
     jump(p) { target = p; scroll = { value: p, velocity: 0 }; wake(); },
-    crane(k, rise = 1) { craneK = Math.min(1, Math.max(0, k)); craneRise = rise; wake(); }, // the opening: 0 high in the sky .. 1 the shot itself
-    heroPoint() { const p = heroAt.set(busPos.x, busPos.y + 1, busPos.z).project(camera); return [((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight]; }, // the hero vehicle in window pixels, for the opening's circle
     // The sound driver's ears and its hero (js/audio): camera pose, the hero vehicle's position and speed (m/s), which vehicle it is,
     // and how wet the road is (the puddles' own lagging wetness, so tyres keep hissing after the rain stops)
     audioView() {
@@ -965,11 +974,11 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
       lampField?.texture.dispose(); // night light field: one R8 texture built at startup
       disposeNpcBodyAtlas(); // pedestrian diffuse and normal arrays
       scene.environment = null; // city sky map: owned by landmarkEnv, which is disposed below
-      wetSurfaces.dispose(); vehicleFx.dispose(); fireworks.dispose(); water.dispose();
+      wetSurfaces.dispose(); particles.dispose(); fireworks.dispose(); water.dispose();
       cloudShadows.dispose();
       weatherCover.dispose();
       sky.dispose();
-      trees?.userData.dispose?.();
+      trees?.userData.dispose?.(); litter?.userData.dispose();
       phones?.userData.dispose(); lampPosts?.userData.dispose();
       for (const name of ['wembley', 'bigben', 'masp', 'se', 'estaiada', 'towerbridge', 'eyeframe', 'copan', 'riverside', 'university', 'chambers', 'wellington']) details.getObjectByName(name + '-geometry')?.userData.dispose();
       details.getObjectByName('hero-background')?.userData.dispose();

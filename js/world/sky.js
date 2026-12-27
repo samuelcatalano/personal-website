@@ -218,18 +218,20 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
   stars.renderOrder=-9;stars.frustumCulled=false;scene.add(stars);
   const owned=[dome,sunM,moonM,halo,clouds,stars];
   let starTime=0;
+  const authored={zen:authoredZen,hor:authoredHor,light:sun.color,clear:1,sunDir:lightDir};
   const place = (m, cam, x, y) => { at(cam, x, y, DIST, m.position); m.lookAt(cam.position); };
   return {
     track(m) { if (m?.userData?.glow) glow.push(m); }, // materials that arrive after createSky (async GLBs) join the night glow loop
     colors:{zen:u.uZen.value,hor:u.uHor.value},
     uniforms:u, // dome uniforms: the distant skyline mirrors them to blend into the sky behind it
     sunDir:lightDir,
+    authored, // the same frame before the tone inversion: what landmark-env.js reflects
     setViewport(width,height,headerBottom=0){frame=celestialFrame(width,height,headerBottom);},
     objects:owned, // hidden while the water's planar reflection renders (the shader draws its own sky)
     update(night, dt = 0, camPos = new THREE.Vector3(), cam, mood = LON, flash = 0) {
       cam?.updateMatrixWorld();
       const cover=mood.cover ?? Math.min(1,.18+mood.cloudOp+(mood.rain??0)*.8);
-      const clear=celestialVisibility(cover,mood.rain??0);
+      const clear=celestialVisibility(cover,mood.rain??0);authored.clear=clear;
       const dusk = Math.sin(Math.PI * night) ** 3 * (1 - Math.min(1, (mood.dark ?? 0) * 8)), // the toggle's own sunset; a night that falls with the journey comes after dusk
          golden = (mood.golden ?? 0) * (1 - night), sunset = Math.max(dusk, golden); // the look says how far the sun disc and horizon lean to sunrise/sunset colours
       // Golden hour warms only the horizon and sun; the zenith stays saturated blue (only real dusk turns it violet).

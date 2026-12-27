@@ -1,7 +1,7 @@
 import { finishArchitecture } from './building-finish.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { townhouseRecipe, createTownhouseSlice, loadTownhouseKit, modularGeometry } from './building-slice.js';
+import { townhouseRecipe, createTownhouseSlice, loadTownhouseKit, modularGeometry,roofDetail } from './building-slice.js';
 import { midriseRecipe, createMidriseSlice } from './midrise-slice.js';
 import { officeRecipe, createOfficeSlice } from './office-slice.js';
 import { towerRecipe, createTowerSlice } from './tower-slice.js';
@@ -128,6 +128,8 @@ export function createCityRollout(plots,neighbors=plots) {
     previous?.forEach(g=>g.dispose());
   }
   group.userData={archetype:'citywide-architecture',get disposed(){return disposed},get kitLots(){return kitLots},get kitReady(){return !!kit},plotIds:[...ids],counts,buildMs:performance.now()-start,
+    // Foot of each British kit house's chimney, in world space (particles.js smokes from them)
+    get chimneys(){return KIT_ON?[...cells.values()].flatMap(c=>c.plots).filter(({p,kind})=>kind==='townhouse'&&p.x>0).flatMap(({p,kind})=>{const r=roofDetail(p,rolloutRecipe(p,kind,neighbors),true);return r.index<2?[[p.x+r.x,r.y,p.z]]:[];}):[];},
     update(camera){
       if(disposed)return;
       let closest=null,best=Infinity;

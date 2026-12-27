@@ -8,11 +8,12 @@ import { createAutoRide, travelMs } from './autoride.js';
 import { whenSettled, loadState, onLoadChange } from './world/load-progress.js';
 import { preloadBootAssets } from './boot-assets.js';
 import { introState } from './intro-state.js';
+import { createRefresher } from './fresh-modules.js';
 import { makePostcard, makeTicket, download } from './postcard.js';
 import { enabled, setEnabled, setVeil } from './audio/engine.js';
 import { fireworksBangs } from './sound.js';
 import { createOnboarding } from './onboarding/controller.js';
-import { discardOpening, playOpening, preloadOpening } from './opening.js';
+import { discardOpening, filmEnd, playOpening, preloadOpening } from './opening.js';
 const n = stops.length;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const cinematic = matchMedia('(min-width: 1024px)').matches; // the film opening is desktop only: phones keep the shipped intro (mobile work is paused)
@@ -233,18 +234,18 @@ notifyRain = () => onboarding.notify('rain');
 let boarded = false;
 const intro = createIntro(document.getElementById('intro'), {
   onDrive: (p) => world?.setProgress(p === null ? progress : p * DRIVE),
-  onBoard: () => { boarded = true; if (cinematic && world?.crane) preloadOpening(); },
+  onBoard: () => { boarded = true; },
   onClose: () => {
     discardOpening();
     if (enabled()) setSound(true, false); // the boarding gesture already unlocked the audio context
     setVeil(1, 0.5);
     if (boarded) { if (cinematic) autoMusic(); ui.callingAt(); onboarding.boarded(); }
   },
-  // The opening runs inside the ticket dialog while the live world waits at the hero shot.
-  opening: cinematic ? ({ returning, reduced }) => {
-    if (!world?.crane) return Promise.resolve();
-    world.jump(progress); // no spring back from the toy-bus drive under the crane
-    return playOpening(document.getElementById('intro'), { kind: reduced ? 'reduced' : returning ? 'returning' : 'first', crane: (k, rise) => world.crane(k, rise), hero: () => world.heroPoint() });
+  // The opening runs inside the ticket dialog, and ends on the picture the live city shows next.
+  opening: cinematic ? ({ reduced }) => {
+    if (!world) return Promise.resolve();
+    world.jump(progress); // no spring back from the toy-bus drive under the film
+    return playOpening(document.getElementById('intro'), { still: reduced, end: filmEnd(progress, ui.theme === 'night'), city: (state) => world.film(state) });
   } : null,
 });
 const loading = document.getElementById('loading');
@@ -262,6 +263,13 @@ intro.state.subscribe(paintLoadState);
 onLoadChange(() => { const { ratio, stage } = loadState(); introState.loading(stage || 'city', ratio * 100); });
 document.addEventListener('langchange', () => { paintLoadState(introState.current); showBoard(); });
 const hasWebGL = () => { try { const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; } catch { return false; } };
+performance.setResourceTimingBufferSize?.(1000); // the default keeps 250 entries, fewer than a full visit loads
+const refresher = createRefresher({
+  storage: (() => { try { return sessionStorage; } catch { return null; } })(), reload: () => location.reload(),
+  loaded: () => performance.getEntriesByType('resource').map((e) => e.name).filter((url) => url.startsWith(location.origin) && /\.js(\?|$)/.test(url)),
+});
+const recoverCity = async () => intro.active && refresher.recover(); // only behind the ticket: nobody loses their place in the panel to a reload
+addEventListener('error', (e) => { if (/\/js\/world\//.test(e.filename ?? '')) recoverCity(); }); // mismatched modules can also fail later, on every frame
 const beginWorld = () => {
   document.body.classList.add('world-loading');
   if (matchMedia('(min-width: 768px)').matches) preloadBootAssets(); // ponytail: desktop only, phones keep the old load order (mobile work is paused)
@@ -279,9 +287,14 @@ const beginWorld = () => {
       });
       logIntroTiming('first scene ready'); intro.ready(); logIntroTiming('CTA enabled');
       if (intro.active) ui.readyToDepart();
-      whenSettled().then(() => { document.body.classList.add('world-settled'); performance.mark('world-settled'); introState.ready(); logIntroTiming('all assets loaded'); if (intro.active && cinematic) preloadOpening(); }); // the film is built last: the city has finished loading, and the visitor is still at the ticket
+      if (intro.active && cinematic && !reducedMotion) preloadOpening(); // about 10 MB, once the city can be boarded: it never delays the ticket
+      whenSettled().then(() => { document.body.classList.add('world-settled'); performance.mark('world-settled'); introState.ready(); refresher.settled(); logIntroTiming('all assets loaded'); });
     })
-    .catch((err) => { console.warn('3D world unavailable:', err); intro.dismiss(); document.body.classList.add('no-webgl'); });
+    .catch(async (err) => {
+      console.warn('3D world unavailable:', err);
+      if (await recoverCity()) return; // old files had run beside new ones: the page is reloading with a matching set
+      introState.failed(); intro.dismiss(); document.body.classList.add('no-webgl');
+    });
 };
 // Owner rule: the city opens for every visitor, whatever their motion setting or device. The page is left with the panel alone only when the browser has no WebGL or the city fails to load.
 if (hasWebGL()) beginWorld(); else document.body.classList.add('no-webgl');

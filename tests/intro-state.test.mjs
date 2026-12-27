@@ -39,3 +39,11 @@ test('the city opens for every visitor: no motion setting, device check or butto
   for (const path of ['js/main.js', 'js/onboarding/controller.js', 'index.html', 'css/style.css']) assert.doesNotMatch(read(path), /summary-mode|load-experience/, path);
   for (const lang of ['en', 'pt']) assert.equal(i18n[lang].ui.intro.loadExperience, undefined, lang);
 });
+
+test('a city that failed stops reporting progress, even when a late asset still arrives', () => {
+  const state = createIntroState();
+  state.loading('city', 20); state.failed();
+  assert.equal(state.current.phase, 'failed');
+  state.loading('city', 40);
+  assert.equal(state.current.phase, 'failed');
+});

@@ -1,5 +1,11 @@
 # Rendering budget
 
+## Opening film — 2026-12-27
+
+At 1024 px and wider the opening is a film, 2160×1350 at 30 frames per second in H.264: 12.4 MB per language, one of them per visit, against about 2.1 MB of map files before. It is requested once the city can be boarded, so it does not delay the ticket. The picture behind the ticket went from 0.37 to 0.22 MB.
+
+While the film covers the city, the live scene stops drawing. In one headless run on an M3 Max it finished its near blocks in the first second, drew nothing until 7.5 s, then ran again for a second before anyone saw it; 254 film frames were shown and none dropped. The last frame of the film and the live picture had the same mean colour within 1 of 255 in three still areas, at 1440×900. Windows of 1920×1080 and 2560×1080 also line up; cast shadows sit slightly differently there, because the live sun follows the shape of the window. Not measured: weaker machines, slow connections, Safari.
+
 ## Night light pass — 2026-12-27
 
 Three changes follow the street and window lights and are off while the lights are off: bloom rises to strength 0.24 and radius 0.5 (`post.js`), the night grade gains split toning (`NIGHT_GRADE.cool/hot`), and the lot envelopes in the river's planar mirror gain lit windows (`water.js`, same single draw). No new pass, target or texture. Day captures at stops 0 and 9 match the previous commit (mean difference 0.0 of 255); Glasgow's dusk changes slightly because its lights are partly on. Frame time was not measured for the final version.
@@ -416,3 +422,21 @@ The existing 180 MiB initial payload guard and envelope check already fail on ba
 ## Facade articulation (2026-11-17)
 
 `js/world/facade-articulation.js`, called from `finishArchitecture`: crowning cornice (bed + corona) on rollout midrise and legacy masonry, tower aluminium fins on mullion joints and stone floor plates in spandrel gaps, at every LOD; dentils, quoins (exposed corners only) and banded ground-floor rustication at LOD0 only. Pieces reuse the bevelled construction profile, fit the per-face lot margin and never cover glazing (`tests/facade-articulation.browser.py`). Same-load A/B of `createCityBuildings`: far LOD 1,434,530 → 1,573,410 triangles (+9.7%), 247.9 → 271.8 MiB attributes; all city meshes 1,647,866 → 1,879,650 triangles. Near-LOD quoins, dentils and rustication use a plain 12-triangle box with a 2.5–3 cm bed joint instead of the 28-triangle bevel: with the bevel, `tests/architecture-idle.browser.py` reached idle 1.05 s after a reduced-motion jump (HEAD 0.52 s, budget 1 s); with boxes 0.51 s. Near trim vertices per lot vs HEAD: midrise 74,694 → 98,802, townhouse 16,836 → 24,900. Ceiling: far pieces (cornice, tower fins/plates) still use the bevelled template; plain boxes there are the upgrade path if the far budget matters.
+
+## Seven rendering techniques (2026-12-27)
+
+The owner asked for normal, alpha and shadow maps, image-based light, GPU particles, clear coat and HDR glow. All seven already existed in part, so only the gaps were filled. Desktop only (`REALISM`). Each part has an A/B switch: `?fx=-ashlar`, `-leaves`, `-shadow`, `-liveenv`, `-smoke`, `-coat`, `-hdr`.
+
+- **Image-based light (`landmark-env.js`):** one live sky map replaces the fixed day and night pair. PMREM filtering is linear, so six ingredients (zenith, horizon, ground, sun glow, walls, windows) are filtered once at startup into two maps, and one 768×1024 draw mixes them when the sky colours change. No map swap, no PMREM at runtime. The strength is locked to the approved day and night levels; only the hue follows the journey.
+- **Clear coat (`lacquer.js`):** hero buses and Mini, phone boxes, pillar boxes; ordinary traffic keeps a coat of 0.4 (2026-10-30 decision). The coat undoes the map's beige muting in its shader and ignores the sun's disc, because the map does not know about shadows.
+- **Shadow map:** 3072 px (was 2048), 5.2 cm a texel; street props now cast. Calculated memory for the live map and its static cache: about 64 → 144 MiB. 4096 looked little better for 256 MiB.
+- **GPU particles (`particles.js`, replaces `vehicle-fx.js`):** steam and spray are written once at birth and moved by a closed formula in the vertex shader; a frame uploads only the particles born in it. Chimney smoke (every second British kit-house chimney) and fountain drops loop with no upload. One draw, about 6,600 discs.
+- **Normal map:** squares, quays, steps and planters use the paving set, plus a new coursed-stone layer for their upright faces and the University of Glasgow (+5.3 MiB with mipmaps). Asphalt untouched.
+- **Alpha map (`leaf-litter.js`):** fallen leaves under every tree, one instanced draw, two 512 px canvases. A patch shrinks at the kerb: no leaves on the carriageway.
+- **HDR glow:** lamps, Belisha globes and headlights are several times brighter than white, only while the lights are on. Bloom's threshold gets a soft knee and the sun rays fade out with the lights on.
+
+Measured on an M3 Max in a separate headless Chrome, parked at stop 8, 1440×900 at DPR 2, `96ee96e` against this change: scene pass 8.7–9.1 → 8.9–9.3 ms, whole frame 41–43 ms in both (the timers overlap), 46–51 → 45–50 fps, about 9 more draw calls, triangles unchanged. Average colour of the clear day stills within 2/255 of the previous commit at stops 0, 5, 8 and 12; that number hides local changes, which are intended: reflections, slabs, leaves and shadows look different by day. Flicker probe (`look-probe.py`, d2): Glasgow street 3.92 on, 4.05 off; lacquered bus and phone box 1.80 on, 1.72 off.
+
+In Glasgow's dusk the street lights are already 75% on, so its sun rays are 75% weaker than before.
+
+Measuring note: 13 to 15 s into a headless run every pass, even a plain copy, takes four times longer. It happens on `96ee96e` too, so it is not this change; probably the GPU's power state, not confirmed. Compare only inside the first 9 s.

@@ -9,6 +9,12 @@ import { createLensDrops } from './lens-drops.js';
 import { createNeuralLook } from './neural-look.js';
 import { createSSR } from './ssr.js';
 import { NIGHT_GRADE } from './city-looks.js';
+import { REALISM } from './textures.js';
+import { fxOn } from './fx.js';
+// Lamps, globes and headlights are several times brighter than display white (HDR), so the bloom has real light to spread. What follows only
+// acts while the street lights are on: bloom fades in above its threshold instead of switching on at it (no halo that pops as a lamp moves),
+// and the sun rays fade out, or every lamp would throw streaks away from the sun. ?fx=-hdr restores the previous night.
+const HDR = REALISM && fxOn('hdr') ? 1 : 0;
 const SunRays = {
   uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uStrength: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -141,7 +147,7 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun, sunDir
       if (rays && post.tier === 'high' && sun) {
         (sunDir ? v.copy(sunDir) : v.copy(sun.position).sub(sun.target.position).normalize()).multiplyScalar(500).add(camera.position).project(camera); // rays radiate from the visible sun disc
         rays.uniforms.uSun.value.set(v.x / 2 + 0.5, v.y / 2 + 0.5);
-        rays.uniforms.uStrength.value = v.z < 1 ? 0.2 * Math.min(1, sun.intensity / 2.4) : 0;
+        rays.uniforms.uStrength.value = v.z < 1 ? 0.2 * Math.min(1, sun.intensity / 2.4) * (1 - HDR * lights) : 0;
       }
       if (rays) {
         rays.enabled = post.tier === 'high' && rays.uniforms.uStrength.value > 0;
@@ -152,6 +158,7 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun, sunDir
       // night: lamps and lit panes reach the threshold and the halo spreads wider; day stays at 0.95 and 0.2
       bloom.threshold = 0.95 - 0.18 * (1 - day); bloom.radius = 0.2 + 0.15 * (1 - day);
       bloom.strength += (0.24 - bloom.strength) * lights; bloom.radius += (0.5 - bloom.radius) * lights; // lamps and lit windows glow as they come on; no change while they are off
+      if (bloom.highPassUniforms) bloom.highPassUniforms.smoothWidth.value = 0.01 + 0.35 * HDR * lights;
       neural.update();
       composer.render(dt);
     },

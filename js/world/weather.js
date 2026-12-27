@@ -14,7 +14,8 @@ const drizzleFields = {
 };
 const heavyShare = { sp: .70, lon: .18, gla: .22 };
 // One independent regional roll chooses stable artwork for this visit; it does not consume the city's RNG.
-export function createWeather({ random = Math.random, override } = {}) {
+// clearStart: the first stop is clear whatever was drawn, and the region's weather arrives on the way to the second.
+export function createWeather({ random = Math.random, override, clearStart = false } = {}) {
   const weather = {};
   for (const region of ['sp', 'lon', 'gla']) {
     const roll = Math.max(0, Math.min(1, random()));
@@ -36,7 +37,7 @@ export function createWeather({ random = Math.random, override } = {}) {
         };
     Object.freeze(weather[region]);
   }
-  weather.entry = weather.sp;
+  weather.entry = clearStart && !override ? Object.freeze({ ...weather.sp, rain: 0, drops: 1, wet: 0, storm: 0, cover: clearCover.sp, state: 'clear' }) : weather.sp;
   return Object.freeze(weather);
 }
 
@@ -44,7 +45,8 @@ const weatherOverride = new URLSearchParams(globalThis.location?.search ?? '').g
 // Independent page seed leaves the city's existing random sequence untouched.
 let visitSeed = globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] || Date.now();
 const visitRandom = () => { visitSeed ^= visitSeed << 13; visitSeed ^= visitSeed >>> 17; visitSeed ^= visitSeed << 5; return (visitSeed >>> 0) / 4294967296; };
-export const visitWeather = createWeather({ random: visitRandom, override: weatherOverride });
+const filmed = !!globalThis.matchMedia?.('(min-width: 1024px)').matches; // where the opening film plays (js/main.js): it ends on this stop at a clear sunrise
+export const visitWeather = createWeather({ random: visitRandom, override: weatherOverride, clearStart: filmed });
 
 // One smooth field keeps falling drops and exposed water in the same gentle wind.
 export function weatherGust(time, wind = 1) {

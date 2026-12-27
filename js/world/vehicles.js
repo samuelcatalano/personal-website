@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { buildLondonBus, buildGlasgowBus } from './buses.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { REALISM } from './textures.js';
+import { fxOn } from './fx.js';
+const HDR = REALISM && fxOn('hdr'); // headlights and tail lights far above display white, see post.js
 import { loft, patch, tube, angY, angZ, profile, halfW, topY, surfX } from './loft.js';
 // Procedural vehicles. SPECS[type].build(A, opts) pushes parts into per-role lists; each (type, hero) is merged once into one
 // geometry per material role and cached, every instance is a small group of meshes sharing it. Roles: body (paint per colour),
@@ -54,8 +57,8 @@ const FIXED = {
   carInterior: () => std('#2a2724', 0.85, 0),
   rim: () => std('#4a4e54', 0.35, 0.55),
   indi: () => std('#e8892b', 0.5, 0),
-  head: () => std(HEAD, 0.3, 0, true, 2.6),
-  tail: () => std('#c4151c', 0.4, 0, true, 1.2),
+  head: () => std(HEAD, 0.3, 0, true, HDR ? 7 : 2.6),
+  tail: () => std('#c4151c', 0.4, 0, true, HDR ? 4 : 1.2),
 };
 export const fixed = (role) => role === 'sign' ? signMaterial() : cached(role, FIXED[role]);
 const CAST = new Set(['body', 'trim', 'glass']);

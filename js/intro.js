@@ -28,7 +28,7 @@ export const barcode = (seed) => {
 const KEY_DY = { ArrowRight: 35, ArrowLeft: -35, PageDown: 240, PageUp: -240, ' ': 240 }; // right drives forward, left goes back
 const LEDS = 48;
 const BOARDING_MS = 900;
-// opening({ returning, reduced }): optional, plays the film-style opening inside this dialog after Start (js/opening.js) and resolves when it is over
+// opening({ reduced }): optional, plays the film-style opening inside this dialog after Start (js/opening.js) and resolves when it is over
 export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onClose = () => {}, opening = null } = {}) {
   let soundsPlayed = false; // boarding sounds play once
   let p = 0, auto = 0, autoTarget = 0, raf = 0, previewUrls = [], active = false, interacted = false, previewed = false, boarding = false, returning = false, blindStep = 0, shown = 0, tipIndex = 0, lastAnnouncedStage = '', bellTimer, blindTimer, tipTimer, unsubscribe;
@@ -147,27 +147,25 @@ export function createIntro(root, { onDrive = () => {}, onBoard = () => {}, onCl
     if (!active) return;
     active = false;
     clearTimeout(bellTimer); clearInterval(blindTimer); clearInterval(tipTimer);
-    if (card.classList.contains('intro-peeling')) {
-      card.classList.remove('intro-peeling');
-      card.style.removeProperty('transform');
-      card.style.removeProperty('--intro-ticket-width');
-    }
     for (const u of previewUrls) setTimeout(() => URL.revokeObjectURL(u), 1500);
     unsubscribe();
     document.removeEventListener('keydown', onKey); document.removeEventListener('langchange', onLang);
     const close = () => {
       releaseSounds(); // stop the intro-only sounds when the ticket closes
       root.close();
+      card.classList.remove('intro-peeling'); // not before: the torn stub must not come back while the ticket fades over the film
+      card.style.removeProperty('transform');
+      card.style.removeProperty('--intro-ticket-width');
       document.body.classList.remove('intro-on'); document.body.classList.add('intro-arrive');
       const heading = document.querySelector('#panel :is(h1, h2)');
       if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
       onClose();
     };
     const animate = reveal && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reveal && opening) { // a straight cut to black (no doors, no hiss) and the opening plays in this dialog; the site arrives when it ends
+    if (reveal && opening) { // no doors, no hiss: the ticket fades and the opening plays in this dialog; the site arrives when it ends
       root.classList.add('opening');
       onDrive(null);
-      opening({ returning, reduced: !animate }).then(close);
+      opening({ reduced: !animate }).then(close);
       return;
     }
     if (!animate) { onDrive(null); close(); return; }

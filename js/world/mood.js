@@ -26,7 +26,7 @@ export function createMood(stops, { weather = visitWeather, reducedMotion = fals
     return palette;
   };
   const weatherMood = {
-    entry: prepare(P.entry, weather.sp, 'sp'),
+    entry: prepare(P.entry, weather.entry ?? weather.sp, 'sp'),
     sp: prepare(P.sp, weather.sp, 'sp'),
     lon: prepare(P.lon, weather.lon, 'lon'),
     back: prepare(P.back ?? P.lon, weather.lon, 'lon'), // the return leg; phones have one London

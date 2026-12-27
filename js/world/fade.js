@@ -6,7 +6,7 @@ const fadeState = (root) => root.userData.fade ??= { on: false, list: [], clones
 const cloneOf = (st, m) => {
   let c = st.clones.get(m);
   if (!c) {
-    c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey;
+    c = m.clone(); if (m.envMapRotation) c.envMapRotation = m.envMapRotation; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey;
     c.transparent = true; if (!m.transparent && !m.isShaderMaterial && m.blending !== 2) c.depthWrite = true;
     st.clones.set(m, c);
   }

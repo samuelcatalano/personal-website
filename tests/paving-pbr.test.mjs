@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makePavingLayer, PAVING_LAYERS, PAVING_SIZE } from '../js/world/paving-pixels.js';
+import { makePavingLayer, PAVING_LAYERS, PAVING_SIZE, ASHLAR } from '../js/world/paving-pixels.js';
 
 // Channels: R/G = ground slope along world x/z (128 = flat), B = roughness, A = albedo multiplier (255 = 1.25).
 const N = 256;
@@ -28,3 +28,7 @@ for (const [k, layer] of PAVING_LAYERS.entries()) {
     assert.ok(step(N - 1, 0) <= inner, 'the edge column differs no more than an ordinary joint');
   });
 }
+test('wall blocks are their own layer, coursed like masonry', () => {
+  const { name, w, d, bond } = PAVING_LAYERS[ASHLAR];
+  assert.equal(name, 'ashlar'); assert.ok(bond && w > d, 'long blocks, staggered');
+});

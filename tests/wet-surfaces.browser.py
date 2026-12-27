@@ -8,7 +8,7 @@ result = js(r'''(async () => {
   const { untone } = await import('./js/world/sky.js');
   const { createWetSurfaces } = await import('./js/world/wet-surfaces.js');
   const { weatherGust } = await import('./js/world/weather.js');
-  const { createVehicleFx } = await import('./js/world/vehicle-fx.js');
+  const { createParticles } = await import('./js/world/particles.js');
   const { blockMaterial } = await import('./js/world/textures.js');
   const { townhouseMaterials } = await import('./js/world/building-slice-materials.js');
   const { PALETTE: P } = await import('./js/world/palette.js');
@@ -39,7 +39,7 @@ result = js(r'''(async () => {
   const lamps = [[9,0],[1,0],[8,0],[2,0],[7,0],[3,0],[6,0],[4,0],[5,0],[10,0]];
   const kerbs = [[20,-2,20,2],[1,-3,1,3],[8,-3,8,3],[2,-3,2,3],[7,-3,7,3],[3,-3,3,3],[6,-3,6,3],[4,-3,4,3],[5,-3,5,3],[-100,-.5,100,-.5]];
   const mood = {zen:[.435,.694,.91],hor:[.725,.863,.961]}, bus = new T.Vector3(2, 0, 2);
-  const vehicleFx = createVehicleFx(scene);
+  const vehicleFx = createParticles(T, scene);
   let wet, other;
   try {
     wet = createWetSurfaces(scene, {lamps,kerbs});

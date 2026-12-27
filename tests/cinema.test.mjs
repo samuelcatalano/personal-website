@@ -1,125 +1,89 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { skyOf, blendShots, shotFor } from '../js/world/camera.js';
-import { OPENING, cardText } from '../js/opening.js';
-import { CITIES, FOV, FRAME, MAP, PIN_TOP, REACH, ROUTES, project, slideAt, viewAt } from '../js/opening-path.js';
-import { i18n } from '../js/content.js';
+import { createHash } from 'node:crypto';
+import { statSync } from 'node:fs';
+import { shotFor } from '../js/world/camera.js';
+import { FILM, cardText, filmEnd, filmFiles, filmZoom } from '../js/opening.js';
+import { LEN, MINI, X0, hoursAt, poseAt, weightsAt } from '../tools/opening/clock/timeline.js';
+import { i18n, stops } from '../js/content.js';
+import { createWeather } from '../js/world/weather.js';
+import { createMood } from '../js/world/mood.js';
+import { LOOKS } from '../js/world/city-looks.js';
+import { routePoints } from '../js/world/layout.js';
 
-const close = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+const near = (a, b, e = 1e-6) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < e);
+const first = shotFor('hero', { x: MINI[0], y: MINI[1], z: MINI[2] });
 
-test('the opening crane starts high above the hero shot and lands exactly on it', () => {
-  const hero = shotFor('hero', { x: 10, y: 0, z: -5 });
-  const sky = skyOf(hero);
-  assert.ok(sky.position[1] > hero.position[1] + 100, 'starts well above the shot');
-  assert.deepEqual(sky.target, hero.target, 'looks at the same point');
-  assert.ok(close(skyOf(hero, 0).position, hero.position), 'rise 0 is the shot itself');
-  const end = blendShots(sky, hero, 1);
-  assert.ok(close(end.position, hero.position) && end.target.every((v, i) => Math.abs(v - hero.target[i]) < 1e-6), 'no jump at the end');
+// What the film shows and the site can change without touching the film. A difference here means the film is out of date:
+// run tools/opening/clock/render.py, look at the result, then copy the new value from the failing test.
+const RENDERED = { shot: 'f90102e8af', light: 'ffbdb2f2aa', words: '6b2fc7f12f' };
+const mark = (value) => createHash('sha1').update(JSON.stringify(value, (_, v) => (typeof v === 'number' ? +v.toFixed(3) : v))).digest('hex').slice(0, 10);
+
+test('the film still matches the city it was rendered from: first shot, first light, and every word on the dial', () => {
+  assert.deepEqual({
+    shot: mark(first), light: mark(LOOKS.entry),
+    words: mark([stops.map((s) => s.year).filter((y) => /^\d{4}$/.test(y)), ...['en', 'pt'].map((l) => [i18n[l].ui.cities, i18n[l].ui.opening.card])]),
+  }, RENDERED);
 });
 
-test('every visit draws all three legs with identical timings and a 3.5-second title hold', () => {
-  const { first, returning, reduced } = OPENING;
-  assert.deepEqual(returning, first);
-  assert.equal(first.routes.length, 3);
-  for (const [i, [start, end]] of first.routes.entries()) {
-    assert.ok(end > start && start >= (first.routes[i - 1]?.[1] ?? 0));
+test('the film ends standing still on the first shot, so the live city can take over', () => {
+  for (const t of [FILM.landed, FILM.seconds]) {
+    const pose = poseAt(t);
+    assert.ok(near(pose.eye, first.position) && near(pose.target, first.target), `at ${t} s the film stands at ${pose.eye}`);
+    assert.deepEqual([pose.fov, pose.curve, pose.title], [FILM.fov, 0, 0], 'flat ground, the site\'s own lens, no title left');
   }
-  const [, out, back] = first.routes;
-  assert.equal(out[1] - out[0], back[1] - back[0], 'both British journeys take the same time');
-  assert.ok(first.settled >= back[1]);
-  assert.equal(first.hold, 3.5);
-  assert.equal(first.titleOut, first.settled + first.hold);
-  assert.ok(first.titleOut <= first.move && first.move < first.reveal);
-  assert.equal(first.crane, first.fade);
-  assert.equal(reduced.hold, 3.5);
-  assert.equal(reduced.crane, 0);
-  assert.equal(reduced.rise, 0);
+  assert.ok(FILM.landed + FILM.fade <= FILM.seconds, 'the picture is still there while it fades');
 });
 
-// The film camera, without Three.js: look from target + offset at the target, 37 degrees tall, in the 1280 x 800 frame.
-const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a.reduce((n, v, i) => n + v * b[i], 0);
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a) => a.map((v) => v / Math.hypot(...a));
-function lens({ target, offset, targetHeight }) {
-  const at = [target[0], targetHeight, target[1]], eye = [target[0] + offset[0], offset[1], target[1] + offset[2]];
-  const forward = unit(sub(at, eye)), right = unit(cross(forward, [0, 1, 0])), up = cross(right, forward);
-  const focal = FRAME.height / 2 / Math.tan((FOV * Math.PI) / 360);
-  return {
-    screen: ([x, z], y = 0) => { const d = sub([x, y, z], eye), k = focal / dot(d, forward); return [FRAME.width / 2 + dot(d, right) * k, FRAME.height / 2 - dot(d, up) * k]; },
-    ground: ([x, y]) => { const d = forward.map((v, i) => v * focal + right[i] * (x - FRAME.width / 2) - up[i] * (y - FRAME.height / 2)); return d[1] < 0 ? [eye[0] - (d[0] * eye[1]) / d[1], eye[2] - (d[2] * eye[1]) / d[1]] : null; },
-  };
-}
-const span = (view) => { const { screen } = lens(view), a = screen(CITIES.ldn), b = screen(CITIES.gla); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
-
-test('the film moves in on the United Kingdom, clear of the title, and ends over São Paulo', () => {
-  const { first } = OPENING, close = viewAt(first, first.settled);
-  assert.ok(span(close) > 3.5 * span(viewAt(first, 0)), 'London to Glasgow is drawn several times larger than from afar');
-  for (const city of ['ldn', 'gla']) {
-    const [x, y] = lens(close).screen(CITIES[city]);
-    assert.ok(x > 720 && x < 1060 && y > 250 && y < 640, `${city} is in view on wide and narrow screens: ${x}, ${y}`);
-  }
-  for (const profile of [first, OPENING.returning]) assert.deepEqual(viewAt(profile, 99).target, CITIES.sp);
+test('the career is one full turn of the clock, and it comes to rest with the first stop on top', () => {
+  const route = routePoints(stops.length), jobs = route.filter((_, i) => /^\d{4}$/.test(stops[i].year));
+  assert.ok(route[0].x > X0 && jobs.at(-1).x < X0 + LEN, 'every dated stop has its own place on the rim');
+  assert.ok(Math.abs(poseAt(FILM.settled).x - MINI[0]) < .01 && poseAt(FILM.settled).dive < .01, 'at rest, and the camera has barely started down');
+  assert.ok(Math.abs(poseAt(0).x - jobs.at(-1).x) < 1, 'it starts from the last job');
 });
 
-test('the circle opens on the vehicle: São Paulo is already there when it starts', () => {
-  for (const profile of [OPENING.first, OPENING.returning]) {
-    for (const landing of [[838, 408], [500, 480]]) {
-      const [x, y] = lens(viewAt(profile, profile.reveal)).screen(CITIES.sp, PIN_TOP), [dx, dy] = slideAt(profile, profile.reveal, landing);
-      assert.ok(Math.hypot(x - dx - landing[0], y - dy - landing[1]) < 4, `São Paulo is at ${x - dx}, ${y - dy}, the vehicle at ${landing}`);
-    }
+test('each hour of the day hands over to the next with no dark gap, and the landing is all sunrise', () => {
+  for (let x = X0; x < X0 + LEN; x += 3) assert.ok(Math.abs(weightsAt(x).reduce((a, b) => a + b) - 1) < 1e-9, `the light at ${x} adds up to one`);
+  assert.deepEqual(weightsAt(700, 1), [1, 0, 0, 0, 0]);
+  assert.deepEqual(hoursAt(FILM.landed), ['sunrise']);
+  assert.ok(hoursAt(0).includes('night') && hoursAt(0).includes('sunrise'), 'the first picture holds the night and the morning after it');
+});
+
+test('there is one film and one still for each language, light enough for the ticket wait', () => {
+  for (const lang of ['en', 'pt']) {
+    const { film, still } = filmFiles(lang);
+    assert.match(film, new RegExp(`-${lang}\\.mp4`)); assert.match(still, new RegExp(`-${lang}\\.webp`));
+    const size = (url) => statSync(new URL(`../${url.split('?')[0]}`, import.meta.url)).size / 1e6;
+    assert.ok(size(film) < 14, `${film} weighs ${size(film).toFixed(1)} MB`);
+    assert.ok(size(still) < .7, `${still} weighs ${size(still).toFixed(2)} MB`);
   }
 });
 
-// What the window shows of the 1280 x 800 frame: 16:10, 16:9, an ultrawide monitor and an almost square window
-const WINDOWS = [[1280, 800], [1280, 720], [1280, 536], [880, 800]];
-test('every city and its name stay inside the window, whatever its shape', () => {
-  const inside = ([x, y], [w, h], right) => x > 640 - w / 2 + 12 && x + right < 640 + w / 2 && Math.abs(y - 400) < h / 2 - 12;
-  for (const shown of WINDOWS) {
-    const far = lens(viewAt(OPENING.first, 0, shown)), near = lens(viewAt(OPENING.first, OPENING.first.settled, shown));
-    for (const [city, right] of [['sp', 120], ['ldn', 110], ['gla', 12]]) assert.ok(inside(far.screen(CITIES[city]), shown, right), `${city} from afar in ${shown}: ${far.screen(CITIES[city])}`);
-    for (const [city, right] of [['ldn', 110], ['gla', 12]]) assert.ok(inside(near.screen(CITIES[city]), shown, right), `${city} up close in ${shown}: ${near.screen(CITIES[city])}`);
+test('a point of the city is in the same place in the film and in the live picture, whatever the shape of the window', () => {
+  for (const [w, h] of [[1440, 900], [1920, 1080], [3440, 1440], [1200, 900], [1024, 820]]) {
+    const fov = Math.max(40, Math.min(65, Math.atan(.48 / (w / h)) * 360 / Math.PI)), tan = (deg) => Math.tan(deg * Math.PI / 360); // the lens scene.js uses in this window
+    const cover = Math.max(w / FILM.ratio, h), inFilm = .2 / tan(FILM.fov) * cover / 2, live = .2 / tan(fov) * filmZoom(w / h, fov) * h / 2; // pixels above the centre
+    assert.ok(Math.abs(inFilm - live) < 1e-6, `${w} x ${h}: ${inFilm.toFixed(1)} px in the film, ${live.toFixed(1)} px live`);
   }
 });
 
-test('the camera never sees past the edge of the map, wherever the vehicle waits on screen', () => {
-  const { width, height } = FRAME, sides = [-1, 0, 1];
-  const landings = sides.flatMap((x) => sides.map((y) => [width * (0.5 + x * REACH[0]), height * (0.5 + y * REACH[1])]));
-  for (const shown of WINDOWS) {
-    const [left, top] = [(width - shown[0]) / 2, (height - shown[1]) / 2], right = width - left, bottom = height - top;
-    for (const profile of Object.values(OPENING).filter((p) => p.routes)) {
-      for (let t = 0; t <= (profile.reveal ?? 0) + profile.fade; t += 0.05) {
-        const { ground } = lens(viewAt(profile, t, shown));
-        for (const landing of landings) {
-          const [dx, dy] = slideAt(profile, t, landing);
-          for (const [x, y] of [[left, top], [right, top], [left, bottom], [right, bottom]]) {
-            const hit = ground([x + dx, y + dy]);
-            assert.ok(hit && hit[0] > 0 && hit[1] > 0 && hit[0] < MAP.width && hit[1] < MAP.height, `corner ${x},${y} of ${shown} at ${t.toFixed(2)} s, landing on ${landing}: ${hit}`);
-          }
-        }
-      }
-    }
-  }
+test('only a visit that starts at the first stop sees the clock come down to its street', () => {
+  assert.equal(filmEnd(0), FILM.landed);
+  assert.equal(filmEnd(.4), FILM.settled, 'further along the route the film leaves from the clock, not from a street in São Paulo');
+  assert.equal(filmEnd(0, true), FILM.settled, 'the film lands at sunrise: with the night theme on, it leaves from the clock too');
 });
 
-test('the route is one smooth line: no elbow, and it stays at sea past Spain', () => {
-  const heading = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
-  for (const { from, to, points } of ROUTES) {
-    assert.deepEqual([points[0], points.at(-1)], [CITIES[from], CITIES[to]]);
-    for (let i = 2; i < points.length; i++) assert.ok(Math.abs(heading(points[i - 1], points[i]) - heading(points[i - 2], points[i - 1])) < 0.05);
-  }
-  const west = project(-9.6, 0)[0], north = project(0, 44)[1], south = project(0, 37)[1];
-  for (const [x, y] of ROUTES[0].points) if (y > north && y < south) assert.ok(x < west, 'west of the Spanish and Portuguese coast');
+test('behind the film the journey opens on a clear sunrise, and the weather the visit drew arrives after the first stop', () => {
+  const weather = createWeather({ random: () => 0, clearStart: true }), mood = createMood(stops, { weather, reducedMotion: true }), stop = 1 / (stops.length - 1);
+  assert.equal(weather.sp.state, 'rain', 'this visit drew rain for São Paulo');
+  assert.deepEqual([weather.entry.state, weather.entry.rain, weather.entry.wet], ['clear', 0, 0]);
+  assert.equal(mood(0).rain, 0); assert.equal(mood(0).wet, 0);
+  assert.equal(mood(3 * stop).rain, weather.sp.rain);
+  assert.equal(createWeather({ random: () => 0 }).entry.state, 'rain', 'without the film (phones, tablets) nothing changes');
+  assert.equal(createWeather({ override: 'rain', clearStart: true }).entry.state, 'rain', '?weather= still decides everything');
 });
 
-test('equal steps of film progress cover equal distances along each map route', () => {
-  for (const { points } of ROUTES) {
-    const distances = points.slice(1).map(([x, z], i) => Math.hypot(x - points[i][0], z - points[i][1]));
-    assert.ok(Math.max(...distances) / Math.min(...distances) < 1.001);
-  }
-});
-
-test('the two film title lines read as one accessible sentence in both languages', () => {
+test('the two title lines read as one sentence in both languages', () => {
   assert.equal(cardText(i18n.en.ui), 'Every career has a journey');
   assert.equal(cardText(i18n.pt.ui), 'Toda carreira é uma jornada');
-  assert.deepEqual([i18n.en.ui.opening.ocean, i18n.pt.ui.opening.ocean], ['Atlantic Ocean', 'Oceano Atlântico']);
 });

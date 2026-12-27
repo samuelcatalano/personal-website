@@ -189,6 +189,14 @@ const moduleNames={
 // Sao Paulo (x<0) variant pools: indices into moduleNames. Hash-picked per lot, never the city RNG.
 // ponytail: x<0 is the same map-region shortcut as city-rollout.js; swap for lot metadata if the route is re-laid.
 const SP={upper:[8,1,8,0,4,8],ground:[7,7,7,2],side:[1,0,4,7],door:[6,7,6,0,7],cornice:[5,5,2,0,5],roof:[3,5,3,0,5,3]};
+const lotHash=id=>{let seed=2166136261;for(const c of id)seed=Math.imul(seed^c.charCodeAt(0),16777619)>>>0;return seed;};
+// Which roof module a kit house wears and where it stands on the lot (centre x, height): 0 and 1 are the chimneys. Also read by the chimney smoke.
+export function roofDetail(plot,recipe,variety=false) {
+  const hash=lotHash(plot.id),sp=variety&&plot.x<0,w=plot.width-.3,d=plot.depth-.3,index=sp?SP.roof[(hash>>>2)%6]:(hash>>>2)%5;
+  if(!recipe.roof||recipe.roof==='gable'){const x=(hash%2?1:-1)*w*.28;return {index,x,y:recipe.ridge-(recipe.ridge-recipe.eaves)*Math.abs(x)/(w/2)};}
+  const a=recipe.roof==='hip'?Math.max(0,w/2-d/2):w/2; // ridge runs along X: keep detail on the ridge line (no dormer, which only fits the gable pitch)
+  return {index:index===2?0:index,x:a>1.2?(hash%2?1:-1)*a*.55:0,y:recipe.ridge-.04};
+}
 export function modularGeometry(plot,recipe,modules,variety=false) {
   const sp=variety&&plot.x<0;
   const {geometries,metadata}=townhouseGeometry(plot,recipe,0,null,true),extra=[[],[],[]],w=plot.width-.3,d=plot.depth-.3,front=metadata.front;
@@ -209,7 +217,7 @@ export function modularGeometry(plot,recipe,modules,variety=false) {
       extra[roleOrder[role]].push(geometry);
     }
   };
-  const hash=(()=>{let seed=2166136261;for(const c of plot.id)seed=Math.imul(seed^c.charCodeAt(0),16777619)>>>0;return seed;})();
+  const hash=lotHash(plot.id);
   const faceIndices={front:0,west:0};
   for(const [index,o] of metadata.openings.entries()){
     if(o.face!=='front'&&o.face!=='west')continue;
@@ -230,13 +238,8 @@ export function modularGeometry(plot,recipe,modules,variety=false) {
   }
   const corniceY=recipe.eaves-.3;
   moduleGeometry('cornice',sp?SP.cornice[(hash>>>7)%5]:variety?(hash>>>7)%5:(recipe.palette+recipe.windowSeed)%5,new THREE.Vector3(0, corniceY, front-.12),new THREE.Quaternion(),new THREE.Vector3(w/5.08,1,1),{mass:S.stone,trim:S.trim,glass:S.glass});
-  const gable=!recipe.roof||recipe.roof==='gable';
-  let roofX,roofY,roofIndex=sp?SP.roof[(hash>>>2)%6]:(hash>>>2)%5;
-  if(gable){roofX=(hash%2?1:-1)*w*.28;roofY=recipe.ridge-(recipe.ridge-recipe.eaves)*Math.abs(roofX)/(w/2);}
-  else{ // ridge runs along X: keep detail on the ridge line (no dormer, which only fits the gable pitch)
-    const a=recipe.roof==='hip'?Math.max(0,w/2-d/2):w/2;roofX=a>1.2?(hash%2?1:-1)*a*.55:0;roofY=recipe.ridge-.04;if(roofIndex===2)roofIndex=0;
-  }
-  moduleGeometry('roof',roofIndex,new THREE.Vector3(roofX,roofY,0),new THREE.Quaternion(),new THREE.Vector3(1,1,1),{mass:S.roof,trim:S.roof,glass:S.glass});
+  const roof=roofDetail(plot,recipe,variety);
+  moduleGeometry('roof',roof.index,new THREE.Vector3(roof.x,roof.y,0),new THREE.Quaternion(),new THREE.Vector3(1,1,1),{mass:S.roof,trim:S.roof,glass:S.glass});
   const result=geometries.map((base,i)=>{
     const merged=mergeGeometries([base,...extra[i]],false);
     base.dispose();extra[i].forEach(g=>g.dispose());

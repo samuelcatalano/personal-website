@@ -13,19 +13,46 @@ function load(file, globals) {
   return context;
 }
 
-test('landmark environment releases temporary scenes and both targets once', () => {
-  const resources = [];
+test('sky environment filters its basis once, recomposes only when the sky changes, and releases every target once', () => {
+  const resources = [], draws = [];
   class Resource { constructor() { this.disposals = 0; resources.push(this); } dispose() { this.disposals++; } }
-  class Color { clone() { return this; } lerp() { return this; } multiplyScalar() { return this; } }
+  class Color {
+    constructor(r = 0, g = r, b = r) { this.set(r, g, b); }
+    set(r, g = r, b = r) { if (r instanceof Color) return this.copy(r); if (g === r && r > 1) [r, g, b] = [r >> 16, r >> 8 & 255, r & 255].map(v => v / 255); Object.assign(this, { r, g, b }); return this; }
+    clone() { return new Color().copy(this); }
+    copy(c) { this.r = c.r; this.g = c.g; this.b = c.b; return this; }
+    lerp(c, t) { for (const k of 'rgb') this[k] += (c[k] - this[k]) * t; return this; }
+    lerpColors(a, c, t) { return this.copy(a).lerp(c, t); }
+    multiplyScalar(k) { for (const c of 'rgb') this[c] *= k; return this; }
+    add(c) { for (const x of 'rgb') this[x] += c[x]; return this; }
+  }
   class Scene { constructor() { this.children = []; } add(mesh) { this.mesh = mesh; this.children.push(mesh); } }
-  class PMREMGenerator extends Resource { fromScene(scene) { assert.ok(scene.mesh); const target = new Resource(); target.texture = {}; return target; } }
+  class PMREMGenerator extends Resource { fromScene(scene) { assert.ok(scene.mesh); return Object.assign(new Resource(), { width: 768, height: 1024, texture: {} }); } }
+  class WebGLRenderTarget extends Resource { constructor(width, height) { super(); Object.assign(this, { width, height, texture: {} }); } }
   class Mesh { constructor(geometry, material) { Object.assign(this, { geometry, material }); } }
-  const sky = { zen: new Color(), hor: new Color() };
-  const c = load('landmark-env', { THREE: { Color, Scene, PMREMGenerator, Mesh, SphereGeometry: Resource, ShaderMaterial: Resource }, DAY: sky, NIGHT: sky, SUN_DIR: {} });
-  const env = c.createLandmarkEnv({});
-  assert.deepEqual(resources.map(r => r.disposals), [1, 1, 1, 0, 1, 1, 0]);
+  class ShaderMaterial extends Resource { constructor(o) { super(); this.uniforms = o.uniforms; } }
+  class FullScreenQuad extends Resource { constructor(material) { super(); this.material = material; } render() { draws.push(1); } }
+  class Euler { constructor() { this.y = 0; } }
+  const sky = { zen: new Color(.2, .4, .8), hor: new Color(.5, .7, .9), light: new Color(1, .9, .7) };
+  const c = load('landmark-env', { THREE: { Color, Euler, Scene, PMREMGenerator, WebGLRenderTarget, Mesh, SphereGeometry: Resource, ShaderMaterial }, FullScreenQuad, REALISM: true, fxOn, DAY: sky, NIGHT: sky, SUN_DIR: { x: 1, y: .3, z: 0 } });
+  const env = c.createLandmarkEnv({ getRenderTarget: () => null, setRenderTarget() {} });
+  const live = (zen, clear = 1) => ({ zen, hor: sky.hor, light: sky.light, clear, sunDir: { x: 0, y: .3, z: 1 } });
+  const map = env.map, material = { userData: {} };
+  env.register(material, { k: .5 });
+  assert.equal(material.envMap, map); assert.equal(material.envMapRotation, env.rotation);
+  env.update(0, 0, live(sky.zen));
+  const settled = draws.length;
+  env.update(0, 0, live(sky.zen));
+  assert.equal(draws.length, settled, 'an unchanged sky costs nothing');
+  env.update(0, 0, live(new Color(.9, .5, .3)));
+  assert.equal(draws.length, settled + 1, 'a new sky is one draw');
+  assert.equal(env.map, map, 'same texture: no material has to swap maps');
+  assert.equal(material.envMapIntensity, .5);
+  env.update(1, 1, live(sky.zen));
+  assert.ok(Math.abs(material.envMapIntensity - .3) < 1e-9, 'night keeps 60% of the day strength');
+  assert.ok(Math.abs(env.rotation.y + Math.PI / 2) < 1e-9, 'the bright lobe turns with the key light'); // three looks the map up at azimuth + rotation.y: key at 90 deg, map lobe at 0
   env.dispose(); env.dispose();
-  assert.deepEqual(resources.map(r => r.disposals), [1, 1, 1, 1, 1, 1, 1]);
+  assert.ok(resources.every(r => r.disposals === 1), JSON.stringify(resources.map(r => [r.constructor.name, r.disposals])));
 });
 
 test('postprocessing releases each pass and composer once', () => {
@@ -40,7 +67,7 @@ test('postprocessing releases each pass and composer once', () => {
   const FullScreenQuad = class { dispose() {} render() {} };
   const THREE = { Vector2, Vector3, WebGLRenderTarget: Target, DepthTexture: class {}, HalfFloatType: 1, ShaderMaterial: class { dispose() {} }, Color };
   const { createNeuralLook } = load('neural-look', { THREE, Pass, FullScreenQuad, DOF, fxOn });
-  const c = load('post', { NIGHT_GRADE, createLensDrops: () => ({ pass: new Pass(), setSize() {}, update() {}, dispose() {} }), THREE, EffectComposer: Composer, Pass, FullScreenQuad, RenderPass: Pass, AOPass: Pass, ShaderPass, UnrealBloomPass: Pass, OutputPass: Pass, URLSearchParams, createNeuralLook,
+  const c = load('post', { NIGHT_GRADE, REALISM: true, fxOn, createLensDrops: () => ({ pass: new Pass(), setSize() {}, update() {}, dispose() {} }), THREE, EffectComposer: Composer, Pass, FullScreenQuad, RenderPass: Pass, AOPass: Pass, ShaderPass, UnrealBloomPass: Pass, OutputPass: Pass, URLSearchParams, createNeuralLook,
     createSSR: (composer, neural) => { const p = new Pass(); composer.insertPass(p, composer.passes.indexOf(neural.look)); return p; } });
   const post = c.createPost({ getSize: () => new Vector2(), getPixelRatio: () => 1 }, {}, {});
   // depth tap right after the scene render, HDR look just before bloom, film grain last (it takes renderToScreen)

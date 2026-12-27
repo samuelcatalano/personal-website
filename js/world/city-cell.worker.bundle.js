@@ -435,18 +435,6 @@ float streetGust(float t, vec2 anchor) {
   float envelope = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * 0.27), 2.0);
   return envelope * (sin(t * 1.15 - dot(anchor, vec2(0.045, 0.018))) + 0.18 * sin(t * 2.7));
 }`;
-// js/world/glass-reflection.js
-const GLASS_REFLECTION = `
-vec3 glassReflection(vec3 r, float night) {
-  // The miniature camera looks down, so most reflections point below the horizon: that half reads as deep
-  // reflected blue (opposite towers and haze), not dark ground, with a bright haze band at the horizon.
-  float sky = smoothstep(-0.55, 0.65, r.y);
-  vec3 c = mix(vec3(0.05,0.12,0.24),vec3(0.24,0.47,0.78),sky);
-  c += vec3(0.11,0.12,0.12) * exp(-abs(r.y + 0.04) * 8.0);
-  float cloud = smoothstep(0.84,0.99,0.5+0.5*sin(r.x*7.0+r.z*5.0)) * smoothstep(0.0,0.35,r.y);
-  c = mix(c,vec3(0.66,0.72,0.73),cloud*0.28);
-  return mix(c,vec3(0.012,0.025,0.055),night*0.94);
-}`;
 // js/world/palette.js
 const PALETTE = {
 	cream: "#e6dcc4",
@@ -515,9 +503,39 @@ const PALETTE = {
 	bloomPink: "#e8559a",
 	paverWarm: "#b9ad98"
 };
+new Set((typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("fx") ?? "").split(",").filter((s) => s.startsWith("-")).map((s) => s.slice(1)));
+PALETTE.stone, PALETTE.taupe, PALETTE.concrete, PALETTE.tileCream, PALETTE.tileWarm, PALETTE.tileStone;
 PALETTE.grass, PALETTE.patch, PALETTE.hill;
 const REALISM = !globalThis.matchMedia || globalThis.matchMedia("(min-width: 768px)").matches;
 const GROUND_BOUNCE = "vec3(.092, .080, .064)";
+const GLASS_REFLECTION = REALISM ? `
+vec3 glassReflection(vec3 r, float night) {
+  float sky = smoothstep(-0.2, 0.75, r.y);
+  vec3 c = mix(vec3(0.3,0.52,0.78),vec3(0.05,0.2,0.58),sky);
+  c = mix(c,vec3(0.74,0.66,0.58),exp(-abs(r.y - 0.02) * 10.0)*0.65);
+  float a = atan(r.z, r.x);
+  float band = sin(a*9.0 + r.y*14.0) * sin(a*4.0 - r.y*23.0 + 1.7) + 0.5*sin(a*21.0 + r.y*31.0);
+  c = mix(c,vec3(0.86,0.84,0.82),smoothstep(0.35,1.1,band)*smoothstep(0.02,0.3,r.y)*0.55);
+  float col = a*11.0, id = floor(col), h = fract(sin(id*91.7+3.1)*43758.5453);
+  float top = -0.34 + 0.34*h;
+  float aa = max(fwidth(r.y), 0.012);
+  float tower = 1.0 - smoothstep(top - aa, top + aa, r.y);
+  vec3 stone = mix(vec3(0.045,0.07,0.11),vec3(0.2,0.18,0.16),fract(h*7.3));
+  stone *= 0.8 + 0.35*smoothstep(0.2,0.6,abs(fract(r.y*38.0 + h*5.0)-0.5));
+  c = mix(c,stone,tower*0.82*(1.0-smoothstep(0.82,0.98,abs(fract(col)-0.5)*2.0)));
+  c = mix(c,vec3(0.035,0.055,0.085),smoothstep(-0.45,-0.8,r.y));
+  return mix(c,vec3(0.012,0.025,0.055),night*0.94);
+}` : `
+vec3 glassReflection(vec3 r, float night) {
+  // The miniature camera looks down, so most reflections point below the horizon: that half reads as deep
+  // reflected blue (opposite towers and haze), not dark ground, with a bright haze band at the horizon.
+  float sky = smoothstep(-0.55, 0.65, r.y);
+  vec3 c = mix(vec3(0.05,0.12,0.24),vec3(0.24,0.47,0.78),sky);
+  c += vec3(0.11,0.12,0.12) * exp(-abs(r.y + 0.04) * 8.0);
+  float cloud = smoothstep(0.84,0.99,0.5+0.5*sin(r.x*7.0+r.z*5.0)) * smoothstep(0.0,0.35,r.y);
+  c = mix(c,vec3(0.66,0.72,0.73),cloud*0.28);
+  return mix(c,vec3(0.012,0.025,0.055),night*0.94);
+}`;
 // js/world/building-slice-materials.js
 let shared;
 let landmarkSet;
@@ -854,7 +872,7 @@ function materialSet(landmark, quality = !landmark) {
 		analyticReflection: true,
 		glow: true,
 		glowColor: new THREE.Color("#fff2dc"),
-		glowK: 1.05,
+		glowK: REALISM ? 1.3 : 1.05,
 		uNight: night
 	};
 	return {
@@ -1272,32 +1290,13 @@ const LANG_COLOR = {
 	Go: "#00add8",
 	Groovy: "#4298b8"
 };
-[
-	{
-		name: "quarkus-fault-tolerance",
-		lang: "Java · Quarkus"
-	},
-	{
-		name: "quarkus-mongo-crud",
-		lang: "Java · Quarkus · MongoDB"
-	},
-	{
-		name: "kerno-kotlin-challenge",
-		lang: "Kotlin"
-	},
-	{
-		name: "neo4j-tech-challenge",
-		lang: "Java · Neo4j"
-	},
-	{
-		name: "bookstore-basic-golang",
-		lang: "Go"
-	},
-	{
-		name: "groovy-rest-crud-sample",
-		lang: "Groovy"
-	}
-].map((r) => ({
+[{
+	name: "quarkus-fault-tolerance",
+	lang: "Java · Quarkus"
+}, {
+	name: "kerno-kotlin-challenge",
+	lang: "Kotlin · Quarkus · Kafka"
+}].map((r) => ({
 	...r,
 	url: `https://github.com/samuelcatalano/${r.name}`,
 	color: LANG_COLOR[r.lang.split(" · ")[0]]
@@ -1307,7 +1306,7 @@ const stack = [
 		id: "core",
 		color: "#d4352e",
 		items: [
-			"Java 17",
+			"Java",
 			"Spring Boot",
 			"Quarkus",
 			"JUnit · Mockito"
@@ -1358,10 +1357,12 @@ const i18n = {
 			controlAuto: "Guided Tour",
 			controlQuick: "Auto Ride",
 			controlOptions: "Options",
-			controlHide: "View City",
+			controlHide: "Hide the Interface",
 			more: "More",
 			controlPhoto: "Save Postcard",
 			controlSound: "City Sound",
+			controlMusic: "Music",
+			music: "Music: an original score that follows the journey",
 			controlVoice: "Stop Announcements",
 			theme: "Switch Between Day and Night",
 			auto: "Guided tour: stops at each career stop for a few seconds, then drives on",
@@ -1439,14 +1440,12 @@ const i18n = {
 				built: "How it was made",
 				items: [
 					"Plain HTML, CSS and ES modules, bundled for static hosting by Vite.",
-					"Three.js draws the city: instanced buildings, authored landmarks and adaptive quality.",
+					"Three.js draws the city: instanced buildings that gain detail up close, and authored landmarks.",
 					"Automated tests run on every push.",
 					"The buses, buildings and landmarks are original work; people use CC0 base meshes."
 				],
 				close: "Close"
 			},
-			usedAt: "Used at",
-			clearFilter: "Show Every Stop",
 			led: {
 				welcomeBack: "Welcome back",
 				notInService: "Not in service",
@@ -1464,12 +1463,53 @@ const i18n = {
 			},
 			clock: "London right now",
 			photoSaved: "Postcard saved",
+			ticket: {
+				save: "Save Ticket",
+				saved: "Ticket saved"
+			},
+			dev: {
+				title: "Journey engine",
+				live: "Live",
+				close: "Close the developer view",
+				open: "Open the developer view (D)",
+				fps: "FPS",
+				frame: "Frame time",
+				calls: "Draw calls",
+				tris: "Triangles",
+				renderer: "Renderer",
+				status: "Status",
+				state: {
+					smooth: "Smooth",
+					steady: "Steady",
+					heavy: "Heavy",
+					idle: "Idle"
+				},
+				graph: "Recent frames",
+				budget: "60 fps budget",
+				rows: {
+					streaming: "City streaming",
+					chunks: "City chunks",
+					detailed: "Detailed cells",
+					lods: "Landmark LODs",
+					shaders: "Shader programs",
+					buffers: "Geometries · textures on GPU",
+					gpu: "GPU",
+					resolution: "Render size",
+					ready: "City ready",
+					settled: "All assets loaded"
+				},
+				building: "Building",
+				idle: "Idle",
+				chunksValue: "{near} near · {total} total",
+				hint: "Measured live on this device. Press D to close."
+			},
 			loading: "Warming up the vehicle…",
 			intro: {
 				owner: "Samuel Catalano",
 				ticket: "Travel ticket",
 				ticketReturn: "Return ticket",
 				validated: "Validated {time}",
+				boarded: "Boarded",
 				routeLabel: "Career route",
 				ticketNumber: "Ticket No. 0083",
 				passenger: "Passenger: you",
@@ -1496,7 +1536,6 @@ const i18n = {
 				loadingBtn: "Preparing your journey…",
 				loadingProgress: "Loading {stage} · {percent}%",
 				firstVisit: "First journey",
-				loadExperience: "Load the 3D experience",
 				finishing: "Getting ready to depart…",
 				loaded: "Ready to depart.",
 				greet: {
@@ -1521,6 +1560,12 @@ const i18n = {
 				d2: "London",
 				d3: "Glasgow"
 			},
+			scrollHint: {
+				page: "Page",
+				pageAction: "Scroll to move the bus",
+				panel: "Panel",
+				panelAction: "Scroll to read"
+			},
 			navLabel: "Sections",
 			beforeLondon: "Before London",
 			present: "Present",
@@ -1532,12 +1577,42 @@ const i18n = {
 				km: "9,480 km"
 			},
 			controlHowTo: "How to use this site",
+			opening: {
+				card: ["Every career", "has a journey"],
+				ocean: "Atlantic Ocean",
+				skip: "Skip intro",
+				map: {
+					ireland: "Ireland",
+					irishSea: "Irish Sea",
+					scotland: "Scotland",
+					england: "England",
+					northSea: "North Sea",
+					dublin: "Dublin",
+					belfast: "Belfast",
+					edinburgh: "Edinburgh",
+					manchester: "Manchester",
+					cardiff: "Cardiff",
+					newcastle: "Newcastle",
+					canada: "Canada",
+					unitedStates: "United States",
+					brazil: "Brazil",
+					spain: "Spain",
+					algeria: "Algeria"
+				}
+			},
 			onboarding: {
-				boardTitle: "All aboard!",
-				boardBody: "First time here? Let me show you how to enjoy the journey.",
+				boardTitle: "All aboard",
+				boardBody: "Choose a short guide or head straight into the city.",
 				boardGroup: "Passenger guide",
 				guide: "Show me around",
+				guideDetail: "5 steps · learn the controls at your pace.",
 				explore: "Explore on my own",
+				exploreDetail: "Skip the guide · choose a stop or scroll freely.",
+				ridePreviewTitle: "Ride options",
+				autoRide: "Auto Ride",
+				autoRideDetail: "≈100 seconds · one steady pass with no stops.",
+				guidedRide: "Guided Tour",
+				guidedRideDetail: "≈1–2 minutes · pauses at every stop; voice can add time.",
 				brand: "Passenger Guide",
 				region: "Route 83 passenger guide",
 				step: "Step {n} of {total}",
@@ -1606,7 +1681,6 @@ const i18n = {
 		sections: {
 			hero: {
 				title: "Samuel Catalano",
-				kicker: "Backend & platform engineering",
 				role: "Senior Software Engineer",
 				value: "Backend engineer for systems that keep working after launch.",
 				proof: "Samuel is a committed, serious and extremely responsible professional.",
@@ -1623,13 +1697,13 @@ const i18n = {
 					},
 					{
 						label: "London",
-						value: "Moved in 2019 · Glasgow 2023–24"
+						value: "Moved in 2019 · Glasgow 2023⁠–⁠24"
 					}
 				]
 			},
 			journey: {
 				title: "Journey",
-				intro: "Every stop is a chapter. Hop on the vehicle through my career."
+				intro: "Each stop is a degree, a job or a move."
 			},
 			stack: {
 				title: "Stack",
@@ -1649,15 +1723,22 @@ const i18n = {
 			},
 			repos: {
 				title: "Code",
-				intro: "A few public repositories worth a look.",
+				intro: "This site first, then two repositories.",
 				more: "All Repositories",
+				featured: {
+					title: "This site",
+					lead: "A 3D city that drives through my career as you scroll.",
+					points: [
+						"Three.js on native ES modules: no framework, static files on GitHub Pages.",
+						"Buildings are generated from lot data and batched; city cells are prepared in a Web Worker and swapped by distance.",
+						"The text is plain HTML and stands on its own, with reduced-motion support. Tests run on every push."
+					],
+					source: "Source on GitHub",
+					dev: "Developer view (D)"
+				},
 				descriptions: {
-					"quarkus-fault-tolerance": "Quarkus fault tolerance example.",
-					"quarkus-mongo-crud": "CRUD example with Quarkus and MongoDB.",
-					"kerno-kotlin-challenge": "Kotlin coding challenge.",
-					"neo4j-tech-challenge": "Java and Neo4j coding challenge.",
-					"bookstore-basic-golang": "Basic bookstore example in Go.",
-					"groovy-rest-crud-sample": "REST CRUD example in Groovy."
+					"quarkus-fault-tolerance": "Timeouts, retries, fallbacks and a circuit breaker against a deliberately slow API.",
+					"kerno-kotlin-challenge": "A Kafka consumer in Kotlin and Quarkus that stores workloads in PostgreSQL."
 				}
 			},
 			recs: {
@@ -1734,7 +1815,7 @@ const i18n = {
 				role: "Software Engineer",
 				dates: "Dec 2017 – Apr 2020",
 				place: "São Paulo",
-				body: "Backend for Brazil's largest consumer-complaint platform, with automated company rankings."
+				body: "Backend for Brazil's largest consumer-complaint platform: public complaints that never expose the consumer, alerts to companies and automated rankings. Java 11, Spring Boot, Keycloak."
 			},
 			move: {
 				title: "Moved to London",
@@ -1748,21 +1829,21 @@ const i18n = {
 				role: "Senior Java Engineer",
 				dates: "Apr 2020 – Nov 2020",
 				place: "London",
-				body: "Arrived in London. Real-time anomaly detection on business metrics with Spring Boot and Cassandra."
+				body: "A platform that analyses business metrics around the clock and shows, in real time, when, where and why something is unusual. Spring Boot, Cassandra."
 			},
 			xdesign: {
 				title: "xDesign",
 				role: "Senior Java Software Engineer",
 				dates: "Nov 2020 – May 2021",
 				place: "London",
-				body: "Integrated Onfido document verification into FanDuel's US onboarding flow on AWS."
+				body: "Integrated Onfido document upload into FanDuel's US onboarding, with the extracted data cross-checked against the application form to verify identity. AWS Lambda, SNS/SQS, Terraform."
 			},
 			olm: {
 				title: "OLM Systems — London",
 				role: "Software Developer III",
 				dates: "Jul 2021 – Dec 2022",
 				place: "London",
-				body: "London phase of CP-IS: secure information sharing that helps health and social care protect vulnerable children. Quarkus, Kafka, Debezium."
+				body: "CP-IS helps health and social care protect vulnerable children by sharing information securely. I built its APIs in Quarkus, integrated with Kafka, Debezium, PostgreSQL and SFTP."
 			},
 			glasgow: {
 				title: "OLM Systems — Glasgow",
@@ -1790,7 +1871,7 @@ const i18n = {
 				role: "Senior Software Developer",
 				dates: "Jun 2024 – Present",
 				place: "London",
-				body: "Stock archiving, import, export and API services for Volkswagen's vehicle stock data. Spring Boot, MongoDB, ActiveMQ."
+				body: "Since June 2024 I've been part of the team leading AI implementation, structuring new AI-enabled microservices: agent instructions, reusable skills and MCP integrations. I also build the APIs that import, archive and export Volkswagen's vehicle stock data. Spring Boot, MongoDB, ActiveMQ."
 			}
 		},
 		recs: [{
@@ -1816,10 +1897,12 @@ const i18n = {
 			controlAuto: "Tour guiado",
 			controlQuick: "Automático",
 			controlOptions: "Opções",
-			controlHide: "Ver a cidade",
+			controlHide: "Esconder a interface",
 			more: "Mais",
 			controlPhoto: "Salvar cartão-postal",
 			controlSound: "Sons da cidade",
+			controlMusic: "Música",
+			music: "Música: trilha original que acompanha a jornada",
 			controlVoice: "Anúncios das paradas",
 			theme: "Alternar entre dia e noite",
 			auto: "Tour guiado: para em cada parada da carreira por alguns segundos e segue",
@@ -1897,14 +1980,12 @@ const i18n = {
 				built: "Como foi feito",
 				items: [
 					"HTML, CSS e módulos ES, compilados pelo Vite para hospedagem estática.",
-					"O Three.js desenha a cidade: prédios instanciados, marcos autorais e qualidade adaptativa.",
+					"O Three.js desenha a cidade: prédios instanciados que ganham detalhe de perto e marcos autorais.",
 					"Testes automatizados rodam a cada push.",
 					"Os ônibus, prédios e marcos são trabalho original; as pessoas usam malhas-base CC0."
 				],
 				close: "Fechar"
 			},
-			usedAt: "Usado em",
-			clearFilter: "Mostrar todas as paradas",
 			led: {
 				welcomeBack: "Bem-vindo de volta",
 				notInService: "Fora de serviço",
@@ -1922,12 +2003,53 @@ const i18n = {
 			},
 			clock: "Agora em Londres",
 			photoSaved: "Cartão-postal salvo",
+			ticket: {
+				save: "Salvar bilhete",
+				saved: "Bilhete salvo"
+			},
+			dev: {
+				title: "Motor da jornada",
+				live: "Ao vivo",
+				close: "Fechar a visão de desenvolvedor",
+				open: "Abrir a visão de desenvolvedor (D)",
+				fps: "FPS",
+				frame: "Quadro",
+				calls: "Draw calls",
+				tris: "Triângulos",
+				renderer: "Renderer",
+				status: "Status",
+				state: {
+					smooth: "Fluido",
+					steady: "Estável",
+					heavy: "Pesado",
+					idle: "Em repouso"
+				},
+				graph: "Quadros recentes",
+				budget: "Meta de 60 fps",
+				rows: {
+					streaming: "Streaming da cidade",
+					chunks: "Chunks da cidade",
+					detailed: "Células detalhadas",
+					lods: "LODs dos marcos",
+					shaders: "Programas de shader",
+					buffers: "Geometrias · texturas na GPU",
+					gpu: "GPU",
+					resolution: "Tamanho do render",
+					ready: "Cidade pronta",
+					settled: "Tudo carregado"
+				},
+				building: "Construindo",
+				idle: "Ocioso",
+				chunksValue: "{near} perto · {total} no total",
+				hint: "Medido ao vivo neste aparelho. Aperte D para fechar."
+			},
 			loading: "Esquentando o veículo…",
 			intro: {
 				owner: "Samuel Catalano",
 				ticket: "Bilhete de viagem",
 				ticketReturn: "Bilhete de volta",
 				validated: "Validado {time}",
+				boarded: "Embarcado",
 				routeLabel: "Rota da carreira",
 				ticketNumber: "Bilhete nº 0083",
 				passenger: "Passageiro: você",
@@ -1945,7 +2067,7 @@ const i18n = {
 				tips: [
 					"Aperte H para esconder o painel e ver a cidade.",
 					"Escolha Tour guiado e o ônibus anda sozinho.",
-					"O Passeio automático percorre a rota inteira em uma viagem contínua, sem paradas.",
+					"O Passeio automático percorre a rota inteira, sem paradas.",
 					"Clique num ano da linha para ir direto até ele.",
 					"Cada parada tem um botão para salvar um cartão-postal da vista."
 				],
@@ -1954,7 +2076,6 @@ const i18n = {
 				loadingBtn: "Preparando sua viagem…",
 				loadingProgress: "Carregando {stage} · {percent}%",
 				firstVisit: "Primeira viagem",
-				loadExperience: "Carregar a experiência 3D",
 				finishing: "Preparando a partida…",
 				loaded: "Tudo pronto para partir.",
 				greet: {
@@ -1979,6 +2100,12 @@ const i18n = {
 				d2: "Londres",
 				d3: "Glasgow"
 			},
+			scrollHint: {
+				page: "Página",
+				pageAction: "Role para mover o ônibus",
+				panel: "Painel",
+				panelAction: "Role para ler"
+			},
 			navLabel: "Seções",
 			beforeLondon: "Antes de Londres",
 			present: "Atual",
@@ -1990,12 +2117,42 @@ const i18n = {
 				km: "9.480 km"
 			},
 			controlHowTo: "Como usar este site",
+			opening: {
+				card: ["Toda carreira", "é uma jornada"],
+				ocean: "Oceano Atlântico",
+				skip: "Pular abertura",
+				map: {
+					ireland: "Irlanda",
+					irishSea: "Mar da Irlanda",
+					scotland: "Escócia",
+					england: "Inglaterra",
+					northSea: "Mar do Norte",
+					dublin: "Dublin",
+					belfast: "Belfast",
+					edinburgh: "Edimburgo",
+					manchester: "Manchester",
+					cardiff: "Cardiff",
+					newcastle: "Newcastle",
+					canada: "Canadá",
+					unitedStates: "Estados Unidos",
+					brazil: "Brasil",
+					spain: "Espanha",
+					algeria: "Argélia"
+				}
+			},
 			onboarding: {
-				boardTitle: "Todos a bordo!",
-				boardBody: "Primeira vez aqui? Deixe eu mostrar como aproveitar a viagem.",
+				boardTitle: "Todos a bordo",
+				boardBody: "Escolha uma orientação breve ou vá direto para a cidade.",
 				boardGroup: "Guia do passageiro",
 				guide: "Mostre-me o caminho",
+				guideDetail: "5 etapas · conheça os controles no seu ritmo.",
 				explore: "Explorar sozinho",
+				exploreDetail: "Pule o guia · escolha uma parada ou role livremente.",
+				ridePreviewTitle: "Opções de passeio",
+				autoRide: "Automático",
+				autoRideDetail: "≈100 segundos · trajeto contínuo, sem paradas.",
+				guidedRide: "Tour guiado",
+				guidedRideDetail: "≈1–2 minutos · para em cada etapa; avisos de voz podem aumentar o tempo.",
 				brand: "Guia do passageiro",
 				region: "Guia do passageiro da linha 83",
 				step: "Etapa {n} de {total}",
@@ -2064,7 +2221,6 @@ const i18n = {
 		sections: {
 			hero: {
 				title: "Samuel Catalano",
-				kicker: "Engenharia backend e plataforma",
 				role: "Engenheiro de Software Sênior",
 				value: "Engenheiro backend para sistemas que continuam funcionando depois do lançamento.",
 				proof: "Samuel é um profissional comprometido, sério e extremamente responsável.",
@@ -2081,13 +2237,13 @@ const i18n = {
 					},
 					{
 						label: "Londres",
-						value: "Mudou em 2019 · Glasgow 2023–24"
+						value: "Mudou em 2019 · Glasgow 2023⁠–⁠24"
 					}
 				]
 			},
 			journey: {
 				title: "Trajetória",
-				intro: "Cada parada, um capítulo. Embarque no veículo pela minha carreira."
+				intro: "Cada parada é um curso, um emprego ou uma mudança."
 			},
 			stack: {
 				title: "Stack",
@@ -2107,15 +2263,22 @@ const i18n = {
 			},
 			repos: {
 				title: "Código",
-				intro: "Alguns repositórios públicos que valem a visita.",
+				intro: "Primeiro este site, depois dois repositórios.",
 				more: "Todos os repositórios",
+				featured: {
+					title: "Este site",
+					lead: "Uma cidade 3D que percorre minha carreira enquanto você rola a página.",
+					points: [
+						"Three.js em módulos ES nativos: sem framework, em arquivos estáticos no GitHub Pages.",
+						"Os prédios são gerados a partir de dados dos lotes e agrupados; as células da cidade são preparadas num Web Worker e trocadas pela distância.",
+						"O texto é HTML puro e funciona sozinho, com suporte a movimento reduzido. Os testes rodam a cada push."
+					],
+					source: "Código no GitHub",
+					dev: "Visão de desenvolvedor (D)"
+				},
 				descriptions: {
-					"quarkus-fault-tolerance": "Exemplo de tolerância a falhas com Quarkus.",
-					"quarkus-mongo-crud": "Exemplo de CRUD com Quarkus e MongoDB.",
-					"kerno-kotlin-challenge": "Desafio de programação em Kotlin.",
-					"neo4j-tech-challenge": "Desafio de programação com Java e Neo4j.",
-					"bookstore-basic-golang": "Exemplo básico de livraria em Go.",
-					"groovy-rest-crud-sample": "Exemplo de CRUD REST em Groovy."
+					"quarkus-fault-tolerance": "Timeouts, retries, fallbacks e circuit breaker contra uma API propositalmente lenta.",
+					"kerno-kotlin-challenge": "Um consumidor Kafka em Kotlin e Quarkus que grava workloads no PostgreSQL."
 				}
 			},
 			recs: {
@@ -2192,7 +2355,7 @@ const i18n = {
 				role: "Engenheiro de Software",
 				dates: "dez 2017 – abr 2020",
 				place: "São Paulo",
-				body: "Backend da maior plataforma de reclamações do Brasil, com rankings automáticos de empresas."
+				body: "Backend da maior plataforma de reclamações de consumidores do Brasil: queixas públicas sem expor o consumidor, aviso às empresas e rankings automáticos. Java 11, Spring Boot, Keycloak."
 			},
 			move: {
 				title: "Mudança para Londres",
@@ -2206,21 +2369,21 @@ const i18n = {
 				role: "Engenheiro Java Sênior",
 				dates: "abr 2020 – nov 2020",
 				place: "Londres",
-				body: "Cheguei a Londres. Detecção de anomalias em métricas de negócio em tempo real com Spring Boot e Cassandra."
+				body: "Plataforma que analisa métricas de negócio 24 horas por dia e aponta, em tempo real, quando, onde e por que algo foge do normal. Spring Boot, Cassandra."
 			},
 			xdesign: {
 				title: "xDesign",
 				role: "Engenheiro de Software Java Sênior",
 				dates: "nov 2020 – mai 2021",
 				place: "Londres",
-				body: "Integração da verificação de documentos Onfido no onboarding da FanDuel nos EUA, na AWS."
+				body: "Integrei o envio de documentos via Onfido ao cadastro da FanDuel nos EUA, com os dados extraídos cruzados com o formulário para verificar a identidade. AWS Lambda, SNS/SQS, Terraform."
 			},
 			olm: {
 				title: "OLM Systems — Londres",
 				role: "Desenvolvedor de Software III",
 				dates: "jul 2021 – dez 2022",
 				place: "Londres",
-				body: "Fase londrina do CP-IS: compartilhamento seguro de informações para a saúde e assistência social protegerem crianças vulneráveis. Quarkus, Kafka, Debezium."
+				body: "CP-IS: ajuda a saúde e a assistência social a proteger crianças vulneráveis, compartilhando informações com segurança. Construí as APIs em Quarkus, integradas a Kafka, Debezium, PostgreSQL e SFTP."
 			},
 			glasgow: {
 				title: "OLM Systems — Glasgow",
@@ -2248,7 +2411,7 @@ const i18n = {
 				role: "Desenvolvedor de Software Sênior",
 				dates: "jun 2024 – atual",
 				place: "Londres",
-				body: "Serviços de arquivamento, importação, exportação e API para o estoque de veículos da Volkswagen. Spring Boot, MongoDB, ActiveMQ."
+				body: "Desde junho de 2024, faço parte do time que lidera a implementação de IA, estruturando novos microsserviços: instruções para agentes, skills reutilizáveis e integrações MCP. Também construo as APIs que importam, arquivam e exportam o estoque de veículos da Volkswagen. Spring Boot, MongoDB, ActiveMQ."
 			}
 		},
 		recs: [{
@@ -2262,16 +2425,9 @@ const i18n = {
 		}]
 	}
 };
-const TOOL_KEY = {
-	"Java 17": "Java",
-	"JUnit · Mockito": null,
-	"SNS/SQS": null,
-	"AWS Lambda": null
-};
 Object.fromEntries(stack.map((tool) => {
-	const key = tool in TOOL_KEY ? TOOL_KEY[tool] : tool;
-	const re = key && new RegExp(`\\b${key}\\b`, "i");
-	return [tool, re ? stops.filter((st) => st.section === "journey" && re.test(`${i18n.en.stops[st.id].role} ${i18n.en.stops[st.id].body}`)).map((st) => st.id) : []];
+	const re = new RegExp(`\\b${tool}\\b`, "i");
+	return [tool, stops.filter((st) => st.section === "journey" && re.test(`${i18n.en.stops[st.id].role} ${i18n.en.stops[st.id].body}`)).map((st) => st.id)];
 }));
 Object.freeze({
 	lane: 1.75,
@@ -4465,13 +4621,36 @@ const SP = {
 		3
 	]
 };
+const lotHash = (id) => {
+	let seed = 0x811c9dc5;
+	for (const c of id) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0;
+	return seed;
+};
+function roofDetail(plot, recipe, variety = false) {
+	const hash = lotHash(plot.id), sp = variety && plot.x < 0, w = plot.width - .3, d = plot.depth - .3, index = sp ? SP.roof[(hash >>> 2) % 6] : (hash >>> 2) % 5;
+	if (!recipe.roof || recipe.roof === "gable") {
+		const x = (hash % 2 ? 1 : -1) * w * .28;
+		return {
+			index,
+			x,
+			y: recipe.ridge - (recipe.ridge - recipe.eaves) * Math.abs(x) / (w / 2)
+		};
+	}
+	const a = recipe.roof === "hip" ? Math.max(0, w / 2 - d / 2) : w / 2;
+	return {
+		index: index === 2 ? 0 : index,
+		x: a > 1.2 ? (hash % 2 ? 1 : -1) * a * .55 : 0,
+		y: recipe.ridge - .04
+	};
+}
 function modularGeometry(plot, recipe, modules, variety = false) {
-	const sp = variety && plot.x < 0;
-	const { geometries, metadata } = townhouseGeometry(plot, recipe, 0, null, true), extra = [
+	const sp = variety && plot.x < 0, { geometries, metadata } = townhouseGeometry(plot, recipe, 0, null, true), extra = [
 		[],
 		[],
 		[]
-	], w = plot.width - .3, d = plot.depth - .3, front = metadata.front;
+	], w = plot.width - .3;
+	plot.depth - .3;
+	const front = metadata.front;
 	const moduleGeometry = (category, index, position, rotation, scale, surfaceByRole) => {
 		const name = moduleNames[category][index % moduleNames[category].length], module = modules.get(name);
 		const anchor = {
@@ -4502,11 +4681,7 @@ function modularGeometry(plot, recipe, modules, variety = false) {
 			extra[roleOrder[role]].push(geometry);
 		}
 	};
-	const hash = (() => {
-		let seed = 0x811c9dc5;
-		for (const c of plot.id) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0;
-		return seed;
-	})();
+	const hash = lotHash(plot.id);
 	const faceIndices = {
 		front: 0,
 		west: 0
@@ -4560,18 +4735,8 @@ function modularGeometry(plot, recipe, modules, variety = false) {
 		trim: SURFACE.trim,
 		glass: SURFACE.glass
 	});
-	const gable = !recipe.roof || recipe.roof === "gable";
-	let roofX, roofY, roofIndex = sp ? SP.roof[(hash >>> 2) % 6] : (hash >>> 2) % 5;
-	if (gable) {
-		roofX = (hash % 2 ? 1 : -1) * w * .28;
-		roofY = recipe.ridge - (recipe.ridge - recipe.eaves) * Math.abs(roofX) / (w / 2);
-	} else {
-		const a = recipe.roof === "hip" ? Math.max(0, w / 2 - d / 2) : w / 2;
-		roofX = a > 1.2 ? (hash % 2 ? 1 : -1) * a * .55 : 0;
-		roofY = recipe.ridge - .04;
-		if (roofIndex === 2) roofIndex = 0;
-	}
-	moduleGeometry("roof", roofIndex, new THREE.Vector3(roofX, roofY, 0), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1), {
+	const roof = roofDetail(plot, recipe, variety);
+	moduleGeometry("roof", roof.index, new THREE.Vector3(roof.x, roof.y, 0), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1), {
 		mass: SURFACE.roof,
 		trim: SURFACE.roof,
 		glass: SURFACE.glass

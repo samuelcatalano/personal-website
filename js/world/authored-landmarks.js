@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { loadGlb } from './glb-loader.js';
+import { stoneRelief } from './textures.js';
 
 const VERSION = '18';
 const ASSETS = {
@@ -97,6 +98,7 @@ function prepare(root, name, { track, env }) {
         };
         m.customProgramCacheKey = () => 'wembley-arch-glow';
       }
+      if (name === 'university' && m.name !== 'Glass') stoneRelief(m); // sandstone walls and dressings
       track?.(m);
       env?.register(m, { k: name === 'riverside' && m.name === 'Glass' ? 1.2 : 0.85, metal: m.metalness });
     }

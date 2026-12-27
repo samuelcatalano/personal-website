@@ -16,6 +16,8 @@ css/style.css              layout, day/night tokens, responsive panel and WebGL 
 js/content.js              sections, stops, localized copy, articles, repos, stack and external links
 js/main.js                 panel boot, stop-sized scroll track, WebGL detection, lazy world import and wiring
 js/ui.js                   HTML panel rendering, section navigation, language/theme preferences and announcements
+js/opening.js              the opening film after boarding: preload, playback, fallbacks, and the framing that lets the live city take over
+tools/opening/clock/       renders that film out of the live city (dev-only): timeline, scene, compositor and the one command that runs them
 js/sound.js                intro bell and door hiss: a facade over the audio engine's direct output
 js/audio/engine.js         one AudioContext: buses -> outside low-pass -> mix (Sound toggle) -> compressor -> master
 js/audio/state.js          pure mix: scene facts in, voice gains / cutoffs / event rates out (node-tested)
@@ -50,7 +52,7 @@ tests/*.browser.py         browser checks for scene, landmarks, vehicles, people
 - `scroll.js` exports `progressFromScroll(scrollY, scrollHeight, viewport)`, `nearestStop(progress, count)`, `routeT(progress, count)`, `scrollYForStop(index, count, scrollHeight, viewport)` and `watchScroll(callback)`. The callback receives progress only.
 - `initUI({ onGoto, onTheme })` renders the current panel and returns `{ theme, setActive(index) }`. Language and theme preferences use guarded `localStorage` access. Keyboard `j`/`k`, buttons and section links navigate by stop index.
 - Sound uses native Web Audio without dependencies: synthesized voices plus a local CC0 Wembley crowd loop (source and edits in `ASSET_SOURCES.md`) and is on by default. The `[data-sound]` button toggles it; the choice is stored as `localStorage.sound` (`on`/`off`, guarded), and a saved `off` wins over the default. The audio starts on the first click or key press of the visit, since browsers block audio before a gesture. `setEnabled(v)` (engine) fades the mix; `createSound({ stops, marks, progress, night, world })` (driver) returns `{ tick(), shutter(), state, live }`. The driver only reads: scroll progress, the theme, its own `createMood(stops)` instance and the world's `flash` getter (thunder) and `samuelGreeting` cue (spoken wave). `audioState(input)` in `js/audio/state.js` is the single place levels are set; `VOICE_CAP` bounds one-shot voices per family. The intro's `ding()`/`hiss()` bypass the toggle and the compressor, as before.
-- `createWorld(canvas, stops, { reducedMotion, onProgress })` asynchronously returns `{ setProgress(p), jump(p), setTheme(name), dispose() }`. `onProgress` receives current animated progress. `dispose()` cancels the frame, removes resize/visibility listeners, disconnects the resize observer and disposes the renderer.
+- `createWorld(canvas, stops, { reducedMotion, onProgress })` asynchronously returns `{ setProgress(p), jump(p), setTheme(name), film(state), dispose() }`. `film('covered' | 'landing' | null)` puts the camera in the opening film's framing while the film covers the city, and eases it back beside the panel. `onProgress` receives current animated progress. `dispose()` cancels the frame, removes resize/visibility listeners, disconnects the resize observer and disposes the renderer.
 
 ## Scene and rendering
 

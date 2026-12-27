@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { REALISM } from './textures.js';
+import { fxOn } from './fx.js';
 
 // Two lamp families sharing two materials (metal + glowing glass), one InstancedMesh per family per material.
 // uk: black cast-iron post (fluted base, tapered shaft, collar) with an octagonal tapered lantern, ~4 m.
@@ -37,7 +39,8 @@ export function buildLamps(spots) {
   const group = new THREE.Group(), o = new THREE.Object3D(); group.name = 'street-lamps';
   const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.55 });
   const glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, emissive: '#000000' });
-  glass.userData.glow = true; glass.userData.glowK = 1.6; glass.userData.glowColor = new THREE.Color('#ffd28a');
+  glass.userData.glow = true; glass.userData.glowK = REALISM && fxOn('hdr') ? 8 : 1.6; // HDR: far above display white, see post.js
+  glass.userData.glowColor = new THREE.Color('#ffd28a');
   const geoms = [];
   for (const [style, make] of [['uk', ukParts], ['br', brParts]]) {
     const list = spots.filter((s) => s[3] === style);

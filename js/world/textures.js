@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { streetEnvironment } from './streetscape-state.js';
-import { makePavingPixels, PAVING_LAYERS, PAVING_SIZE, PAVING_SLOPE, PAVING_TEXELS } from './paving-pixels.js';
+import { makePavingPixels, ASHLAR, PAVING_LAYERS, PAVING_SIZE, PAVING_SLOPE, PAVING_TEXELS } from './paving-pixels.js';
+import { fxOn } from './fx.js';
 let noise;
 function noiseTexture() {
   if (noise) return noise;
@@ -59,8 +60,29 @@ function pavingTexture() {
   pavingPixels = null;
   return Object.assign(paving, { name: 'paving-pbr', wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 16, needsUpdate: true });
 }
+// Coursed stone on the upright faces of a material that has no relief of its own (authored landmarks). World space, so it needs no UVs.
+export function stoneRelief(material) {
+  if (!REALISM || !fxOn('ashlar')) return material;
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  material.onBeforeCompile = function (shader, renderer) {
+    before.call(this, shader, renderer);
+    shader.uniforms.uPaving = { value: pavingTexture() };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vStoneP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvStoneP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vStoneP; uniform highp sampler2DArray uPaving;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+vec3 stoneN = abs(inverseTransformDirection(normalize(vNormal), viewMatrix)); float stoneWall = 1.0 - smoothstep(0.35, 0.5, stoneN.y);
+vec4 stone = texture(uPaving, vec3((stoneN.x > stoneN.z ? vStoneP.zy : vStoneP.xy) / ${PAVING_SIZE.toFixed(1)}, ${ASHLAR.toFixed(1)}));
+diffuseColor.rgb *= mix(1.0, stone.a * ${(1.25 / 0.925).toFixed(4)}, stoneWall); // same average brightness`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+vec2 stoneSlope = (stone.rg * 255.0 - 128.0) / 127.0 * ${PAVING_SLOPE.toFixed(3)} * stoneWall;
+normal = normalize(normal - (viewMatrix * vec4(stoneN.x > stoneN.z ? vec3(0.0, stoneSlope.y, stoneSlope.x) : vec3(stoneSlope, 0.0), 0.0)).xyz);`);
+  };
+  material.customProgramCacheKey = () => key + '|ashlar-1';
+  return material;
+}
 const EDGE_W = 0.035, EDGE_DARK = 0.02, EDGE_HI = 0.015, EDGE_MIN = 0.1, EDGE_FULL = 0.4; // metres / fractions; effect fades in for faces EDGE_MIN..EDGE_FULL m
 // Triplanar, world space: 1 tile = 1 m
+const STONE = new Set([P.stone, P.taupe, P.concrete, P.tileCream, P.tileWarm, P.tileStone]); // squares, quays, steps and planters: slabs on top, coursed blocks on the sides
 const GRASS = new Set([P.grass, P.patch, P.hill]); // hill: the second park-lawn green (parks.js)
 export const surfaceNoiseTexture = noiseTexture;
 // Shared GLSL. GROUND_BOUNCE: warm paving albedo (~.46/.40/.32) x 0.2, the cheap indirect term (no probes, no lights): sun colour x this x (.5 - .5 n.y).
@@ -77,10 +99,11 @@ float groundMacro(vec2 xz){ return groundMacroNoise(xz / 90.0 + 3.1) * .65 + gro
 export function blockMaterial(color, { glow = false, k = 2.2 } = {}) {
   const mat = new THREE.MeshStandardMaterial({ color, map: GRASS.has(color)?turfTexture():noiseTexture(), roughness: 0.9, metalness: 0 });
   const kind = GRASS.has(color) ? 1 : color === P.road ? 2 : [P.pave, P.paverWarm].includes(color) ? 3 : 0; // world-space tint noise
+  const walls = REALISM && !glow && STONE.has(color) && fxOn('ashlar'), paved = REALISM && kind === 3 || walls;
   mat.userData.glow = glow;
   if (kind === 2) { mat.userData.glow = true; mat.userData.glowColor = new THREE.Color('#151412'); mat.userData.glowK = 1; } // ponytail: neutral-warm flat night lift (no blue cast) on asphalt (sky.update drives emissive); no per-lamp light
   mat.userData.glowK = k; // night emissive multiplier, see sky.update
-  mat.customProgramCacheKey = () => 'block-streetscape-1' + (REALISM ? '-macro-bounce-1' : '') + glow + kind + (kind===1?'-botanical-turf-2':'') + (kind === 3 && REALISM ? '-paving-pbr-1' : ''); // glow/non-glow differ by define only
+  mat.customProgramCacheKey = () => 'block-streetscape-1' + (REALISM ? '-macro-bounce-1' : '') + glow + kind + (kind===1?'-botanical-turf-2':'') + (paved ? '-paving-pbr-2' + walls : ''); // glow/non-glow differ by define only
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uStreetRegions = streetEnvironment.regions;
     const common = '#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying vec3 vLP; varying vec3 vLN; varying vec3 vSc; varying float vH;';
@@ -119,19 +142,23 @@ vLP = position; vLN = normal; vSc = vec3(length(bm[0].xyz), length(bm[1].xyz), l
       sh.uniforms.uRoadRealism = mat.userData.uRoadRealism = { value: 1 };
       sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n#if defined(GROUND) && GROUND == 2\nroughnessFactor = clamp(roughnessFactor * (1.0 + uRoadRealism * 0.22 * (roadNoise(vWP.xz / 9.0) - 0.5)), 0.5, 1.0);\n#endif');
     }
-    if (kind === 3 && REALISM) { // uPavingPbr 0 restores the previous paving (A/B switch). World space only: stacked coplanar boxes must agree on every pixel.
+    if (paved) { // uPavingPbr 0 restores the previous paving (A/B switch). World space only: stacked coplanar boxes must agree on every pixel.
       sh.uniforms.uPavingPbr = mat.userData.uPavingPbr = { value: 1 };
       sh.uniforms.uPaving = { value: pavingTexture() };
-      sh.fragmentShader = '#define PAVING_PBR\n' + sh.fragmentShader
+      sh.fragmentShader = '#define PAVING_PBR\n' + (walls ? '#define STONE_WALLS\n' : '') + sh.fragmentShader
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, paver.b, pbr);')
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 vec2 paverSlope = (paver.rg * 255.0 - 128.0) / 127.0 * ${PAVING_SLOPE.toFixed(3)} * pbr;
-normal = normalize(normal + (viewMatrix * vec4(-paverSlope.x, 0.0, -paverSlope.y, 0.0)).xyz);`);
+vec3 paverTilt = vec3(paverSlope.x, 0.0, paverSlope.y);
+#ifdef STONE_WALLS
+if (an.y < 0.5) paverTilt = an.x > an.z ? vec3(0.0, paverSlope.y, paverSlope.x) : vec3(paverSlope, 0.0);
+#endif
+normal = normalize(normal - (viewMatrix * vec4(paverTilt, 0.0)).xyz);`);
     }
     if (glow) sh.fragmentShader = '#define STAGGER\n' + sh.fragmentShader;
     if (!glow) sh.fragmentShader = '#define VOXEL_EDGE\n' + sh.fragmentShader;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', common + '\nuniform vec3 uStreetRegions;' + (kind && REALISM ? GROUND_MACRO : '') + lawnNoise + roadPatchGlsl + (kind === 2 ? '\nuniform float uRoadRealism;' : '') + (kind === 3 && REALISM ? '\nuniform float uPavingPbr;\nuniform highp sampler2DArray uPaving;' : ''))
+      .replace('#include <common>', common + '\nuniform vec3 uStreetRegions;' + (kind && REALISM ? GROUND_MACRO : '') + lawnNoise + roadPatchGlsl + (kind === 2 ? '\nuniform float uRoadRealism;' : '') + (paved ? '\nuniform float uPavingPbr;\nuniform highp sampler2DArray uPaving;' : ''))
       .replace('#include <opaque_fragment>', `#if NUM_DIR_LIGHTS > 0 && defined(REALISM)
 outgoingLight += diffuseColor.rgb * directionalLights[0].color * ${GROUND_BOUNCE} * (0.5 - 0.5 * vWN.y); // warm ground bounce on side and under faces
 #endif
@@ -149,7 +176,11 @@ diffuseColor *= mix(texture2D(map, tuv), texture2D(map, mat2(.8, -.6, .6, .8) * 
 #elif defined(PAVING_PBR)
 float pbr = uPavingPbr * step(0.9, vWN.y);
 float paverRegion = vWP.x < uStreetRegions.x ? 0.0 : vWP.x > uStreetRegions.y && vWP.x < uStreetRegions.z ? 2.0 : 1.0;
-vec4 paver = texture(uPaving, vec3(vWP.xz / ${PAVING_SIZE.toFixed(1)}, paverRegion));
+vec2 paverAt = vWP.xz;
+#ifdef STONE_WALLS
+if (an.y < 0.5) { pbr = uPavingPbr; paverRegion = ${ASHLAR.toFixed(1)}; paverAt = tuv; } // upright faces
+#endif
+vec4 paver = texture(uPaving, vec3(paverAt / ${PAVING_SIZE.toFixed(1)}, paverRegion));
 diffuseColor.rgb *= mix(texture2D(map, tuv).rgb, vec3(paver.a * 1.25), pbr);
 #else
 diffuseColor *= texture2D(map, tuv);
