@@ -1,5 +1,11 @@
 # Rendering budget
 
+## Paving PBR set — 2026-12-27
+
+Pavements and plazas (`P.pave`, `P.paverWarm`) read slope, roughness and albedo from one RGBA texture array: three regional layers, 1024 px over 14.4 m, about 17 MB of texture memory with mipmaps (calculated, not measured). `paving-pixels.js` generates the pixels in `paving.worker.js`, beside the facade atlas, so nothing is downloaded and the scene does not wait longer (340 ms against 1,387 ms for the atlas in one run). Sampling is in world space, so stacked coplanar boxes agree. Desktop only; asphalt is unchanged. `uPavingPbr` 0 restores the previous paving.
+
+At stop 9, uncapped at 1440x900, median frame time was 20.0–22.6 ms on and 20.1–23.6 ms off: no detected cost. A 3 mm camera shift showed no added shimmer, but that check ran before the joints were strengthened and was not repeated. Rain was not checked.
+
 ## Everyday rain cost — 2026-11-16
 
 Rain retains one draw and its 1,080/450/210 ribbon tier maxima. Four nearby kerb segments add bounded arithmetic to exposed wet-ground shaders; impacts reuse existing surfaces. No new texture, render pass or dependency. Browser shader/HDR checks pass; no full-scene frame-time or physical-VRAM measurement was made. [Implementation, validation and limits](../plans/2026-11-16-discreet-rain.md).

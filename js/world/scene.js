@@ -15,7 +15,7 @@ import { buildPhoneBoxes, kioskSpots } from './phone.js';
 import { buildLampPosts, lampSpots } from './street-lamp.js';
 import { placeStreetProps, buildStreetProps } from './street-props.js';
 import { buildBackdrop, hazeTone, capRise } from './backdrop.js';
-import { REALISM } from './textures.js';
+import { REALISM, preparePaving } from './textures.js';
 import { createSkyline } from './skyline.js';
 import { buildLandmarks } from './landmarks.js';
 import { initGlbLoader } from './glb-loader.js';
@@ -123,7 +123,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); document.body.classList.add('no-webgl'); });
   Object.assign(renderer, { toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: EXPOSURE, outputColorSpace: THREE.SRGBColorSpace });
   initGlbLoader(renderer);
-  await prepareArchitectureMaterials();
+  await Promise.all([prepareArchitectureMaterials(), preparePaving()]);
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   // The identity root must not force frozen descendants to multiply world matrices every frame.

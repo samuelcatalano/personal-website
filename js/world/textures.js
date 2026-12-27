@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { streetEnvironment } from './streetscape-state.js';
+import { makePavingPixels, PAVING_LAYERS, PAVING_SIZE, PAVING_SLOPE, PAVING_TEXELS } from './paving-pixels.js';
 let noise;
 function noiseTexture() {
   if (noise) return noise;
@@ -36,6 +37,28 @@ function turfTexture() {
   turf=new THREE.CanvasTexture(canvas);turf.wrapS=turf.wrapT=THREE.RepeatWrapping;
   turf.colorSpace=THREE.SRGBColorSpace;turf.anisotropy=16;return turf;
 }
+let paving, pavingPixels, pavingPreparation;
+// The pixels take about 0.3 s: build them in a worker beside the facade atlas. If it fails, pavingTexture() builds them here.
+export function preparePaving() {
+  return pavingPreparation ??= !REALISM ? Promise.resolve() : new Promise((resolve) => {
+    let worker;
+    const finish = (event) => { clearTimeout(timeout); worker?.terminate(); pavingPixels = event?.data; resolve(); };
+    const timeout = setTimeout(finish, 5000);
+    try {
+      worker = new Worker(new URL('./paving.worker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = finish;
+      worker.onerror = (event) => { event.preventDefault(); finish(); };
+      worker.onmessageerror = () => finish();
+    } catch { finish(); }
+  });
+}
+// Paving PBR set (paving-pixels.js): one array layer per region. Linear data, mipmapped, so slab glints fade instead of shimmering.
+function pavingTexture() {
+  if (paving) return paving;
+  paving = new THREE.DataArrayTexture(pavingPixels ?? makePavingPixels(), PAVING_TEXELS, PAVING_TEXELS, PAVING_LAYERS.length);
+  pavingPixels = null;
+  return Object.assign(paving, { name: 'paving-pbr', wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 16, needsUpdate: true });
+}
 const EDGE_W = 0.035, EDGE_DARK = 0.02, EDGE_HI = 0.015, EDGE_MIN = 0.1, EDGE_FULL = 0.4; // metres / fractions; effect fades in for faces EDGE_MIN..EDGE_FULL m
 // Triplanar, world space: 1 tile = 1 m
 const GRASS = new Set([P.grass, P.patch, P.hill]); // hill: the second park-lawn green (parks.js)
@@ -57,7 +80,7 @@ export function blockMaterial(color, { glow = false, k = 2.2 } = {}) {
   mat.userData.glow = glow;
   if (kind === 2) { mat.userData.glow = true; mat.userData.glowColor = new THREE.Color('#151412'); mat.userData.glowK = 1; } // ponytail: neutral-warm flat night lift (no blue cast) on asphalt (sky.update drives emissive); no per-lamp light
   mat.userData.glowK = k; // night emissive multiplier, see sky.update
-  mat.customProgramCacheKey = () => 'block-streetscape-1' + (REALISM ? '-macro-bounce-1' : '') + glow + kind + (kind===1?'-botanical-turf-2':''); // glow/non-glow differ by define only
+  mat.customProgramCacheKey = () => 'block-streetscape-1' + (REALISM ? '-macro-bounce-1' : '') + glow + kind + (kind===1?'-botanical-turf-2':'') + (kind === 3 && REALISM ? '-paving-pbr-1' : ''); // glow/non-glow differ by define only
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uStreetRegions = streetEnvironment.regions;
     const common = '#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying vec3 vLP; varying vec3 vLN; varying vec3 vSc; varying float vH;';
@@ -96,10 +119,19 @@ vLP = position; vLN = normal; vSc = vec3(length(bm[0].xyz), length(bm[1].xyz), l
       sh.uniforms.uRoadRealism = mat.userData.uRoadRealism = { value: 1 };
       sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n#if defined(GROUND) && GROUND == 2\nroughnessFactor = clamp(roughnessFactor * (1.0 + uRoadRealism * 0.22 * (roadNoise(vWP.xz / 9.0) - 0.5)), 0.5, 1.0);\n#endif');
     }
+    if (kind === 3 && REALISM) { // uPavingPbr 0 restores the previous paving (A/B switch). World space only: stacked coplanar boxes must agree on every pixel.
+      sh.uniforms.uPavingPbr = mat.userData.uPavingPbr = { value: 1 };
+      sh.uniforms.uPaving = { value: pavingTexture() };
+      sh.fragmentShader = '#define PAVING_PBR\n' + sh.fragmentShader
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, paver.b, pbr);')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+vec2 paverSlope = (paver.rg * 255.0 - 128.0) / 127.0 * ${PAVING_SLOPE.toFixed(3)} * pbr;
+normal = normalize(normal + (viewMatrix * vec4(-paverSlope.x, 0.0, -paverSlope.y, 0.0)).xyz);`);
+    }
     if (glow) sh.fragmentShader = '#define STAGGER\n' + sh.fragmentShader;
     if (!glow) sh.fragmentShader = '#define VOXEL_EDGE\n' + sh.fragmentShader;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', common + '\nuniform vec3 uStreetRegions;' + (kind && REALISM ? GROUND_MACRO : '') + lawnNoise + roadPatchGlsl + (kind === 2 ? '\nuniform float uRoadRealism;' : ''))
+      .replace('#include <common>', common + '\nuniform vec3 uStreetRegions;' + (kind && REALISM ? GROUND_MACRO : '') + lawnNoise + roadPatchGlsl + (kind === 2 ? '\nuniform float uRoadRealism;' : '') + (kind === 3 && REALISM ? '\nuniform float uPavingPbr;\nuniform highp sampler2DArray uPaving;' : ''))
       .replace('#include <opaque_fragment>', `#if NUM_DIR_LIGHTS > 0 && defined(REALISM)
 outgoingLight += diffuseColor.rgb * directionalLights[0].color * ${GROUND_BOUNCE} * (0.5 - 0.5 * vWN.y); // warm ground bounce on side and under faces
 #endif
@@ -114,6 +146,11 @@ vec2 tuv = an.x > an.y && an.x > an.z ? vWP.zy : (an.y > an.z ? vWP.xz : vWP.xy)
 #if defined(GROUND) && GROUND == 1
 // two rotated scales of the 1 m turf tile: its repeat no longer prints a grid across a lawn
 diffuseColor *= mix(texture2D(map, tuv), texture2D(map, mat2(.8, -.6, .6, .8) * tuv * .43 + .37), .5) * 1.06;
+#elif defined(PAVING_PBR)
+float pbr = uPavingPbr * step(0.9, vWN.y);
+float paverRegion = vWP.x < uStreetRegions.x ? 0.0 : vWP.x > uStreetRegions.y && vWP.x < uStreetRegions.z ? 2.0 : 1.0;
+vec4 paver = texture(uPaving, vec3(vWP.xz / ${PAVING_SIZE.toFixed(1)}, paverRegion));
+diffuseColor.rgb *= mix(texture2D(map, tuv).rgb, vec3(paver.a * 1.25), pbr);
 #else
 diffuseColor *= texture2D(map, tuv);
 #endif
@@ -159,10 +196,15 @@ diffuseColor *= texture2D(map, tuv);
   #endif
   #else
   diffuseColor.rgb *= 1.0 + 0.10 * n;
+  #ifdef PAVING_PBR
+  float oldPaving = 1.0 - pbr; // the drawn joints and slab tones below belong to each box; the maps replace them
+  #else
+  const float oldPaving = 1.0;
+  #endif
   if (vWN.y > 0.9) { // ponytail: faint 2.4 m slab joints on upward pavement; the street block below keeps its finer pattern
     vec2 jd = min(fract(vWP.xz / 2.4), 1.0 - fract(vWP.xz / 2.4)) * 2.4;
     vec2 jaa = max(fwidth(vWP.xz), vec2(0.001));
-    diffuseColor.rgb *= 1.0 - 0.07 * (1.0 - smoothstep(0.01, 0.01 + max(jaa.x, jaa.y), min(jd.x, jd.y)));
+    diffuseColor.rgb *= 1.0 - 0.07 * oldPaving * (1.0 - smoothstep(0.01, 0.01 + max(jaa.x, jaa.y), min(jd.x, jd.y)));
   }
   if (vWN.y > 0.9 && vWP.y < 0.4) {
     float uk = smoothstep(uStreetRegions.x - 18.0, uStreetRegions.x + 18.0, vWP.x);
@@ -184,7 +226,7 @@ diffuseColor *= texture2D(map, tuv);
     float mosaic = mod(floor(metric.x / 0.24) + floor(metric.y / 0.24), 2.0);
     vec3 regionTint = mix(vec3(1.02, 1.0, 0.97), vec3(0.97, 0.99, 1.03), uk);
     regionTint = mix(regionTint, vec3(0.92, 0.96, 1.0), scot);
-    diffuseColor.rgb *= regionTint * (1.0 + detail * ((slab - 0.5) * 0.035 - seam * 0.12
+    diffuseColor.rgb *= regionTint * (1.0 + detail * (oldPaving * ((slab - 0.5) * 0.035 - seam * 0.12)
       - band * (0.035 + (1.0 - uk) * mosaic * 0.08) - dirt * 0.07));
   }
   #endif
