@@ -96,6 +96,7 @@ export const credits = [
   { name: 'Volkswagen T-Cross 2021', author: 'Ddiaz Design', url: 'https://sketchfab.com/ddiaz-design', lic: NCSA },
   { name: 'Nissan Qashqai 2018', author: 'Ddiaz Design', url: 'https://sketchfab.com/ddiaz-design', lic: NCSA },
   { name: 'Land Rover Range Rover Supercharged 2008', author: 'Ddiaz Design', url: 'https://sketchfab.com/ddiaz-design', lic: NCSA },
+  { name: 'Rocketbox avatars and motion capture', author: 'Microsoft', url: 'https://github.com/microsoft/Microsoft-Rocketbox', lic: ['MIT', 'https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md'] },
   { name: 'Realistic Tree', author: 'Daniel', url: 'https://sketchfab.com/danielpetrov', lic: BY },
 ];
 export const stack = stackGroups.flatMap(g => g.items);

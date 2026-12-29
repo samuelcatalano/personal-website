@@ -1,10 +1,26 @@
 # Rendering budget
 
+## Pedestrians on captured motion — 2026-12-29
+
+Approved by the owner. Desktop only; phones keep `npc3d.js`. A/B switches: `?fx=-people` (the earlier walkers), `-scenes` (nobody sits, waits or talks), `-samuelmotion` (the closing character as before).
+
+- **People and motion:** 36 people and 49 clips from Microsoft Rocketbox (MIT, `ASSET_SOURCES.md`). Clips play on the skeleton they were captured for, so nothing is retargeted. The files hang the thighs from the spine and the clavicles from the neck; the motion was made with the thighs on the pelvis and the clavicles on the chest, and only those parents keep every bone length constant.
+- **Drawing:** one instanced mesh per person model and detail level, all with one material and one shadow material. Poses are solved in typed arrays (`crowd-rig.js`: 33 bones, six of them spread the roll of arms and thighs, four close the hands) and reach the shader in one texture, a row per body. Everybody on screen has the full rig, a cast shadow and a shadow under each shoe; before, 24 of 200 had posture, 8 had planted feet and 16 cast a shadow.
+- **Detail levels:** the full mesh (6,400 to 9,800 triangles) from 80 pixels of height, 2,400 triangles below it, about two per pixel.
+- **Clothes:** photographs in one ETC1S texture array, 768 x 1152 per person, about 42 MB of GPU memory (calculated). Alpha marks the main cloth, which the shader dyes by lightness; prints and buttons keep their colour.
+- **Skin:** the photographs were painted for lighting without gamma, so in linear light faces came out orange: red over blue is 4.3 in the median face, and 2.4 and 2.95 in the light and dark skin patches of a ColorChecker. The shader takes everything but cloth 30% towards grey, which gives 2.6 and 2.94. The light thrown back by the paving falls to 45% for somebody in the shade.
+- **Pace:** 1.3 times the earlier speed on desktop (0.94 to 1.07 m/s for adults). The simulator had no overlap and the same 0.62 m minimum gap at 1.0, 1.3 and 1.5, but at 1.5 people stood still half as often again.
+- **Download:** 9.5 MB against 10.3 MB.
+
+Measured on an M3 Max, headless, uncapped, 1440x900, ratio 1.5, clear weather, one run each, average over 6 s: stop 9 took 16.6 ms a frame against 20.3 ms, stop 12 took 32.3 against 34.7. Script time of `u:actors` 3.7 and 3.6 ms against 5.0 and 5.3; draw calls 1,108 and 1,654 against 1,196 and 1,828, with 226 more people in the city. Time to a ready city 7.7 s against 7.8. Those times are from before the last edits to skin colour and arm layers and were not taken again. In the live city (`tests/crowd3d.browser.py`, five runs) the planted shoe moves at 0.07 to 0.10 m/s in the median and 0.40 to 0.57 at the 90th percentile, against about 1 m/s of walking. No limb snaps: the fastest bone, a toe leaving the ground, turned at 1,284 degrees a second; before arm layers faded, a seated talker's hand jumped 142 degrees in one frame. Not measured: other machines, Safari, Firefox.
+
+The sunrise hour of the opening film was rendered again the same day: São Paulo on the wheel and the way down to the street show these pedestrians and the grown trees described below. The other four hours, and the three pictures of the live clock, still show the city of 2026-12-27, before its trees grew.
+
 ## Scale, night light and sky — 2026-12-29
 
 Approved by the owner. Desktop only; phones are unchanged. No new asset, module or pass. Each part has an A/B switch: `?fx=-trees`, `-lamplight`, `-ghosts`, `-raymask`, `-quay`, `-fringe`, `-framing`, `-keylight`.
 
-- **Trees (`growTrees` in `trees.js`):** trees beyond the road grow to at most 9 m (they were 3 to 5 m). The near side stays small so no crown covers the bus, and so does the ground before Sé, MASP, Copan, City Chambers, the Wellington statue and Wembley. The street planner still reads the original placements. Trees within 62 m of stop 0 also stay small, because the opening film ends on that picture; to grow them, render the film again (`tools/opening/clock/render.py --hours sunrise`).
+- **Trees (`growTrees` in `trees.js`):** trees beyond the road grow to at most 9 m (they were 3 to 5 m). The near side stays small so no crown covers the bus, and so does the ground before Sé, MASP, Copan, City Chambers, the Wellington statue and Wembley. The street planner still reads the original placements. Trees within 62 m of stop 0 also stay small, because the opening film ends on that picture; to grow them, render the film again (`tools/opening/clock/render.py`, the two steps for one hour).
 - **Lamplight (`lamp-field.js`):** warm and strongest near the lantern, on facades, vehicle paint and crowns. The night fill came down from 0.74 to 0.63. Zero while the lights are off.
 - **Sky (`skyline.js`):** by day the far towers are drawn before the clouds with a minimum blend, so clouds pass in front of them. Night keeps the solid masses, which fade in as they take over.
 - **Sun rays (`post.js`):** only sky pixels emit. Stop 5 keeps its rays (5.8% to 5.7% of pixels); at stop 9 they came only from bright surfaces and are gone.

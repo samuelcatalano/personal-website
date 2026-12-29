@@ -68,8 +68,11 @@ function loopAt(p, s) {
   return { x, z, fx: fx * dir, fz: fz * dir, curvature: bending && r > 0 ? 1 / r : 0 };
 }
 
-export function createPeople({ curve, pts, stops, obstacles = [], space = null, reducedMotion = false }) {
-  const plan = crowdPlan(stops, pts, SEED, 1000, { swap: SWAP_GAP && curve.getPointAt && curve.getTangentAt ? swapTunnelFrame(curve, stops) : undefined }), N = plan.length; // the plaza walkers circulate round the plaza's true centre
+export function createPeople({ curve, pts, stops, obstacles = [], space = null, reducedMotion = false, pace = 1, extras = [] }) { // pace: everybody's speed; extras: standing and seated people (crowd-scenes.js)
+  const plan = crowdPlan(stops, pts, SEED, 1000, { swap: SWAP_GAP && curve.getPointAt && curve.getTangentAt ? swapTunnelFrame(curve, stops) : undefined }); // the plaza walkers circulate round the plaza's true centre
+  if (pace !== 1) for (const person of plan) person.look.speed *= pace;
+  plan.push(...extras);
+  const N = plan.length;
   // Arc-length table of the route (curve parameter is per stop, so speed would vary): positions + normals every ~1 m.
   const fine = Array.from({ length: 4001 }, (_, k) => curve.getPoint(k / 4000)), cum = [0];
   for (let k = 1; k < fine.length; k++) cum.push(cum[k - 1] + fine[k].distanceTo(fine[k - 1]));
@@ -360,7 +363,7 @@ export function createPeople({ curve, pts, stops, obstacles = [], space = null, 
   const step = 1 / 30, renderRoute = { x: new Float32Array(N), z: new Float32Array(N), fx, fz };
   let remainder = 0, initialized = false;
   return {
-    count: N, behavior: st, route: { x: px, z: pz, fx, fz }, walkPace, visible,
+    count: N, plan, behavior: st, route: { x: px, z: pz, fx, fz }, walkPace, visible,
     advance(dt, cam, hero) {
       if (!initialized) {
         this.update(0, cam, hero);

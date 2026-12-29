@@ -53,6 +53,8 @@ import { parkingBays } from './bays.js';
 import { createPeople } from './people.js';
 import { createLeafLitter } from './leaf-litter.js';
 import { createNpc3d } from './npc3d.js';
+import { createCrowd3d } from './crowd3d.js';
+import { benchSeats, propSeats, sceneObstacles, stageScenes } from './crowd-scenes.js';
 import { buildFigure } from './figure.js';
 import { createLandmarkPicker } from './landmark-pick.js';
 import { createLandmarkLight } from './landmark-light.js';
@@ -355,7 +357,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const front = (name, reach) => { const b = new THREE.Box3().setFromObject(details.getObjectByName(name + '-geometry') ?? new THREE.Object3D()); return { x0: b.min.x - 4, x1: b.max.x + 4, z0: b.max.z - 2, z1: b.max.z + reach }; };
   const grownTrees = REALISM && fxOn('trees') ? growTrees(treePlacements, curve, [...architecturePlots, ...buildingPlots, ...backgroundPlots], [
     ...['se', 'masp', 'copan', 'chambers', 'wellington'].map((name) => front(name, 18)), front('wembley', 40), // the ground before a landmark, as the visitor sees it
-    { x0: pts[0].x - 62, x1: pts[0].x + 62, z0: -1e3, z1: 1e3 }, // the opening film ends on this very picture: grow these too once it is rendered again (tools/opening/clock/render.py --hours sunrise)
+    { x0: pts[0].x - 62, x1: pts[0].x + 62, z0: -1e3, z1: 1e3 }, // the opening film ends on this very picture, with these trees: to grow them, render its sunrise again (tools/opening/clock/render.py)
   ]) : treePlacements;
   const [forest, ...streetAssembly] = await Promise.allSettled([
     createTrees(grownTrees, treeRegion(stops, pts)), buildPhoneBoxes(), buildLampPosts(), buildStreetProps(streetProps),
@@ -438,13 +440,29 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     fallback: pedestrianCorridors,
     lawns: list.filter(b => [P.grass,P.patch,P.hill,P.dirt].includes(b.color)),
   };
+  const lifelike = REALISM && fxOn('people'); // crowd3d.js; phones keep the earlier walkers and their pace
+  const lookTargets = details.children.filter((o) => o.name.endsWith('-geometry')), standing = [];
+  if (lifelike && fxOn('scenes')) { // people on benches, at cafés, at bus shelters, talking and taking pictures: chosen on the free ground, then kept clear by the walkers
+    const free = createPedestrianSpace(pedestrianSpaceInputs), plaza = heroRealm?.position.x ?? 0;
+    const seats = [...benchSeats(list), ...propSeats(streetProps), ...(heroRealm?.userData.seats ?? []).map((seat) => ({ ...seat, x: seat.x + plaza, y: .084 }))];
+    const sights = lookTargets.map((o) => new THREE.Box3().setFromObject(o)).filter((b) => !b.isEmpty()).map((b) => ({ x: (b.min.x + b.max.x) / 2, z: b.max.z, r: Math.min(14, (b.max.x - b.min.x) / 2) }));
+    const drive = [], roads = urbanRoadRects.filter((r) => r.kind === 'road' || r.kind === 'carriageway'); // asphalt is walkable ground to the walkers (crossings); nobody stands about on it
+    for (let d = 0; d <= arc.L; d += 2) drive.push(arc.sample(d).p);
+    const offRoad = (x, z) => drive.every((p) => Math.hypot(p.x - x, p.z - z) > ROAD.padIn + .4) && !roads.some((r) => Math.abs(x - r.x) < r.w / 2 + .3 && Math.abs(z - r.z) < r.d / 2 + .3);
+    standing.push(...stageScenes({ seats, sights, squares: walkPaths(stops, pts).filter((p) => p.rect).map((p) => ({ ...p.rect, y: p.y })), allows: (x, z, r) => free.allows(x, z, r) && offRoad(x, z) }));
+    pedestrianSpaceInputs.circles.push(...sceneObstacles(standing));
+  }
   const pedestrianSpace = createPedestrianSpace(pedestrianSpaceInputs);
-  const people = createPeople({ curve, pts, stops, obstacles: kioskClearance, space: pedestrianSpace, reducedMotion });
+  const people = createPeople({ curve, pts, stops, obstacles: kioskClearance, space: pedestrianSpace, reducedMotion, extras: standing, pace: lifelike ? 1.3 : 1 });
   if (qa) globalThis.__qaPedestrians = { people, space: pedestrianSpace, inputs: pedestrianSpaceInputs };
   const pavementHeight = createPavementHeight(pavement);
   const litter = REALISM && fxOn('leaves') ? createLeafLitter(grownTrees, createPavementHeight([...pavement, ...pedestrianSpaceInputs.lawns]), treeRegion(stops, pts)) : null;
   if (litter) { scene.add(litter); freezeStatic(litter); }
-  const units = [await createNpc3d(scene, { people, pts, stops, pavementHeight, lookTargets: details.children.filter(o=>o.name.endsWith('-geometry')) })]; // finish startup NPCs before the bulk fleet can occupy the download queue
+  const walkers = { people, pts, stops, pavementHeight, lookTargets };
+  // Desktop: photographed people on captured motion. ?fx=-people, or a pack that fails to load: the earlier walkers.
+  const crowd = lifelike ? await createCrowd3d(scene, { ...walkers, reducedMotion, viewHeight: () => renderer.domElement.height,
+    dress: (material) => { if (lampField && fxOn('lamplight')) applyLampField(material, lampField.uniforms); } }).catch((error) => { console.warn('New pedestrians unavailable; keeping the earlier ones', error); return null; }) : null;
+  const units = [crowd ?? await createNpc3d(scene, walkers)]; // finish startup NPCs before the bulk fleet can occupy the download queue
   let disposed = false, raf = 0, landmarksReady = false, startupLandmarksCancelled = false;
   const wetReflectionHidden = [];
   initVehicleEnv(renderer);
@@ -500,7 +518,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const ambient = createAmbient(scene, { curve, pts, stops, reducedMotion, tunnel: routeTunnel, dip: swapTunnel });
   units.push(ambient, createParked(scene, { curve, pts, stops, pilotCrossings }));
   const bridgeCars = createUnderpassTraffic(underpass.passes, { reducedMotion }); scene.add(bridgeCars.group);
-  const figure = buildFigure(wake, { reducedMotion, prepare: (root) => prepareShaders(root).then(() => uploadTextures(root)) });
+  const figure = buildFigure(wake, { reducedMotion, capture: crowd?.pack, prepare: (root) => prepareShaders(root).then(() => uploadTextures(root)) });
   const end = curve.getPointAt(1), endTan = curve.getTangentAt(1), near = new THREE.Vector3(-endTan.z, 0, endTan.x).normalize();
   // ponytail: chosen at load; the phone's panel would cover the desktop corner, so it stays nearer the bus.
   // desktop: the owner's plaza spot, moved along the kerb toward the bus: at 9.66 the push-in of the closing shot cut him in half in full-screen windows (1440x900, 1512x982, 1280x800)
@@ -814,6 +832,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     const mood = moodAt(t, dt), nightTarget = nightGoal.at(mood.dark);
     night = reducedMotion || dt === 0 ? nightTarget : approach(night, nightTarget, dt, 1.4);
     figure.userData.update(dt, camera, night);
+    f.rain = mood.rain;
     for (const u of units) u.update(f); perf?.mark('u:actors');
     streetEnvironment.time.value = clock;
     const exposure = EXPOSURE * (mood.exposure + (NIGHT_GRADE.exposure - mood.exposure) * night); // the city look's exposure by day, the base at night

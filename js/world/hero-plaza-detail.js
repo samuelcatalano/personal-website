@@ -55,7 +55,7 @@ function planting({ box, plant, obstacle, S, tints }) {
   }
 }
 
-function life({ add, box, plant, obstacle, S, tints }) {
+function life({ add, box, plant, obstacle, seat, S, tints }) {
   const wood = tints.wood, iron = tints.iron, cloth = [[.84, .28, .22], [.93, .80, .50], [.30, .52, .62]];
   const table = (x, z, umbrella) => {
     add(new THREE.CylinderGeometry(.4, .4, .04, 14), x, .74, z, S.trim, [.96, .94, .90]);
@@ -63,6 +63,7 @@ function life({ add, box, plant, obstacle, S, tints }) {
     add(new THREE.CylinderGeometry(.22, .24, .03, 12), x, .085, z, S.roof, iron);
     for (const face of [-1, 1]) { // a chair each side of the table, back away from it
       const cz = z + face * .64;
+      seat({ x, z: cz, yaw: face > 0 ? Math.PI : 0, height: .47, length: .4, table: `${x},${z}` });
       box(x, .45, cz, .38, .04, .38, S.trim, wood);
       box(x, .68, cz + face * .17, .38, .34, .03, S.trim, wood);
       for (const dx of [-.15, .15]) for (const dz of [-.15, .15]) box(x + dx, .23, cz + dz, .03, .44, .03, S.roof, iron);

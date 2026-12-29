@@ -8,7 +8,7 @@ import { enrichHeroPlaza } from './hero-plaza-detail.js';
 export const HERO_BOUNDS=Object.freeze({x0:-293,x1:-273,z0:-24,z1:24});
 
 export function createHeroRealm(){
-  const buckets=[[],[],[]],plantParts=[],obstacles=[],group=new THREE.Group();group.name='hero-public-realm';group.position.set(-283,0,0);
+  const buckets=[[],[],[]],plantParts=[],obstacles=[],seats=[],group=new THREE.Group();group.name='hero-public-realm';group.position.set(-283,0,0);
   const stone=[.97,.99,1],edge=[.90,.91,.88],wood=[.40,.22,.095],iron=[.22,.27,.30];
   function add(geometry,x,y,z,surface,tint,bucket=1){
     if(geometry.index){const source=geometry;geometry=source.toNonIndexed();source.dispose();}
@@ -85,6 +85,7 @@ export function createHeroRealm(){
   function bench(x,z,side,yaw=0,L=3){
     const h=L/2;
     seatPad(x,z,yaw,h+.3);
+    seats.push({x,z,yaw:yaw+(side>0?Math.PI:0),height:.54,length:L}); // crowd-scenes.js seats people here
     const start=buckets[1].length;
     for(let i=0;i<5;i++)box(x,.50,z+(i-2)*.10,L,.075,.075,S.trim,wood);
     for(let i=0;i<4;i++)box(x,.74+i*.115,z+side*(.27+i*.012),L,.08,.07,S.trim,wood);
@@ -125,7 +126,7 @@ export function createHeroRealm(){
     plant('shrub',9.15,.38,z,.78,.32,.88);
     obstacle('portal-planter',9.15,z,1.05,1.15);
   }
-  const extra=enrichHeroPlaza({add,box,plant,obstacle,S,tints:{stone,edge,wood,iron}});
+  const extra=enrichHeroPlaza({add,box,plant,obstacle,seat:(s)=>seats.push(s),S,tints:{stone,edge,wood,iron}});
   const materials=preservedSurfaceMaterials();
   buckets.forEach((items,k)=>{
     const geometry=mergeGeometries(items,false);items.forEach(g=>g.dispose());
@@ -138,6 +139,6 @@ export function createHeroRealm(){
   const plantingMaterial=createPlantMaterial(),planting=new THREE.Mesh(plantingGeometry,plantingMaterial);
   planting.name='hero-planting';planting.castShadow=planting.receiveShadow=true;group.add(planting);
   const water=createPlazaWater();group.add(water);
-  let disposed=false;group.userData={obstacles,newLights:0,lampPools:[...[-8.7,8.7].flatMap(x=>[-14,14].map(z=>[-283+x,z,.6])),...extra.pools.map(([x,z,k,y])=>[-283+x,z,k,y])],dispose(){if(disposed)return;disposed=true;group.children.filter(m=>m!==water).forEach(m=>m.geometry.dispose());water.userData.dispose();plantingMaterial.dispose();}};
+  let disposed=false;group.userData={obstacles,seats,newLights:0,lampPools:[...[-8.7,8.7].flatMap(x=>[-14,14].map(z=>[-283+x,z,.6])),...extra.pools.map(([x,z,k,y])=>[-283+x,z,k,y])],dispose(){if(disposed)return;disposed=true;group.children.filter(m=>m!==water).forEach(m=>m.geometry.dispose());water.userData.dispose();plantingMaterial.dispose();}};
   return group;
 }

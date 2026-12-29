@@ -41,7 +41,10 @@ js/world/landmarks.js      London landmarks, Heathrow plane, Glasgow and São Pa
 js/world/glasgow.js        George Square, City Chambers and Duke of Wellington statue with traffic cone
 js/world/saopaulo.js       São Paulo landmarks and Brazil-era skyline
 js/world/{bus,figure}.js   vehicles and closing figure
-js/world/{people,crowd,npc3d}.js deterministic pedestrian plan and movement (people, crowd) and the 3D skinned walkers that draw it (npc3d)
+js/world/{people,crowd}.js deterministic pedestrian plan and movement, drawn or not
+js/world/crowd-*.js, crowd3d.js desktop pedestrians: -scenes (who sits, waits, talks), -life (who each person is), -rig (skeleton maths, no three.js), -pack (file reader), -mesh and -props (drawing), crowd3d (runs them)
+js/world/npc3d.js, npc-*.js the earlier skinned walkers: phones, `?fx=-people`, and the fallback when the desktop pack cannot load
+js/world/figure.js, figure-motion.js the closing character, and captured body language laid over his own clips
 js/world/{phone,houses}.js phone boxes and house geometry helpers
 js/world/{sky,water,ambient,beams,textures,palette,post}.js environment, lighting effects, materials and postprocessing
 tests/*.test.mjs           node:test checks for content, route/camera logic and procedural geometry
@@ -104,6 +107,6 @@ The city includes road and sidewalk surfaces, plaza details, landmarks, bridge/w
 
 The contact UI exposes email, LinkedIn and GitHub only. Do not publish a home address or phone number. The current repository policy in `CLAUDE.md` says any shipped CV must be redacted or omitted.
 
-Public-space pedestrians are 3D skinned walkers (assets/npc/npc_pack.glb) on bidirectional rectangular walks: 600 original pedestrians plus 400 spread over 17 additional corridors at Sé, MASP, the Thames, George Square and Wembley. Per-person insets, starting positions and speeds vary; raised paving sets the foot height. Population stays the same day and night; reduced motion pauses walking.
+Public-space pedestrians (desktop: assets/npc/people/; phones: assets/npc/npc_pack.glb) follow bidirectional rectangular walks: 600 original pedestrians plus 400 spread over 17 additional corridors at Sé, MASP, the Thames, George Square and Wembley. Per-person insets, starting positions and speeds vary; raised paving sets the foot height. Population stays the same day and night; reduced motion pauses walking.
 
 Tree rendering and placement have evolved since the historical inventory. Consult the owning tree modules and dated validation records before relying on old counts or asset details.

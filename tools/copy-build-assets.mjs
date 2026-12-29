@@ -3,7 +3,7 @@ import { dirname, extname, join, relative } from 'node:path';
 
 const root = new URL('../', import.meta.url).pathname;
 const output = join(root, 'dist');
-const runtimeExtensions = new Set(['.glb', '.gltf', '.hdr', '.bin', '.ktx2', '.png', '.jpg', '.jpeg', '.webp', '.avif', '.woff', '.woff2', '.mp3', '.mp4', '.pdf']);
+const runtimeExtensions = new Set(['.glb', '.gltf', '.hdr', '.bin', '.ktx2', '.png', '.jpg', '.jpeg', '.webp', '.avif', '.woff', '.woff2', '.mp3', '.mp4', '.pdf', '.txt']); // .txt: licence notices that must travel with an asset
 
 async function copyRuntimeAssets(source, destination) {
   for (const entry of await readdir(source, { withFileTypes: true })) {

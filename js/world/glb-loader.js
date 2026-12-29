@@ -16,8 +16,16 @@ export const initGlbLoader = (r) => {
 export const isGlbLoaderReady = () => Boolean(renderer);
 // The Basis transcoder ships with the pinned three build; resolve it through the importmap so the version never drifts.
 const transcoderPath = () => new URL('./', import.meta.resolve('three/addons/libs/basis/basis_transcoder.js')).href;
+const textures = () => ktx2 ??= new KTX2Loader().setTranscoderPath(transcoderPath()).detectSupport(renderer);
+// The pedestrian pack: a plain binary (crowd-pack.js reads it) and one compressed texture array.
+export async function loadCrowdFiles(url, textureUrl) {
+  const [buffer, map] = await Promise.all([
+    trackLoad(url, fetch(url).then((r) => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.arrayBuffer(); })),
+    trackLoad(textureUrl, textures().loadAsync(textureUrl)), MeshoptDecoder.ready]);
+  return { buffer, map, decoder: MeshoptDecoder };
+}
 export function loadGlb(url) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  if (renderer) loader.setKTX2Loader(ktx2 ??= new KTX2Loader().setTranscoderPath(transcoderPath()).detectSupport(renderer));
+  if (renderer) loader.setKTX2Loader(textures());
   return trackLoad(url, loader.loadAsync(url).then((g) => g.scene));
 }

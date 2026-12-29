@@ -1,5 +1,5 @@
 // POC: walking NPCs (one GLB, adult and child rigs) on the pavement beside the bus route.
-// The city's only pedestrians. Debug: ?npcnear=1 puts 24 of them 5-30 m ahead of the scroll point under a pavement-level camera (?npcshot=k aims at walker k).
+// The pedestrians on phones, and the fallback on desktop (crowd3d.js draws them there). Debug: ?npcnear=1 puts 24 of them 5-30 m ahead of the scroll point under a pavement-level camera (?npcshot=k aims at walker k).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';

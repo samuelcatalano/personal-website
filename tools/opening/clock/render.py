@@ -5,7 +5,8 @@
     python3 tools/opening/clock/render.py --only world                  # the pictures of the live clock; render the film again after them, it opens with them,
                                                                         # and run first_look.py: the entrance's first paint is their miniature
     python3 tools/opening/clock/render.py --work DIR --only film        # names, title or grade changed: reuse the layers in DIR
-    python3 tools/opening/clock/render.py --work DIR --hours sunrise    # only this hour's stretch of the city changed
+    python3 tools/opening/clock/render.py --work DIR --only layers --hours sunrise   # only this hour's stretch of the city changed: then --only film with the same DIR.
+                                                                        # Without --only, the pictures of the live clock are taken again too
 
 Writes assets/opening/world-{sky,city,dial}.avif (js/entrance/clock.js), clock-{en,pt}.mp4 and their first frames, clock-{en,pt}.webp.
 Run it again after changing what the film shows: the first shot, its street, the look of the day, a year, a city or the title.
@@ -51,6 +52,8 @@ PATCHES = [
     ('js/world/scene.js', 'LD.copy(sky.sunDir);', 'LD.copy(sky.sunDir); FILM.light?.(LD, sun);'),
     ('js/world/scene.js', 'post.setFocus?.(camera.position.distanceTo(bus.position), lowShot);', 'post.setFocus?.(FILM.focus ?? camera.position.distanceTo(bus.position), FILM.focus ? 0 : lowShot);'),
     ('js/world/scene.js', 'trees.userData.cull(fullMirror ? null : camera,', 'trees.userData.cull(fullMirror || FILM.rolled ? null : camera,'),
+    ('js/world/crowd3d.js', 'const REACH = 260, BODIES = 400,', 'const REACH = 1e4, BODIES = 800,'),  # everybody from the start: on the way down nobody may appear in the middle of the picture
+    ('js/world/crowd3d.js', 'if (frustum.intersectsSphere(ball)) order.push(i);', 'if (globalThis.__film.rolled || frustum.intersectsSphere(ball)) order.push(i);'),
     ('js/world/scene.js', '  const nightGoal = createNightGoal();', '  Object.assign(FILM, { post, sky });\n  const nightGoal = createNightGoal();'),
     ('js/world/post.js', "grade.uVig.value = g('vig'); grade.uGrain.value = g('grain');", "const corners = globalThis.__film.corners ?? 1; grade.uVig.value = g('vig') * corners; grade.uGrain.value = g('grain') * corners; grade.uCA.value = .002 * corners;"),
     ('js/world/post.js', 'if (bloom.highPassUniforms)', 'bloom.strength *= globalThis.__film.bloom ?? 1; if (rays) rays.uniforms.uStrength.value *= globalThis.__film.rays ?? 1;\n      if (bloom.highPassUniforms)'),

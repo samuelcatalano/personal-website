@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loadReferenceNpcAssets } from './reference-npc.js';
 import { fxOn } from './fx.js';
+import { createFigureMotion } from './figure-motion.js';
 import { REALISM } from './textures.js';
 const HEIGHT = 2.2, WIDTH = HEIGHT * 204 / 512;
 // The plaza under the closing spot reads 0.06 m (raycast in the page). The GLB's soles sit at y = 0, so the character is lifted onto it; the pool stays at its world height.
@@ -79,7 +80,7 @@ function lightCharacter(root, figure) {
   };
 }
 
-export function buildFigure(onReady = () => {}, { reducedMotion = false, prepare = async () => {} } = {}) {
+export function buildFigure(onReady = () => {}, { reducedMotion = false, prepare = async () => {}, capture = null } = {}) { // capture: the pedestrians' pack, for body language (desktop)
   const figure = new THREE.Group();
   const material = new THREE.MeshLambertMaterial({ transparent: true, opacity: 0, alphaTest: 0.3, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.55 });
   const body = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH, HEIGHT).translate(0, HEIGHT / 2, 0), material);
@@ -117,7 +118,7 @@ export function buildFigure(onReady = () => {}, { reducedMotion = false, prepare
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), bounds = new THREE.Sphere(new THREE.Vector3(), HEIGHT * .7);
   let waveAction = null;
   const onLoop = (event) => { if (event.action === waveAction && greeting.visible) greeting.sequence++; };
-  let requested = false, early = false, ready = false, closed = false, library = null, actor = null, light = null, lookChain = [], lookYaw = 0, lookUp = 0;
+  let requested = false, early = false, ready = false, closed = false, library = null, actor = null, light = null, life = null, lifeClock = 0, lookChain = [], lookYaw = 0, lookUp = 0;
   const parentTurn = new THREE.Quaternion(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), side = new THREE.Vector3();
   figure.userData.preload = () => { early = true; }; // load and paint on the next update, whatever the distance
   figure.userData.update = (dt, camera, night = 0) => {
@@ -142,6 +143,7 @@ export function buildFigure(onReady = () => {}, { reducedMotion = false, prepare
         shadow.visible = innerWidth < 768;
         figure.add(actor.root);
         light = lightCharacter(actor.root, figure);
+        life = capture && !reducedMotion && fxOn('samuelmotion') ? createFigureMotion(actor.root, capture) : null;
         lookChain = LOOK_CHAIN.map(([name, share]) => {
           const bone = actor.root.getObjectByName(name);
           return { bone, share, rest: bone.quaternion.clone() };
@@ -171,6 +173,7 @@ export function buildFigure(onReady = () => {}, { reducedMotion = false, prepare
     if (reducedMotion) lookChain.forEach(({ bone, rest }) => bone.quaternion.copy(rest));
     else if (!entering) actor.mixer.update(dt);
     if (visible && !entering) greeting.elapsed = reducedMotion ? greeting.elapsed + dt : waveAction.time;
+    if (life) { lifeClock += dt; if (entering) actor.mixer.update(0); life.apply(lifeClock, waveAction?.time ?? 99); } // weight, breath and the body's answer to the wave, over the clip the mixer just wrote
     // Eye contact with the viewer: the look is rebuilt after each mixer update, on top of the animation.
     const yaw = actor.root.rotation.y, away = Math.atan2(dx, dz) - yaw, ease = reducedMotion ? 1 : Math.min(1, 4 * dt);
     lookYaw += (THREE.MathUtils.clamp(Math.atan2(Math.sin(away), Math.cos(away)), -.9, .9) - lookYaw) * ease;
