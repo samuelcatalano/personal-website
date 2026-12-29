@@ -104,6 +104,25 @@ export async function createProceduralTrees(placements, regionOf = null) {
   return group;
 }
 
+// Trees beyond the road grow to a believable size: they were 3 to 5 m tall beside houses of 6 to 11 m, which made the city read as a model. The visitor
+// always looks from the near side, so those stay small and no crown can cover the bus. A crown stops short of walls and of its neighbour.
+// clear: rectangles where the original size stays, so a landmark behind keeps its sightline.
+export function growTrees(placements, curve, plots, clear = []) {
+  const road = Array.from({ length: 401 }, (_, i) => ({ p: curve.getPointAt(i / 400), t: curve.getTangentAt(i / 400) }));
+  const hash = (x, z) => { const n = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return n - Math.floor(n); };
+  return placements.map((tree) => {
+    if (clear.some((r) => tree.x > r.x0 && tree.x < r.x1 && tree.z > r.z0 && tree.z < r.z1)) return tree;
+    let near = road[0], best = Infinity;
+    for (const s of road) { const d = (s.p.x - tree.x) ** 2 + (s.p.z - tree.z) ** 2; if (d < best) { best = d; near = s; } }
+    const side = (tree.z - near.p.z) * near.t.x - (tree.x - near.p.x) * near.t.z; // towards the camera is positive
+    if (side > -3) return tree;
+    let room = 3.3 + hash(tree.x, tree.z) * 0.7; // crown radius of a grown tree, m
+    for (const p of plots) room = Math.min(room, Math.hypot(Math.max(0, Math.abs(tree.x - p.x) - p.width / 2), Math.max(0, Math.abs(tree.z - p.z) - p.depth / 2)) + 0.35);
+    for (const o of placements) if (o !== tree) room = Math.min(room, Math.max(1, Math.hypot(o.x - tree.x, o.z - tree.z) * 0.6));
+    const crown = Math.max(tree.crown, room * 2);
+    return { ...tree, crown, tall: Math.min(9, crown * (1.18 + hash(tree.z, tree.x) * 0.22) + 0.6) };
+  });
+}
 export async function createTrees(placements, regionOf = null) {
   if (isGlbLoaderReady()) {
     try { return await createAuthoredTrees(placements, regionOf); } catch { /* Existing procedural forest remains the safe fallback. */ }

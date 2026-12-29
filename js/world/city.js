@@ -13,6 +13,7 @@ import { buildCountry } from './country.js';
 import { hazeTone } from './backdrop.js';
 import { buildGlasgowEdges } from './glasgow.js';
 import { applyArchitectureLayoutOffset } from './layout-data.js';
+import { fxOn } from './fx.js';
 const PATCH = P.patch, ROAD = P.road, LINE = P.cream;
 const BANK = P.taupe, PATH = P.stone, CREAM = P.cream;
 // Round 2: the candy hues (terracotta, ochre, mint, salmon, sky blue) are pulled toward stone for ordinary mid/high-rise lots only; chroma 0.78 in the UK, 0.86 in Brazil (warmer). Same length and order, so the r() sequence and every layout stay put. Townhouses (houses.js) keep their approved palette.
@@ -118,7 +119,15 @@ function buildRoad(add, stops, pts, curve) {
     const edge = RIVER_Z + side * 12;
     add(mid, -0.08, edge, len, 0.18, 2.2, BANK);
     add(mid, 0.02, edge + side * 2.1, len - 0.1, 0.12, 3.2, PATH);
-    for (let x = x0 + 7; x < rEnd; x += 18) {
+    for (let x = x0 + 7, k = 0; x < rEnd; x += 18, k++) {
+      const z = edge + side * 3.1;
+      if (FULL_CROWNS && fxOn('quay') && add.plant) { // a low stone planter: clipped hedge, then a looser shrub at alternate ends (?fx=-quay restores the two boxes)
+        const end = k % 2 ? -1 : 1, tint = [P.white, P.offWhite, P.gravel][k % 3];
+        add(x, 0.14, z, 2.7, 0.36, 0.86, P.stone); add(x, 0.5, z, 2.54, 0.03, 0.7, P.dirt);
+        for (const dx of [-0.42, 0.36]) add.plant('hedge', x - end * 0.36 + dx, 0.52, z, 0.92, 0.52, 0.66, tint, dx * 0.2);
+        add.plant('shrub', x + end * 0.92, 0.52, z, 0.72, 0.74, 0.7, tint, k * 1.7);
+        continue;
+      }
       add(x, 0.02, edge + side * 3.1, 1.2, 0.42, 0.7, PATCH);
       add(x + 1.3, 0.02, edge + side * 3.1, 0.55, 0.7, 0.55, LEAF);
     }

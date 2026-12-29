@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { loadReferenceNpcAssets } from './reference-npc.js';
+import { fxOn } from './fx.js';
+import { REALISM } from './textures.js';
 const HEIGHT = 2.2, WIDTH = HEIGHT * 204 / 512;
 // The plaza under the closing spot reads 0.06 m (raycast in the page). The GLB's soles sit at y = 0, so the character is lifted onto it; the pool stays at its world height.
 const GROUND_Y = .06;
@@ -10,8 +12,26 @@ const LOOK_CHAIN = [['spine_03', .2], ['neck_01', .3], ['head', .5]]; // Shared 
 
 // Night scheme without scene lights, which would recompile every material in the city:
 // a soft fill from the character's own colours, and a warm pool on the ground to silhouette the black clothes.
+// Black clothes on black asphalt: a warm key from the street lamp in front of him and a cool rim from the lit stadium behind draw his outline.
+// Written into his own materials, so no light is added to the scene; zero by day. ?fx=-keylight restores the flat fill.
+const KEYLIGHT = REALISM && fxOn('keylight');
+function keyLight(material, night) {
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  material.onBeforeCompile = function (shader, renderer) {
+    before.call(this, shader, renderer);
+    shader.uniforms.uFigureNight = night;
+    shader.fragmentShader = 'uniform float uFigureNight;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+{ vec3 figureView = normalize(vViewPosition);
+  float figureKey = max(dot(normal, (viewMatrix * vec4(normalize(vec3(-0.72, 0.62, 0.55)), 0.0)).xyz), 0.0);
+  float figureBack = clamp(dot(normal, (viewMatrix * vec4(normalize(vec3(0.25, 0.45, -1.0)), 0.0)).xyz) * 0.6 + 0.5, 0.0, 1.0);
+  float figureEdge = pow(1.0 - clamp(dot(normal, figureView), 0.0, 1.0), 2.4);
+  outgoingLight += uFigureNight * (diffuseColor.rgb * vec3(1.0, 0.72, 0.44) * figureKey * 1.1 + vec3(1.0, 0.66, 0.36) * figureKey * 0.035 + vec3(0.52, 0.78, 1.0) * figureEdge * figureBack * 0.5); }
+#include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => key + '|keylight-1';
+}
 function lightCharacter(root, figure) {
-  const materials = [];
+  const materials = [], keyNight = { value: 0 };
   root.traverse((mesh) => {
     if (mesh.name === 'ReferenceEyes') {
       // Steady eye: at the closing distance (~26 m) the eye covers 1 to 2 px, and high-contrast iris or sclera shimmers as the head moves.
@@ -26,6 +46,7 @@ function lightCharacter(root, figure) {
       if (material.userData.sole) continue; // white midsole: no night self-fill, so the shoes do not glow
       Object.assign(material, { emissiveMap: material.map, needsUpdate: true });
       material.emissive.set(0xffffff);
+      if (KEYLIGHT) keyLight(material, keyNight);
       materials.push(material);
     }
   });
@@ -44,6 +65,7 @@ function lightCharacter(root, figure) {
   figure.add(pool);
   return {
     set(night) {
+      keyNight.value = night;
       materials.forEach((material) => { material.emissiveIntensity = .04 + night * .18; });
       pool.material.opacity = night * .25;
       pool.visible = night > .01;

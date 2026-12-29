@@ -8,6 +8,9 @@ import { fixed, paint } from './vehicles.js';
 import { destMat } from './buses.js';
 import { updateFadedVehicle } from './fade.js';
 import { lacquer } from './lacquer.js';
+import { applyLampField } from './lamp-field.js';
+import { fxOn } from './fx.js';
+import { REALISM } from './textures.js';
 // Authored vehicle GLBs (tools/vehicles/*), loaded once and shared. Resolves null on failure so callers keep their procedural model.
 const URLS = { a330: 'a330.glb', bus: 'double-decker-bus.glb', 'sao-paulo': 'sao-paulo-bus.glb', mini: 'mini-cooper-2011.glb', cab: 'london-cab.glb' };
 // Full-quality Meshopt preserves source vertex/image bytes and normals; ?glb=processed opts into the older simplified assets.
@@ -83,7 +86,7 @@ const rearLights = new Map();
 const frontLights = new Map();
 const parkedLenses = new Map();
 const lampNight = { value: 0 }, texturedLamps = new Map();
-const CAB_ENV_NIGHT = [['cabBody', 0.16], ['cabGlass', 0.28], ['cabTrim', 0.18], ['fleetGlass', 0.2], ['busWheel', 0.35]];
+const CAB_ENV_NIGHT = [['cabBody', 0.16], ['cabGlass', 0.28], ['cabTrim', 0.18], ['fleetGlass', 0.2], ['busWheel', 0.35], ['busGlass', 0.0192], ['caioGlass', 0.0192]]; // bus windows: 6% of their day value, as before the lamplight
 export function initVehicleEnv(renderer) {
   if (envTex) return;
   const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
@@ -91,12 +94,15 @@ export function initVehicleEnv(renderer) {
 }
 // Vehicles reflect the same sky the city uses, instead of a generic room; the room map stays the fallback.
 export function setVehicleSkyEnv(env) { skyEnv = env; }
+// Paint picks up the street lamps like the facades beside it (lamp-field.js): without this the bus was nearly black in a lit street.
+let lampLight = null;
+export function setVehicleLampField(uniforms) { lampLight = REALISM && fxOn('lamplight') ? uniforms : null; }
 export function updateVehicleEnv(night) {
   lampNight.value = night;
   if (skyEnv) {
     for (const m of envMats) if (m.envMap !== skyEnv.map) { m.envMap = skyEnv.map; m.envMapRotation = skyEnv.rotation; } // materials registered later get the same map on their next frame
   }
-  for (const m of envMats) m.envMapIntensity = m.userData.envDay * (1 - 0.94 * night);
+  for (const m of envMats) m.envMapIntensity = m.userData.envDay * (1 - (lampLight ? 0.55 : 0.94) * night);
   for (const [key, floor] of CAB_ENV_NIGHT) {
     const m = physCache.get(key); if (m) m.envMapIntensity = m.userData.envDay * (1 - night) + floor * night;
   }
@@ -107,7 +113,9 @@ export function updateVehicleEnv(night) {
   for (const m of frontLights.values()) m.emissiveIntensity = 2.0 * night;
 }
 const phys = (key, make) => physCache.get(key) ?? physCache.set(key, (() => {
-  const m = make(); m.userData.envDay = m.envMapIntensity; if (envTex) m.envMap = envTex; envMats.add(m); return m;
+  const m = make(); m.userData.envDay = m.envMapIntensity; if (envTex) m.envMap = envTex; envMats.add(m);
+  if (lampLight && /paint|body/i.test(key)) applyLampField(m, lampLight, 0.5);
+  return m;
 })()).get(key);
 // Shader tweaks chained onto a material (fade.js chains its dither after them). Underbody: darkens paint toward the ground (sills,
 // arches, shadowed lower body) from the model-space height. Fresnel: glass turns opaque/mirror-like at grazing angles.

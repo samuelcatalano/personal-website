@@ -212,7 +212,7 @@ export async function createAuthoredTrees(placements, regionOf = null) {
       });
       // ponytail: one height scale for every tree; placements carry no street/park kind, so the 7–10 m and 10–14 m bands are not split yet
       trees.forEach(({ p, i }, k) => {
-        const base = p.base ?? 0.1, height = Math.min(6.2, (p.h + 0.65) * 1.2) * (0.8 + rnd(p.x, p.z, 2) * 0.25), width = Math.min(p.crown / (2 * variant.radius), height), yaw = rnd(p.x, p.z, 4) * Math.PI * 2;
+        const base = p.base ?? 0.1, height = p.tall ?? Math.min(6.2, (p.h + 0.65) * 1.2) * (0.8 + rnd(p.x, p.z, 2) * 0.25), width = Math.min(p.crown / (2 * variant.radius), height), yaw = rnd(p.x, p.z, 4) * Math.PI * 2;
         object.position.set(p.x, base + 0.02, p.z); object.rotation.set(0, yaw, 0); object.scale.set(width, height, width); object.updateMatrix();
         lods[0].setMatrixAt(k, object.matrix); lods[1].setMatrixAt(k, object.matrix);
         const shade=.88+rnd(p.x,p.z,8)*.16,tint=new THREE.Color().setRGB(shade*(.95+rnd(p.x,p.z,19)*.10),shade,shade*(.94+rnd(p.x,p.z,20)*.10)); // wider per-tree value and hue spread, so a street of one species no longer reads as clones

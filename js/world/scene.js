@@ -10,7 +10,7 @@ import { buildMotion } from './motion.js';
 import { buildCity, tree } from './city.js';
 import { buildRealCity } from './real-city.js';
 import { createHeroRealm } from './hero-realm.js';
-import { createTrees } from './trees.js';
+import { createTrees, growTrees } from './trees.js';
 import { buildPhoneBoxes, kioskSpots } from './phone.js';
 import { buildLampPosts, lampSpots } from './street-lamp.js';
 import { placeStreetProps, buildStreetProps } from './street-props.js';
@@ -69,7 +69,7 @@ import { createPerf } from './perf.js';
 import { createParticles } from './particles.js';
 import { createFireworks } from './fireworks.js';
 import { createRoadMarks } from './roadmarks.js';
-import { loadVehicleAsset, adoptVisual, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv, setVisualPreparer } from './vehicle-assets.js';
+import { loadVehicleAsset, adoptVisual, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv, setVehicleLampField, setVisualPreparer } from './vehicle-assets.js';
 import { fadeProxies } from './fade.js';
 import { RIVER_RUN } from './underwater-profile.js';
 import { createUnderpass, HX as UNDERPASS_HALF, W as UNDERPASS_WIDTH, H as UNDERPASS_HEIGHT, deckHeight, ROAD_HW, END as UNDERPASS_END } from './underpass.js';
@@ -87,6 +87,11 @@ import { planUrbanRoads } from './urban-roads.js';
 import { createUrbanRoadMeshes, roadCoverageBoxes, roadGrassPlots, sampleRoadAnchors, inscribedAnchorWidth, subtractRect, URBAN_ROAD_LEVELS } from './urban-road-mesh.js';
 if (fxOn('specaa')) installSpecularAA(); // before any program links: every PBR material widens roughness by its normal's pixel footprint
 const BUS_LANE = 1.75, SCROLL_SMOOTH = 0.18, ARC = 10;
+// ?native=1: desktop draws at the screen's own resolution. The cap of 1.5 stretches the picture by a third on a Retina screen. Off by default because
+// Glasgow pays for it (23.7 -> 30.4 ms a frame on an M3 Max, 2026-12-29); there the Riverside glass (transmission) draws the city twice, and without
+// that second pass native costs 20.3 ms. Above 8.3 million pixels (a full-screen 4K) it stops growing, but never goes under 1.5.
+const NATIVE = new URLSearchParams(location.search).get('native') === '1';
+const desktopRatio = (dpr) => Math.max(Math.min(dpr, 1.5), NATIVE ? Math.min(dpr, 2, Math.sqrt(3840 * 2160 / Math.max(1, innerWidth * innerHeight))) : 0);
 const LANDMARK_STARTUP_TIMEOUT = 5000; // ponytail: slower landmark GLBs use procedural geometry for this visit
 export const createHeroGroup = (candidates) => new THREE.Group().add(...candidates);
 export const applyHeroPose = (group, position, lateral, heading) => {
@@ -201,6 +206,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const onRiverRoad0 = (p) => underpassFrames(curve, stops).some((u) => u.x > riverStart(stops, pts) && u.x < riverEnd(stops, pts) && (Math.abs(p.x - u.x) < 7 && p.z > RIVER_Z - 14 && p.z < u.z - 32 || Math.abs(p.x - u.x) < 8 + (p.width || 0) / 2 && p.z < RIVER_Z && p.z > RIVER_Z + 11 - RIVER_RUN - 6 - (p.depth || 0) / 2 || Math.abs(p.x - u.x) < ROAD_HW + 1 + (p.width || 0) / 2 && p.z > RIVER_Z && p.z - (p.depth || 0) / 2 < u.z - UNDERPASS_WIDTH)); // + far-bank lots in front of the exit (to 6 m past the far end of the ramp) + near-bank lots whose footprint reaches under the deck, between the river and the tunnel mouth
   const { lamps, pilotCrossings } = buildCity(cornerAdd, stops, pts, curve, (x, z, shape) => treePlacements.push({ x, z, ...shape }), plot => { if (!onRiverRoad(plot)) buildingPlots.push(plot); }, plot => { if (!onRiverRoad(plot)) architecturePlots.push(plot); }, zone => publicRealmZones.push(zone));
   const lampField = createLampField(lamps); // night light reach on the ground; facades pick it up in their shader
+  setVehicleLampField(lampField?.uniforms ?? null); // before any vehicle material is made
   const heroRealm=publicRealmZones.length?createHeroRealm():null;
   if(heroRealm)scene.add(heroRealm);
   const realCity = buildRealCity(architecturePlots);
@@ -345,8 +351,14 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const arc = parkingBays(curve, pts, stops, pilotCrossings); // shared by the street props and the road marks
   const roadBoxes = urbanRoads ? roadCoverageBoxes(urbanRoadRects) : [];
   const streetProps = placeStreetProps({ stops, pts, curve, arc, pilotCrossings, boxes: [...list, ...roadBoxes], trees: treePlacements, lamps: lampClearance, kiosks: kioskClearance, plots: [...architecturePlots, ...buildingPlots], exclude: publicRealmZones });
+  // The street planner, the props and the pedestrians above keep the original placements; only what is drawn grows. ?fx=-trees restores the old size.
+  const front = (name, reach) => { const b = new THREE.Box3().setFromObject(details.getObjectByName(name + '-geometry') ?? new THREE.Object3D()); return { x0: b.min.x - 4, x1: b.max.x + 4, z0: b.max.z - 2, z1: b.max.z + reach }; };
+  const grownTrees = REALISM && fxOn('trees') ? growTrees(treePlacements, curve, [...architecturePlots, ...buildingPlots, ...backgroundPlots], [
+    ...['se', 'masp', 'copan', 'chambers', 'wellington'].map((name) => front(name, 18)), front('wembley', 40), // the ground before a landmark, as the visitor sees it
+    { x0: pts[0].x - 62, x1: pts[0].x + 62, z0: -1e3, z1: 1e3 }, // the opening film ends on this very picture: grow these too once it is rendered again (tools/opening/clock/render.py --hours sunrise)
+  ]) : treePlacements;
   const [forest, ...streetAssembly] = await Promise.allSettled([
-    createTrees(treePlacements, treeRegion(stops, pts)), buildPhoneBoxes(), buildLampPosts(), buildStreetProps(streetProps),
+    createTrees(grownTrees, treeRegion(stops, pts)), buildPhoneBoxes(), buildLampPosts(), buildStreetProps(streetProps),
   ]);
   let trees;
   if (forest.status === 'fulfilled') { trees = forest.value; scene.add(trees); }
@@ -357,6 +369,10 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     return result.value;
   });
   const architecture = await realCity;scene.add(architecture);
+  if (trees && lampField && REALISM && fxOn('lamplight')) { // crowns beside a lamp catch its light, like the walls behind them
+    const foliage = new Set(); trees.traverse((o) => { if (o.isMesh && o.name.startsWith('trees-canopy')) for (const m of [].concat(o.material)) foliage.add(m); });
+    for (const m of foliage) applyLampField(m, lampField.uniforms);
+  }
   // The botanical shadow proxies are static even while the leaf shader sways.
   let streaming = false;
   const cachedShadows = cacheStaticShadows(renderer, sun, scene, camera, trees?.userData.setShadowProxies ? [architecture, trees] : [architecture]);
@@ -426,7 +442,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const people = createPeople({ curve, pts, stops, obstacles: kioskClearance, space: pedestrianSpace, reducedMotion });
   if (qa) globalThis.__qaPedestrians = { people, space: pedestrianSpace, inputs: pedestrianSpaceInputs };
   const pavementHeight = createPavementHeight(pavement);
-  const litter = REALISM && fxOn('leaves') ? createLeafLitter(treePlacements, createPavementHeight([...pavement, ...pedestrianSpaceInputs.lawns]), treeRegion(stops, pts)) : null;
+  const litter = REALISM && fxOn('leaves') ? createLeafLitter(grownTrees, createPavementHeight([...pavement, ...pedestrianSpaceInputs.lawns]), treeRegion(stops, pts)) : null;
   if (litter) { scene.add(litter); freezeStatic(litter); }
   const units = [await createNpc3d(scene, { people, pts, stops, pavementHeight, lookTargets: details.children.filter(o=>o.name.endsWith('-geometry')) })]; // finish startup NPCs before the bulk fleet can occupy the download queue
   let disposed = false, raf = 0, landmarksReady = false, startupLandmarksCancelled = false;
@@ -487,7 +503,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const figure = buildFigure(wake, { reducedMotion, prepare: (root) => prepareShaders(root).then(() => uploadTextures(root)) });
   const end = curve.getPointAt(1), endTan = curve.getTangentAt(1), near = new THREE.Vector3(-endTan.z, 0, endTan.x).normalize();
   // ponytail: chosen at load; the phone's panel would cover the desktop corner, so it stays nearer the bus.
-  const [spotT, spotN] = matchMedia('(max-width: 767px)').matches ? [7, 6] : [9.66, 4.24]; // desktop: the owner's plaza spot, 1.6 m inward so the closer closing shot keeps him off the frame edge
+  // desktop: the owner's plaza spot, moved along the kerb toward the bus: at 9.66 the push-in of the closing shot cut him in half in full-screen windows (1440x900, 1512x982, 1280x800)
+  const [spotT, spotN] = matchMedia('(max-width: 767px)').matches ? [7, 6] : [fxOn('framing') ? 7.66 : 9.66, 4.24];
   figure.position.set(end.x + endTan.x * spotT + near.x * spotN, 0, end.z + endTan.z * spotT + near.z * spotN);
   const closingCam = shotFor('closing', end, { mobile: matchMedia('(max-width: 767px)').matches }).position;
   figure.userData.facing = Math.atan2(closingCam[0] - figure.position.x, closingCam[2] - figure.position.z) + BODY_TURN;
@@ -641,7 +658,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   }
   const resize = () => {
     mobile = innerWidth < 768;
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, mobile ? 1 : 1.5));
+    renderer.setPixelRatio(mobile ? Math.min(devicePixelRatio || 1, 1) : desktopRatio(devicePixelRatio || 1));
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
     camera.fov = Math.max(40, Math.min(65, Math.atan(0.48 / camera.aspect) * 360 / Math.PI));

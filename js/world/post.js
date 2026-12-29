@@ -33,14 +33,18 @@ gl_FragColor = vec4(base.rgb + acc / 40.0 * uStrength, base.a);
 }`,
 };
 // Sun rays at half resolution: the 40-tap radial blur is low-frequency, so it runs into a half-size target and is added back at full size.
+// Only the sky may emit: a glint on a car roof or a white bus roof is as bright as the sun, and its 40 copies printed a dotted line down the
+// road (?fx=-raymask restores that). Reads the scene depth DepthTap holds, as the reflections do.
+const RAY_MASK = fxOn('raymask');
 const RAYS_ONLY = `uniform sampler2D tDiffuse; uniform vec2 uSun; uniform float uStrength; varying vec2 vUv;
+${RAY_MASK ? 'uniform sampler2D tDepth; uniform bool uHasDepth;' : ''}
 void main(){
 vec2 step = (uSun - vUv) / 40.0 * 0.6;
 vec2 p = vUv; vec3 acc = vec3(0.0); float w = 1.0;
 for (int i = 0; i < 40; i++) {
 p += step;
 vec3 c = texture2D(tDiffuse, p).rgb;
-acc += smoothstep(2.2, 3.5, dot(c, vec3(0.333))) * c * w;
+acc += smoothstep(2.2, 3.5, dot(c, vec3(0.333))) * c * w${RAY_MASK ? ' * float(!uHasDepth || texture2D(tDepth, p).x > 0.99999)' : ''};
 w *= 0.96;
 }
 gl_FragColor = vec4(acc / 40.0 * uStrength, 1.0);
@@ -50,7 +54,8 @@ void main(){ vec4 base = texture2D(tDiffuse, vUv); gl_FragColor = vec4(base.rgb 
 class SunRaysHalf extends Pass {
   constructor() {
     super();
-    this.uniforms = { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uStrength: { value: 0 } };
+    this.uniforms = { tDiffuse: { value: null }, tDepth: { value: null }, uHasDepth: { value: false }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uStrength: { value: 0 } };
+    this.tap = null; // the depth tap, handed over once it exists
     this.rays = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.raysQuad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: SunRays.vertexShader, fragmentShader: RAYS_ONLY }));
     this.addQuad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, tRays: { value: this.rays.texture } }, vertexShader: SunRays.vertexShader, fragmentShader: RAYS_ADD }));
@@ -59,6 +64,7 @@ class SunRaysHalf extends Pass {
     const w = Math.max(1, readBuffer.width >> 1), h = Math.max(1, readBuffer.height >> 1);
     if (this.rays.width !== w || this.rays.height !== h) this.rays.setSize(w, h);
     this.uniforms.tDiffuse.value = readBuffer.texture;
+    this.uniforms.tDepth.value = this.tap?.depth ?? null; this.uniforms.uHasDepth.value = !!this.tap?.depth;
     renderer.setRenderTarget(this.rays);
     renderer.clear(); this.raysQuad.render(renderer);
     if (!this.needsSwap) return; // SSR adds the rays in its own composite. Keep this fallback for the SSR-off probe.
@@ -113,6 +119,8 @@ export function createPost(renderer, scene, camera, { tier = 'high', sun, sunDir
   composer.addPass(new OutputPass());
   const neural = createNeuralLook(composer, bloom, camera, { scene, sun }); // always on: depth tap, HDR look before bloom, grade and film last
   const ssr = tier === 'high' ? createSSR(composer, neural, camera, rays) : null; // river and puddle reflections of the on-screen city
+  if (rays) rays.tap = neural.tap;
+  if (REALISM && fxOn('fringe')) neural.film.uniforms.uCA.value = 0.0007; // a third of the colour fringe: at 0.002 the frame's edges, where the closing character stands, showed rainbow outlines
   const grade = neural.film.uniforms; // the display-space grade runs inside the film pass
   const v = new THREE.Vector3();
   let disposed = false, lights = 0; // how far the street and window lights are on, 0..1 (dusk looks included)

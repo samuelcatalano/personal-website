@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { moonIllumination, celestialFrame, celestialVisibility, cloudNoise } from './weather-math.js';
 import { NIGHT_FILL } from './city-looks.js';
+import { fxOn } from './fx.js';
+import { REALISM } from './textures.js';
 export const EXPOSURE = 1.05; // base renderer.toneMappingExposure; each city look scales it (scene.js)
 let exposure = EXPOSURE; // live value: untone() must undo the exposure actually applied, or the sky drifts with the look
 export const setExposure = (e) => { exposure = e; };
@@ -21,7 +23,7 @@ export function untone(c) {
 }
 const C = (h) => new THREE.Color(h);
 export const DAY = { zen: C(0x6fb1e8), hor: C(0xb9dcf5), cloud: C(0xf4f9ff), sun: 2.35, hemi: 1.3, light: C(0xfff0d0) }; // day fill: hemi lifted so cast shadows read lighter; sun unchanged to keep the golden sky
-export const NIGHT = { zen: C(0x0b1530), hor: C(0x26386a), cloud: C(0x3b4668), sun: 0.40, hemi: 0.74, light: C(0xaec4ff) };
+export const NIGHT = { zen: C(0x0b1530), hor: C(0x26386a), cloud: C(0x3b4668), sun: 0.40, hemi: REALISM && fxOn('lamplight') ? 0.63 : 0.74, light: C(0xaec4ff) }; // the fill came down so that lamplight (lamp-field.js) has a dark to stand against
 export const SUN_DIR = new THREE.Vector3(110, 45, 40).normalize(); // startup fallback; runtime key shares the framed astro's azimuth
 const DIST = 1300; // just inside camera.far (1400), beyond every building
 // Dome colour for a view direction and NDC y. Shared with the distant skyline so its silhouettes can dissolve into the exact sky behind them.

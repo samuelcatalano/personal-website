@@ -1,5 +1,21 @@
 # Rendering budget
 
+## Scale, night light and sky — 2026-12-29
+
+Approved by the owner. Desktop only; phones are unchanged. No new asset, module or pass. Each part has an A/B switch: `?fx=-trees`, `-lamplight`, `-ghosts`, `-raymask`, `-quay`, `-fringe`, `-framing`, `-keylight`.
+
+- **Trees (`growTrees` in `trees.js`):** trees beyond the road grow to at most 9 m (they were 3 to 5 m). The near side stays small so no crown covers the bus, and so does the ground before Sé, MASP, Copan, City Chambers, the Wellington statue and Wembley. The street planner still reads the original placements. Trees within 62 m of stop 0 also stay small, because the opening film ends on that picture; to grow them, render the film again (`tools/opening/clock/render.py --hours sunrise`).
+- **Lamplight (`lamp-field.js`):** warm and strongest near the lantern, on facades, vehicle paint and crowns. The night fill came down from 0.74 to 0.63. Zero while the lights are off.
+- **Sky (`skyline.js`):** by day the far towers are drawn before the clouds with a minimum blend, so clouds pass in front of them. Night keeps the solid masses, which fade in as they take over.
+- **Sun rays (`post.js`):** only sky pixels emit. Stop 5 keeps its rays (5.8% to 5.7% of pixels); at stop 9 they came only from bright surfaces and are gone.
+- **Closing character:** 2 m closer to the bus, whole in frame at the six window sizes tested, with a night key and rim light in his own materials.
+
+Frame time on an M3 Max, headless, uncapped, 1440×900, ratio 1.5: Glasgow (stop 12) 22.7 to 23.8 ms against 22.5 to 23.4 before; night street (stop 15) about 13.9 against 13.5. Not checked: flicker in motion.
+
+`?native=1` draws at the screen's own resolution and is off: Glasgow goes from 23.7 to 30.4 ms, because the Riverside Museum's transmissive glass draws the opaque city twice. Without that second pass native costs 20.3 ms.
+
+Tried and rejected by the owner the same day: seats, passengers and handrails inside the double-decker at night.
+
 ## Entrance: the live career clock — 2026-12-27
 
 At 1024 px and wider the entrance is drawn live from three AVIF pictures, 0.84 MB together (sky 0.08, city 0.48, dial 0.29). It runs in a worker with its own canvas, because building the city holds the page still for seconds. On an M3 Max in headless Chrome at 1440×900 and double density, one cold and one warm run: the page stood still for up to 3.6 s at a time while the clock drew 626 and 613 frames in 10.7 and 10.4 s, with two or three frames over 34 ms and a worst pause of 150 ms. Its first picture came after 0.47 s cold and 0.16 s warm; before it, the words already stand on a dial drawn in CSS. The city could be boarded after 7.5 and 7.8 s before this change and 7.6 and 7.8 s after it. It is put away, worker, textures and canvas, when the city takes over; until then the finished city rests behind it.
