@@ -129,3 +129,10 @@ test('the entrance waits in a template, so phones and tablets keep the ticket ex
   assert.match(html, /<link rel="stylesheet" href="css\/entrance\.css" media="\(min-width: 1024px\)">/);
   for (const lang of ['en', 'pt']) for (const key of ['turn', 't_turn', 'resume']) assert.ok(i18n[lang].ui.intro[key], `intro.${key} in ${lang}`);
 });
+
+test('the clock stands on the page from the first paint, and lets go of it once the entrance is open', () => {
+  const css = read('css/entrance.css');
+  assert.match(css, /--first-look: url\(data:image\/webp;base64,[\w+/=]{1000,16000}\)/, 'run tools/opening/clock/first_look.py');
+  assert.match(css, /@media \(scripting: enabled\) \{ html:not\(\[data-booted\]\) body::after \{[^}]*animation: page-out 0s 8s forwards/, 'without scripts there is no cover, and a page whose scripts failed comes out by itself');
+  assert.ok(read('js/main.js').includes("document.documentElement.dataset.booted = ''"), 'the page uncovers itself');
+});

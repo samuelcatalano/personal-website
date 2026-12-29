@@ -18,9 +18,14 @@
     --f: max(62.5vw, 100vh); left: 50%; top: calc(50% + var(--f) * .19); width: calc(var(--f) * .5); height: auto; clip-path: none; white-space: normal;
     transform: translate(-50%, -50%); margin: 0; text-align: center; text-wrap: balance; color: #2a2623; font: 400 calc(var(--f) * .067)/1.09 var(--display);
   }
-  #intro .opening-skip { /* an enamel plate like the entrance's (css/entrance.css), small, in the corner */
-    position: absolute; right: clamp(24px, 2.4vw, 40px); bottom: clamp(20px, 2.4vw, 36px); z-index: 3; min-width: 0; height: 44px; font-size: 15px;
+  #intro .opening-skip { /* a station like the entrance's (css/entrance.css), on a solid ground: the film under it runs from bright sky to dark street */
+    position: absolute; right: clamp(24px, 2.4vw, 40px); bottom: clamp(20px, 2.4vw, 36px); z-index: 3; height: 44px; padding: 0 64px 0 20px;
+    border: 0; border-radius: 99px; background: #f8ecd9; color: #2b2521; font: 400 15px/1 var(--display); white-space: nowrap; cursor: pointer;
   }
+  .opening-skip::before { content: ''; position: absolute; right: 20px; top: 20px; width: 32px; height: 4px; border-radius: 2px; background: #dd3230; }
+  .opening-skip::after { content: ''; position: absolute; right: 38px; top: 15px; width: 14px; height: 14px; border: 3px solid #2b2521; border-radius: 50%; background: #fffaf0; transition: transform .28s cubic-bezier(.3, .1, .2, 1); box-sizing: border-box; }
+  .opening-skip:hover::after { transform: translateX(20px); } /* on to the end of the line */
+  @media (prefers-reduced-motion: reduce) { .opening-skip::after { transition: none; } }
   #intro .opening-skip:focus-visible { outline: 3px solid #ffd877; outline-offset: 3px; }
   #intro.uncarded .opening-skip { opacity: 0; transition: opacity .3s; }
 }

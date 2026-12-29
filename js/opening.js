@@ -68,8 +68,9 @@ export function playOpening(root, { still = false, end = FILM.landed, city = () 
     };
     const skip = () => leave(FILM.skip);
     paint();
+    const byKeyboard = Boolean(document.activeElement?.matches?.(':focus-visible')); // read before the entrance hides with its focused button
     root.classList.add('cinema');
-    skipButton.hidden = false; skipButton.setAttribute('aria-describedby', tagline.id); skipButton.focus({ preventScroll: true });
+    skipButton.hidden = false; skipButton.setAttribute('aria-describedby', tagline.id); skipButton.focus({ preventScroll: true, focusVisible: byKeyboard }); // no ring for someone who came with the mouse
     const { signal } = inputs;
     for (const name of ['pointerdown', 'wheel', 'touchstart']) addEventListener(name, skip, { capture: true, passive: true, signal });
     addEventListener('keydown', (event) => { if (!modifiers.includes(event.key) && !event.repeat) skip(); }, { capture: true, signal });

@@ -301,6 +301,7 @@ const beginWorld = () => {
 };
 // Owner rule: the city opens for every visitor, whatever their motion setting or device. The page is left with the panel alone only when the browser has no WebGL or the city fails to load.
 if (hasWebGL()) beginWorld(); else document.body.classList.add('no-webgl');
+document.documentElement.dataset.booted = ''; // the entrance, or the panel alone, is on screen: css/entrance.css uncovers the page
 
 // A second visit loads the 3D assets from the cache (sw.js); ?nosw skips it for tests and captures
 if ('serviceWorker' in navigator && !/[?&]nosw\b/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}), { once: true });

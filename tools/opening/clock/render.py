@@ -2,7 +2,8 @@
 """Renders the career clock out of the live city itself: the opening film, and the three pictures the live clock of the entrance is drawn from.
 
     python3 tools/opening/clock/render.py            # everything, about fifteen minutes on an M3 Max
-    python3 tools/opening/clock/render.py --only world                  # the pictures of the live clock; render the film again after them, it opens with them
+    python3 tools/opening/clock/render.py --only world                  # the pictures of the live clock; render the film again after them, it opens with them,
+                                                                        # and run first_look.py: the entrance's first paint is their miniature
     python3 tools/opening/clock/render.py --work DIR --only film        # names, title or grade changed: reuse the layers in DIR
     python3 tools/opening/clock/render.py --work DIR --hours sunrise    # only this hour's stretch of the city changed
 
