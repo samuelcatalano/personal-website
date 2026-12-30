@@ -44,7 +44,7 @@ vec3 skyHaze = mix(skyDome(-uSunDir, skyNdc), skyDome(normalize(vSkyWorld - came
 vec4 skyOut = vec4(mix(diffuseColor.rgb, skyHaze, skyAir) * skyA, skyA);
 skyOut = mix(skyOut, vec4(diffuseColor.rgb * (1.0 - skyAir), 1.0 - skyAir), uCover); // under a deck there is no cloud texture to ghost: keep blending over the real deck colour
 diffuseColor = skyOut;${BEHIND_CLOUDS ? `
-if (uSkyBehind > 0.5) diffuseColor = vec4(mix(slate, skyDome(normalize(vSkyWorld - cameraPosition), skyNdc), min(1.0, skyAir + 0.12 * vSkyUp)), 1.0); // the exact sky behind, a little thicker air towards the top` : ''}` : 'diffuseColor.rgb *= 1.0 - skyAir; diffuseColor.a = 1.0 - skyAir;'} // premultiplied (phones keep the earlier alpha blend over the clouds)
+if (uSkyBehind > 0.5) diffuseColor = vec4(mix(slate, skyDome(normalize(vSkyWorld - cameraPosition), skyNdc), min(1.0, skyAir + 0.12 * vSkyUp))${fxOn('deck') ? ' + 4.0 * smoothstep(0.0, 0.35, smoothstep(0.65, 1.0, uCover))' : ''}, 1.0); // the exact sky behind, a little thicker air towards the top; under a closed deck (sky.js) too bright for the minimum to take, or they still tinted their own foundations, which stand in front of the clouds` : ''}` : 'diffuseColor.rgb *= 1.0 - skyAir; diffuseColor.a = 1.0 - skyAir;'} // premultiplied (phones keep the earlier alpha blend over the clouds)
 diffuseColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; // interleaved-gradient dither against banding
 // Lit windows at night: 4.2 m bays and 3.4 m floors; per-building lit ratio (10-60%), dark floors and two tints from stable hashes of position; faded out past ~800 m.
 float skyU = (vSkyWorld.x + vSkyWorld.z) / 4.2, skyV = vSkyWorld.y / 3.4;
@@ -58,7 +58,7 @@ float skyWin = step(0.3, skyF.x) * step(skyF.x, 0.7) * step(0.3, skyF.y) * step(
 float skyFade = 1.0 - smoothstep(700.0, 1100.0, vSkyDist); // at 500 m a 4.2 m bay is ~20 px, so the windows survive well past the first fade range
 vec3 skyLit = mix(vec3(1.0, 0.82, 0.45), vec3(0.8, 0.9, 1.0), step(0.7, skyTint));
 diffuseColor.rgb += skyLit * skyWin * skyFade * uSkyNight * (0.6 + 0.4 * skyHash) * 0.5;${BEHIND_CLOUDS ? '\nif (uSkyBehind < 0.5) diffuseColor *= smoothstep(0.5, 0.85, uSkyNight); // the night masses rise from nothing when they take over, instead of jumping in front of the clouds' : ''}`);    };
-    mat.customProgramCacheKey = () => BEHIND_CLOUDS ? 'skyline-haze-v13' : REALISM ? 'skyline-haze-v10' : 'skyline-haze-v8';
+    mat.customProgramCacheKey = () => BEHIND_CLOUDS ? 'skyline-haze-v14' : REALISM ? 'skyline-haze-v10' : 'skyline-haze-v8';
     // Drawn in the transparent list after the raymarched cloud volume (-7), so the dome and clouds are already in the frame behind it.
     // A depth-only prepass of the same instances (-5.5) keeps only the front face of overlapping boxes, so nothing blends twice.
     Object.assign(mat, { transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });

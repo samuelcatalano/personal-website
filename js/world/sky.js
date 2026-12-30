@@ -68,6 +68,8 @@ const sprite = (map, size) => {
   m.renderOrder = -8.5; // cloud alpha composites over astros, while opaque city geometry still depth-occludes them
   return m;
 };
+const STRIDES = REALISM ? 48 : 32, THIRDS = REALISM ? 3 : 1; // cloud march: strides through the layer, walking steps per stride inside a cloud
+const DECK = REALISM && fxOn('deck');
 const LON = { zen: [0.435, 0.694, 0.91], hor: [0.725, 0.863, 0.961], cloud: [0.957, 0.976, 1], light: [1, 0.941, 0.816], fill: [0.725, 0.831, 0.918], sun: 1, hemi: 1, shadow: 0.9, sunElev: 23, fogNear: 150, fogFar: 740, cloudOp: 0, rs: 0, rl: 1, rg: 0 }; // default mood (== DAY, pre-look light)
 export function createSky(scene, { hemi, sun, reducedMotion = false }) {
   let frame = celestialFrame(1280, 800);
@@ -118,8 +120,9 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
   // every pixel behind a building; the distant skyline (-5) then blends over the finished cloud colour, so clouds continue behind the silhouettes.
   // The follow camera looks down, so the march does not use the real view ray (it barely rises above the horizon): it uses a virtual sky ray
   // built from the pixel's NDC (same composition rule as the dome gradient and the NDC-pinned sun/moon). Azimuth follows the camera yaw.
-  // Cost per covered sky pixel: 32 primary steps x (1 coverage + 1 shape + 1 detail 3D fetch), plus 5 shape fetches toward the light on
-  // occupied steps only; early exit when transmittance < 0.02. No extra pass and no extra render target.
+  // The ray strides through clear air (1 coverage + 1 shape 3D fetch a step); where it meets cloud it steps back and walks the rest in thirds of a
+  // stride, with 1 detail fetch and 5 shape fetches toward the light. One stride alone is thicker than a cloud edge, so whether a pixel hit it was
+  // up to the start jitter: every edge came out as a printed dot screen. Early exit when transmittance < 0.02. Phones keep the even 32 steps.
   const noise = new THREE.Data3DTexture(cloudNoise(64), 64, 64, 64);
   Object.assign(noise, { format: THREE.RGFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, wrapR: THREE.RepeatWrapping, unpackAlignment: 1, needsUpdate: true });
   const cloudMat = new THREE.ShaderMaterial({
@@ -127,11 +130,11 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, // premultiplied
     uniforms: { ...u, uNoise: { value: noise }, uTop: { value: new THREE.Color() }, uBase: { value: new THREE.Color() }, uRim: { value: new THREE.Color() }, uCity: { value: new THREE.Color() },
       uCoverage: { value: .4 }, uDeck: { value: 0 }, uRain: { value: 0 }, uFlash: { value: 0 }, uLightK: { value: 1 }, uNightK: { value: 0 },
-      uWind: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector2() }, uYaw: { value: 0 }, uAspect: { value: 1.6 }, uFrame: { value: new THREE.Vector2(.58, .7) } },
+      uWind: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector2() }, uYaw: { value: 0 }, uAspect: { value: 1.6 }, uSkyline: { value: .75 }, uFrame: { value: new THREE.Vector2(.58, .7) } },
     vertexShader: 'varying vec4 vClip; void main(){ vClip = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = vClip; }',
     fragmentShader: `${SKY_GLSL}
       uniform highp sampler3D uNoise; uniform vec3 uTop,uBase,uRim,uCity,uWind; uniform vec2 uEye,uFrame;
-      uniform float uCoverage,uDeck,uRain,uFlash,uLightK,uNightK,uYaw,uAspect; varying vec4 vClip;
+      uniform float uCoverage,uDeck,uRain,uFlash,uLightK,uNightK,uYaw,uAspect,uSkyline; varying vec4 vClip;
       // virtual sky ray for an NDC point: elevation ~0.7 deg near the horizon band up to ~25 deg at the top edge, azimuth from NDC x and the camera yaw
       vec3 skyRay(vec2 ndc){
         float t=clamp((ndc.y+.2)/1.2,0.0,1.0), el=.012+.42*t*t, hx=ndc.x*uAspect*.364;
@@ -152,15 +155,19 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
         vec2 ndc=vClip.xy/vClip.w;
         vec3 rd=skyRay(ndc), ld=skyRay(uFrame);
         BASE=mix(1500.0,700.0,uDeck); TOP=BASE+mix(1900.0,1500.0,uDeck);
-        float t0=BASE/rd.y, t1=min(TOP/rd.y,t0+9000.0), dt=(t1-t0)/32.0;
+        float t0=BASE/rd.y, t1=min(TOP/rd.y,t0+9000.0), stride=(t1-t0)/${STRIDES}.0, dt=stride/${THIRDS}.0;
         float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); // static IGN start jitter: no TAA here, so no temporal noise
         vec3 eye=vec3(uEye.x,0.0,uEye.y), col=vec3(0.0); float T=1.0;
         float mu=dot(rd,ld), phase=mix(hg(mu,.45),hg(mu,-.2),.6)*12.57; // dual-lobe HG, ~1 on average: silver lining toward the light
         float ext=mix(.0065,.0085,uDeck)*(1.0+.35*uRain);
-        for(int i=0;i<32;i++){
-          vec3 p=eye+rd*(t0+(float(i)+ign)*dt);
+        float t=t0+ign*dt; int clearAir=${THIRDS}; // steps since the last cloud; at a full stride of clear air the ray stops walking
+        for(int i=0;i<${STRIDES * 2};i++){
+          if(t>=t1) break;
+          vec3 p=eye+rd*t;
           float cov=coverAt(p), h, d=shapeAt(p,cov,h);
-          if(d<=0.0) continue;
+          if(d<=0.0){ if(clearAir<${THIRDS}){clearAir++;t+=dt;} else t+=stride; continue; }
+          ${THIRDS > 1 ? `if(clearAir==${THIRDS}&&t>t0+stride){ clearAir=0; t-=stride-dt; continue; } // first contact: back to just past the last clear sample` : ''}
+          clearAir=0; t+=dt;
           float det=texture(uNoise,p/800.0+uWind*3.0).g;
           float er=(1.0-det)*mix(.5,.3,h)*(1.0-d); d=clamp((d-er)/(1.0-er+1e-3)*1.8,0.0,1.0); // erode thin edges, keep cores
           if(d<=.002) continue;
@@ -184,13 +191,24 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
         vec3 sky=skyDome(rd,ndc.y);
         col=mix(col,mix(uMid,uHor,.6)*alpha,uDeck*.2); // overcast: grey towards the horizon colour
         col=mix(col,sky*alpha,far*.85);
-        gl_FragColor=vec4(col,alpha);
+${DECK ? `        // A closed deck is one even sheet to the march. Two slow scales of the same noise on the cloud base give it bellies and thin places, and it pales
+        // towards the skyline into the haze that already lies over the farthest buildings: they were lighter than the sky behind them, like cut-outs.
+        float deck=smoothstep(0.0,.35,uDeck);
+        if(deck>0.0){
+          vec2 q=(eye+rd*t0).xz;
+          float n=texture(uNoise,vec3(q/2700.0,.61)+uWind.xzy*.5).r*.6+texture(uNoise,vec3(q/1050.0,.23)+uWind.xzy).r*.4, relief=clamp((n-.48)*3.6,-1.0,1.0);
+          vec3 lid=(col+sky*(1.0-alpha))*(1.0+.5*relief); // holes in the deck show the dome, so they pale with it
+          lid=mix(lid,uZen,.4*max(-relief,0.0));
+          lid=mix(lid,uHor,(.74-.44*uNightK)*(1.0-smoothstep(uSkyline-.02,uSkyline+.36,ndc.y)));
+          col=mix(col,lid,deck); alpha=mix(alpha,1.0,deck);
+        }
+` : ''}        gl_FragColor=vec4(col,alpha);
       }`,
   });
   const clouds = new THREE.Mesh(new THREE.SphereGeometry(1250, 32, 16), cloudMat);
   clouds.name = 'weather-clouds'; clouds.renderOrder = -7; clouds.frustumCulled = false;
   scene.add(clouds);
-  const camFwd = new THREE.Vector3();
+  const camFwd = new THREE.Vector3(), skyline = new THREE.Vector3();
   const LAYOUT=[.8,.85,1.2]; // cloud density per region sp/lon/gla (SP: fair-weather cumulus field, Glasgow packed)
   const smoothCover=c=>THREE.MathUtils.smoothstep(c,.65,1);
   const cloudBase=C(0x7e99b5),nightBase=C(0x1b2941),cloudRim=C(0xfed29a),cityGlow=C(0x9a6a4a);
@@ -270,6 +288,7 @@ export function createSky(scene, { hemi, sun, reducedMotion = false }) {
         cam.getWorldDirection(camFwd);
         cu.uYaw.value=Math.atan2(camFwd.x,camFwd.z); cu.uEye.value.set(camPos.x,camPos.z); cu.uAspect.value=cam.aspect||1;
         cu.uFrame.value.set(frame[0],frame[1]);
+        cu.uSkyline.value=skyline.copy(camFwd).setY(0).normalize().multiplyScalar(450).add(camPos).setY(24).project(cam).y; // where the roofs of the farthest rows end on screen
         place(sunM, cam, ...frame); place(moonM, cam, ...frame);
         u.uSunDir.value.copy(sunM.position).sub(camPos).normalize();
         const sx=u.uSunDir.value.x, sz=u.uSunDir.value.z;
