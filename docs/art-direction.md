@@ -223,6 +223,15 @@ Fourth step, same day: the night falls by itself on the return leg (stops 13 to 
 
 From 1024 px up the entrance is a fine watch set in the site's own world: opal dial, navy enamel, brass. Dial and sky run to the edge of the window, with nothing laid over them: the owner had the still water removed. Every word is printed on the dial in Hammersmith One and Inter, inside its inner ring; the choices are stations threaded on the dial's own line, São Paulo's green to London's red: grey and hollow until the city is ready, then filled with flat ink, which runs to the choice under the pointer. No gloss, no brass rim, no shadow: the owner found the earlier enamel plates out of place. "Skip intro" is the same station on solid cream, so it reads over any frame of the film. One line at a time tells what is happening, and one line leaves before the next arrives. The picture is the interface: no cards, no progress bar, no illustration on top of it. Phones and tablets keep the ticket.
 
+## Closed skies, water and landmarks (approved by the owner on 2026-12-30, Westminster after it was redone from his photographs)
+
+- **Closed sky:** bright haze at the skyline, darker bellies above. No far building may be lighter than the sky behind it. Clear skies, exposure and grade are the approved ones.
+- **Water:** reflections are smeared upright and rippled, never cut into patches.
+- **Sé:** carved, not coursed: archivolts, a rose with twelve petals, a gallery of niches, belfry louvres, crockets, dormers on the spires, older copper, stained glass by day. Still no stone joints (owner, 2026-11-07).
+- **Westminster:** the tower has the proportions, storeys and colours of the owner's two photographs: slender, warm limestone, light grey iron roofs, yellow gold that never turns orange, a white dial in Prussian blue rings. The Parliament takes the same stone and roof; its windows mirror the sky.
+- **City Chambers:** blond sandstone, lead-grey domes, columns between the windows, statues on the roofline, every window lit from dusk.
+- **Wembley:** two lit concourses with food stands, columns and people behind the glass, stairs in the corner towers, a washed plinth. The front board runs the site's own goodbye (`ui.led.final`) in the visitor's language; still no sponsor, wordmark or logo beyond the arch on the side boards.
+
 ## Pedestrians (2026-12-29, approved by the owner)
 
 People read by silhouette, clothes, gait and light: they are 17 to 63 pixels tall at 1440x900. So the crowd has skirts, coats, suits, hoodies, headscarves and shorts; more suits in London, more shorts in São Paulo, more coats in Glasgow; mid-tone street colours instead of near-black tops; and nobody starts beside their own double. They walk at their own captured rhythm. Some sit on the benches and at the cafés, wait at the shelters, talk in twos and threes, or photograph the landmarks. A drizzle opens a few umbrellas and rain all of them. At night the street lamps light them like the walls behind them, and by day the paving throws light back up on them, less in the shade. Skin follows measured skin tones, not the orange of the source photographs.

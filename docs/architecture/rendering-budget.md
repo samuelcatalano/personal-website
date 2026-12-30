@@ -1,5 +1,18 @@
 # Rendering budget
 
+## Sky, river, roofs and landmarks — 2026-12-30
+
+Approved by the owner on the same day, the Big Ben after it was redone from two photographs of his. Desktop only, except the roof slabs. A/B switches: `?fx=-deck` (closed sky), `-smear` (river and puddles), `-stadium` (Wembley), `-chambers` (City Chambers).
+
+- **Closed sky (`sky.js`):** under cloud, drizzle or rain the farthest buildings were lighter than the sky behind them (stop 9 in the rain: 135 of 255 against 107). The fog fades them to the horizon colour, while the deck in front of the dome showed a darker one. The deck now pales towards the skyline into that same horizon colour and gets relief from two slow scales of the cloud noise. Off while `uDeck` is 0, so clear skies do not change. How often visitors see each sky (200,000 draws): Glasgow never clear, London clear in 10.5% of visits, São Paulo in 75%.
+- **Cloud edges (`sky.js`):** one stride of the march was thicker than a cloud edge, so the fixed start jitter decided what a pixel hit and printed a dot screen. 48 strides through clear air, thirds of a stride inside a cloud.
+- **Roofs and walls (`building-atlas.js`, `building-slice-materials.js`):** reduced samples at a tile's edge read the tile beside it in the atlas: pale trim and red brick, a grid of dots on every roof. Each surface is now a layer of a texture array. The canvas atlas stays as the material's `map` and is not uploaded.
+- **Roof slabs (`backdrop.js`):** 88 slabs, plant rooms and masts of the middle rows and the west cap covered the whole lot although only part of the building reached that height. Shared geometry, so phones get this one too.
+- **River and puddles (`ssr.js`):** the ray leaves an almost calm surface, the half-size result is smeared upright (30 taps, water pixels only) and shaken by ripples at full size. Pixels on a hard edge at stop 7: 52% before, about 21% after.
+- **Landmarks:** Wembley is shader only (`stadium-facade.js`), no geometry and no extra draw. Sé went from 4,718 to 10,956 triangles and from 589 to 997 KB, Westminster went from 11,588 to 7,740 and from 739 to 902 KB (its atlas is 2048 x 1024 for colour and night light, half that for ORM, about 6 MB of video memory with mips against 4); both are new files (`*.hd.glb`), phones still load `*.lod0.glb`. City Chambers gained columns and statues in its two existing meshes.
+
+Composed frame with a synchronous readback, M3 Max, headless, 1440x900 at ratio 1.5, clear weather, one run each, median of 40: stop 9 21.9 against 21.5 ms, stop 19 16.4 against 14.8. The stadium and the river take about 0.2 and 0.3 ms of the last one; the rest was not split. Desktop downloads about 0.56 MB more. Not measured: rain, weaker machines, Safari, Firefox.
+
 ## Samuel from his photographs — 2026-12-29
 
 Desktop only; phones keep the earlier character. A/B switch: `?fx=-samuel`.
