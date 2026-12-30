@@ -41,4 +41,9 @@ test('Tower Bridge foam follows the active model pier footprints on both banks',
     assert.ok(Math.abs(p.hz - 3.504) < 1e-9);
     assert.ok(Math.abs(old[i].z - p.z) > old[i].hz + 1);
   }
+  // The desktop model of 2026-12-30 stands on longer, rounded piers whose river side is 0.4 m in the water (channel half width 11).
+  for (const p of towerPierBounds(100, -45, 'hd')) {
+    assert.ok(p.hx > 8 && p.hx < 8.5);
+    assert.ok(Math.abs(Math.abs(p.z + 45) - p.hz - 10.6) < 0.01);
+  }
 });

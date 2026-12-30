@@ -15,7 +15,7 @@ print(js(r'''(async()=>{
   const bridge=__qaScene.getObjectByName('towerbridge-geometry');
   const live=__qaWater.mesh.material.uniforms;
   const loaded=bridge.children.some(o=>o.name.startsWith('towerbridge-glb-lod'));
-  const expected=towerPierBounds(bridge.position.x,bridge.position.z,loaded);
+  const expected=towerPierBounds(bridge.position.x,bridge.position.z,loaded&&'hd');
   check(JSON.stringify(live.uPiers.value.slice(0,live.uPierN.value).map(p=>p.toArray()))===JSON.stringify(rows(expected)), 'live foam follows the active bridge model');
   return {pass:true,authoredLoaded:loaded,piers:live.uPierN.value};
 })()'''))

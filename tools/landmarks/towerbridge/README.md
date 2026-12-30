@@ -1,5 +1,27 @@
 # Tower Bridge
 
+## Desktop model: the owner's photographs — 2026-12-30
+
+```bash
+blender -b --python tools/landmarks/towerbridge/build_hd.py   # about 30 s -> assets/models/source/towerbridge/towerbridge.hd.raw.glb (git-ignored)
+bash tools/pipeline/landmark.sh "$PWD/assets/models/source/towerbridge/towerbridge.hd.raw.glb" "$PWD/assets/processed/landmarks/towerbridge.hd.glb" 255
+```
+
+Then raise the desktop number of `GLB_V` in `js/world/towerbridge-asset.js`. Phones keep `towerbridge.lod0.glb`; everything below this section is about that model and `build_towerbridge.py`.
+
+The owner sent four photographs. `faces.py` measures the bridge on them, in real metres with the road at 0; the scale (`K` 0.40), the place and the height of the crown (65.2 m) are the ones the site already had.
+
+- **What was wrong before:** turrets as tall as the main roof (57.6 m, not 63), walkways too high (32.1, not 38), shore gateways like towers (22 m, not 31), piers like boxes, no gables, orange stone.
+- **Method** (`../relief.py`, shared with the Big Ben): each wall is carved in full, windows, balconies, tracery, battlements, and photographed square-on into one atlas; `build_hd.py` dresses a light model with it, 10,730 triangles. Two draw calls: the atlas and the city's own asphalt.
+- **Night:** lamps stand on the piers, the friezes, the balconies and behind the parapets, and Cycles bakes the light they throw on the stone. Chains, deck and walkways carry white lines, the passages blue ribs, after the fourth photograph.
+- **Not as in London:** the side spans are 23 m instead of 82, because the site's river is narrow, so the chains hang steeper. The piers are 42 m long instead of 56, because they stand on the quays. A rail closes each shore gateway, where the approach road would go on.
+- **Roofs stay green**, the owner's wish of 2026-11-14, but greyer: his exact swatch then (`#64a28c`) gave way to the tone of the photographs, which he approved. To go back: `slate` and `seam` in `faces.py`.
+- Not modelled: the lifted bascules and the ship of the first photograph, the glass pavilion on the pier.
+
+`tests/towerbridge-asset.browser.py` holds the outline to the photographs.
+
+# The earlier model (phones)
+
 ## Passage floor — 2026-11-13
 
 The road now runs through both main-tower passages and through the shore-abutment passages: the carriageway is the passage floor at y = 0 (the side span now runs to the far abutment face). The pier top sits 0.3 m under the road (it had been the pale floor showing through each arch), and the road-level sill of each portal is no longer emitted (it z-fought with the carriageway). Export: LOD0 **14,440 triangles / 946,248 bytes**, LOD1 **4,064 triangles / 295,644 bytes**. The side-span road stops 0.05 m inside the far abutment face, so its end does not z-fight the stone. Runtime cache version 15.

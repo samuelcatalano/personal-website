@@ -16,7 +16,7 @@ result=js(r'''(async()=>{
   ray.set(new T.Vector3(2.5,7.2,34),new T.Vector3(0,0,-1));
   check(ray.intersectObject(root,true).length>0,'Portal jamb missing');
   ray.set(new T.Vector3(0,7.2,27.2),new T.Vector3(0,1,0));
-  const crown=ray.intersectObject(root,true).find(h=>h.point.y>9.1&&h.point.y<9.6);
+  const crown=ray.intersectObject(root,true).find(h=>h.point.y>8.2&&h.point.y<8.8); // the shore gateways of the photographs are lower than the towers' portals
   check(crown,'Portal vault is not continuous');
   check(crown.face.normal.y<-.15,'Portal vault underside faces inward');
   out.push({lod,open:true});

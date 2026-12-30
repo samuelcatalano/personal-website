@@ -50,7 +50,8 @@ export function detailTexture(size = 128, waves = detailWaves()) {
 }
 
 // Waterline footprints: procedural towers are at ±9.5 m; the authored builder uses K=.4, TZ=36.5.
-// At water y=.1, the battered authored pier half-extents are .4*(12-.24), .4*(9-.24).
+// At water y=.1, the battered authored pier half-extents are .4*(12-.24), .4*(9-.24). 'hd' is the desktop model (build_hd.py): .4*20.5, .4*10.
 export function towerPierBounds(x, z, authored = false) {
-  return [-1, 1].map(side => ({ x, z: z + side * (authored ? 14.6 : 9.5), hx: authored ? 4.704 : 2.6, hz: authored ? 3.504 : 2.4 }));
+  const [at, hx, hz] = authored === 'hd' ? [14.6, 8.2, 4] : authored ? [14.6, 4.704, 3.504] : [9.5, 2.6, 2.4];
+  return [-1, 1].map(side => ({ x, z: z + side * at, hx, hz }));
 }

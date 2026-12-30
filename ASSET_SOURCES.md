@@ -71,7 +71,7 @@ Sun/halo/full-moon maps are original runtime canvas generation in `js/world/sky.
 
 | Asset | Path | Source | Licence |
 | --- | --- | --- | --- |
-| Tower Bridge (London) | `assets/processed/landmarks/towerbridge.lod{0,1}.glb` | Generated in-project by `tools/landmarks/towerbridge/build_towerbridge.py` (Blender; original geometry and baked textures; photos used as visual reference only; external geometry: none) | Project-owned |
+| Tower Bridge (London) | `assets/processed/landmarks/towerbridge.lod{0,1}.glb` (phones), `towerbridge.hd.glb` (desktop, 2026-12-30) | Generated in-project by `tools/landmarks/towerbridge/build_towerbridge.py` and, for desktop, `build_hd.py` with `faces.py` (Blender; original geometry and baked textures; photos used as visual reference only, for desktop four supplied by the owner on 2026-12-30 and not in the repository; external geometry: none) | Project-owned |
 
 ## MASP — 2026-10-29
 
