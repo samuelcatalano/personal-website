@@ -1,5 +1,9 @@
 # 3D city art direction
 
+## Tower Bridge (from the owner's photographs, approved by him on 2026-12-30)
+
+Grey granite below, pale stone from the upper cornice up, never orange. Muted green slate. Steel in three blues: chains and walkways bright, panels pale, parapets navy with white lattice. Gold only in the crowns and the arms at mid-span. At night the stone is lit in pools from the balconies, and the chains, the deck and the walkways are drawn in white light; the piers stay dark.
+
 ## Everyday discreet rain — 2026-11-16
 
 Drops are shorter, finer and neutral by day, revealed locally by lamps at night. Exposed ground has sparse impacts and small off-grid rings; damp asphalt has broad subdued sheen while pools retain sharper reflections. Main-route kerbs bias irregular accumulation. A mild distant veil preserves nearby landmark readability; gentle shared gusts avoid storm-like swings. [Implementation, validation and limits](plans/2026-11-16-discreet-rain.md).

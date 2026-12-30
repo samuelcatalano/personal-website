@@ -45,6 +45,7 @@ js/world/{people,crowd}.js deterministic pedestrian plan and movement, drawn or 
 js/world/crowd-*.js, crowd3d.js desktop pedestrians: -scenes (who sits, waits, talks), -life (who each person is), -rig (skeleton maths, no three.js), -pack (file reader), -mesh and -props (drawing), crowd3d (runs them)
 js/world/npc3d.js, npc-*.js the earlier skinned walkers: phones, `?fx=-people`, and the fallback when the desktop pack cannot load
 js/world/figure.js, figure-motion.js the closing character, and captured body language laid over his own clips
+tools/landmarks/relief.py   carving tools shared by the Big Ben and the Tower Bridge: walls modelled in full, photographed square-on, worn by a light model
 js/world/bigben-dial.js  desktop clock faces of the Big Ben: drawing, size and place (the plain dial of landmarks.js stays for phones and the fallback)
 js/world/stadium-facade.js Wembley on desktop: concourses behind the glass, lit plinth, ticker (text from content.js through world.setStadium)
 js/world/samuel.js         his body on desktop: materials, twist of the arms, sleeve, elbow and face shapes, the look; phones keep reference-npc.js

@@ -1,5 +1,9 @@
 # Rendering budget
 
+## Tower Bridge — 2026-12-30
+
+Desktop only, approved by the owner on the same day. 10,730 triangles against 14,440, two draw calls against five, 905 KB against 925. It now has an atlas (2048 x 1024 for colour and night light, half that for ORM, about 6 MB of video memory with mips) where the old one had vertex colours only. Composed frame with the bridge in view (between stops 10 and 11, same method as below, two runs each, before the last colour change): 26.2 and 25.8 ms against 25.9 and 26.5 for the previous commit, so no difference. Stepping the camera by 6 cm, with the whole bridge in the frame, showed no surfaces fighting for depth. The tracery of the windows and the balconies shimmers about as much as the window frames of the buildings around it; the hangers of the chains did more and were made thicker.
+
 ## Sky, river, roofs and landmarks — 2026-12-30
 
 Approved by the owner on the same day, the Big Ben after it was redone from two photographs of his. Desktop only, except the roof slabs. A/B switches: `?fx=-deck` (closed sky), `-smear` (river and puddles), `-stadium` (Wembley), `-chambers` (City Chambers).
