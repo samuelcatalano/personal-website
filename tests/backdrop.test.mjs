@@ -86,3 +86,12 @@ test('distant walls are not steel blue', () => {
   const walls = make().filter((b) => b.z < -200 && b.w >= 6 && b.h >= 6 && b.color === P.steel);
   assert.equal(walls.length, 0, 'far facades pick warm or neutral walls, not steel blue');
 });
+
+test('roof slabs, plant rooms and masts stand on the mass below them, never over open air', () => {
+  const boxes = make(), near = (a, b) => Math.abs(a - b) < 1e-6, tops = new Map();
+  for (const b of boxes) { const k = Math.round((b.y + b.h) * 1e4); (tops.get(k) ?? tops.set(k, []).get(k)).push(b); }
+  const inside = (c, w, sc, sw) => c - w / 2 >= sc - sw / 2 - .35 && c + w / 2 <= sc + sw / 2 + .35; // a cornice may project 35 cm
+  const loose = boxes.filter((b) => !b.color.startsWith('sky') /* crane jibs and the Gherkin project on purpose */ && b.y > 0 && b.h >= .28 && b.w >= .3 && b.d >= .3
+    && !(tops.get(Math.round(b.y * 1e4)) ?? []).some((s) => near(s.y + s.h, b.y) && inside(b.x, b.w, s.x, s.w) && inside(b.z, b.d, s.z, s.d)));
+  assert.deepEqual(loose.slice(0, 3), [], `${loose.length} pieces hang over open air`);
+});

@@ -83,3 +83,14 @@ export function makeAtlasPixels(quality = false) {
   }
   return data;
 }
+// The same tiles as texture-array layers (layer = surface, row 0 = the bottom of the tile), each exactly one 1 x 2 m repeat without padding.
+// In the atlas a reduced or anisotropic sample at a tile edge also read the tile beside it: pale trim and red brick printed a grid of dots on every roof.
+export function atlasLayers(pixels) {
+  const size = Math.sqrt(pixels.length / 4), k = size / 512, width = 120 * k, height = 248 * k, depth = 8;
+  const data = new Uint8Array(width * height * depth * 4);
+  for (let s = 0; s < depth; s++) for (let y = 0; y < height; y++) {
+    const row = (1 - (s >> 2)) * 256 * k + 252 * k - 1 - y, from = (row * size + ((s % 4) * 128 + 4) * k) * 4;
+    data.set(pixels.subarray(from, from + width * 4), (s * height + y) * width * 4);
+  }
+  return { data, width, height, depth };
+}

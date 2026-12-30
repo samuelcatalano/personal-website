@@ -343,6 +343,20 @@ function makeAtlasPixels(quality = false) {
 	}
 	return data;
 }
+function atlasLayers(pixels) {
+	const size = Math.sqrt(pixels.length / 4), k = size / 512, width = 120 * k, height = 248 * k, depth = 8;
+	const data = new Uint8Array(width * height * depth * 4);
+	for (let s = 0; s < depth; s++) for (let y = 0; y < height; y++) {
+		const from = (((1 - (s >> 2)) * 256 * k + 252 * k - 1 - y) * size + (s % 4 * 128 + 4) * k) * 4;
+		data.set(pixels.subarray(from, from + width * 4), (s * height + y) * width * 4);
+	}
+	return {
+		data,
+		width,
+		height,
+		depth
+	};
+}
 // js/world/building-room.js
 const ROOM_SHAPES = `
 float roomRect(vec2 p,vec2 lo,vec2 hi) {
@@ -503,7 +517,9 @@ const PALETTE = {
 	bloomPink: "#e8559a",
 	paverWarm: "#b9ad98"
 };
-new Set((typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("fx") ?? "").split(",").filter((s) => s.startsWith("-")).map((s) => s.slice(1)));
+// js/world/fx.js
+const off = new Set((typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("fx") ?? "").split(",").filter((s) => s.startsWith("-")).map((s) => s.slice(1)));
+const fxOn = (name) => !off.has(name);
 PALETTE.stone, PALETTE.taupe, PALETTE.concrete, PALETTE.tileCream, PALETTE.tileWarm, PALETTE.tileStone;
 PALETTE.grass, PALETTE.patch, PALETTE.hill;
 const REALISM = !globalThis.matchMedia || globalThis.matchMedia("(min-width: 768px)").matches;
@@ -543,6 +559,7 @@ let legacyMaps;
 function makeMaps(quality = false) {
 	const factor = quality ? 2 : 1, size = 512 * factor;
 	return makeAtlasPixels(quality).map((pixels, i) => {
+		const srgb = i === 0 || i === 3 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
 		const canvas = document.createElement("canvas");
 		canvas.width = canvas.height = size;
 		canvas.getContext("2d").putImageData(new ImageData(pixels, size, size), 0, 0);
@@ -558,8 +575,23 @@ function makeMaps(quality = false) {
 			"slice-orm",
 			"slice-emissive"
 		][i];
-		texture.colorSpace = i === 0 || i === 3 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+		texture.colorSpace = srgb;
 		texture.anisotropy = 16;
+		if (REALISM) {
+			const { data: layerPixels, width, height, depth } = atlasLayers(pixels), layers = new THREE.DataArrayTexture(layerPixels, width, height, depth);
+			Object.assign(layers, {
+				name: texture.name + "-layers",
+				colorSpace: srgb,
+				wrapS: THREE.RepeatWrapping,
+				wrapT: THREE.RepeatWrapping,
+				minFilter: THREE.LinearMipmapLinearFilter,
+				magFilter: THREE.LinearFilter,
+				generateMipmaps: true,
+				anisotropy: 16,
+				needsUpdate: true
+			});
+			texture.userData.layers = layers;
+		}
 		return texture;
 	});
 }
@@ -686,7 +718,7 @@ function metricAtlas(material, cityWalls = false, quality = false) {
 			0
 		]
 	};
-	material.customProgramCacheKey = () => material.name + (quality && REALISM && material.name.startsWith("slice-glass") ? "-pane-var-v3" : "") + (cityWalls || material.name === "slice-glass-city" ? "-metric-atlas-v11" : "-metric-atlas-v8") + (quality ? "-construction-v5-entries" : "") + (material.name === "slice-architecture" ? "-world-grain-v1" + (quality && REALISM ? "-age-v1-bounce-v1" : "") : "");
+	material.customProgramCacheKey = () => material.name + (REALISM ? "-layers" : "") + (quality && REALISM && material.name.startsWith("slice-glass") ? "-pane-var-v3" : "") + (cityWalls || material.name === "slice-glass-city" ? "-metric-atlas-v11" : "-metric-atlas-v8") + (quality ? "-construction-v5-entries" : "") + (material.name === "slice-architecture" ? "-world-grain-v1" + (quality && REALISM ? "-age-v1-bounce-v1" : "") : "");
 	material.onBeforeCompile = (shader) => {
 		if (quality) {
 			shader.vertexShader = "attribute vec4 aBuilding; varying vec4 vBuilding;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvBuilding = aBuilding;");
@@ -695,13 +727,23 @@ function metricAtlas(material, cityWalls = false, quality = false) {
 		shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float aSurface; varying float vSliceSurface; varying float vSliceY;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSliceSurface = aSurface; vSliceY = (modelMatrix * vec4(position,1.0)).y;");
 		shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
       varying float vSliceSurface; varying float vSliceY;
-      vec4 sliceSample(sampler2D tex,vec2 uv){
+      ${REALISM ? `uniform highp sampler2DArray uSlice_map,uSlice_normalMap,uSlice_roughnessMap,uSlice_metalnessMap,uSlice_emissiveMap;
+      vec4 sliceSample(highp sampler2DArray tex,vec2 uv){ return texture(tex,vec3(uv.x,uv.y*.5,floor(vSliceSurface+.5))); }` : `vec4 sliceSample(sampler2D tex,vec2 uv){
         vec2 tile=vec2(mod(vSliceSurface,4.0),floor(vSliceSurface/4.0));
         vec2 scale=vec2(120.0/512.0,124.0/512.0);
         vec2 p=(tile*vec2(128.0,256.0)+4.0+fract(uv/vec2(1.0,2.0))*vec2(120.0,248.0))/512.0;
         return textureGrad(tex,p,dFdx(uv)*scale,dFdy(uv)*scale);
-      }
+      }`}
       ${FACADE_GLSL}`);
+		if (REALISM) {
+			for (const slot of [
+				"map",
+				"normalMap",
+				"roughnessMap",
+				"metalnessMap",
+				"emissiveMap"
+			]) if (material[slot]) shader.uniforms["uSlice_" + slot] = { value: material[slot].userData.layers };
+		}
 		const architecture = material.name === "slice-architecture";
 		if (architecture) {
 			material.defaultAttributeValues = {
@@ -722,7 +764,7 @@ function metricAtlas(material, cityWalls = false, quality = false) {
 			"metalnessmap_fragment",
 			"emissivemap_fragment"
 		]) {
-			const code = THREE.ShaderChunk[chunk].replace(/texture2D\(\s*(map|normalMap|roughnessMap|metalnessMap|emissiveMap)\s*,\s*(v\w+Uv)\s*\)/g, "sliceSample( $1, $2 )");
+			const code = THREE.ShaderChunk[chunk].replace(/texture2D\(\s*(map|normalMap|roughnessMap|metalnessMap|emissiveMap)\s*,\s*(v\w+Uv)\s*\)/g, REALISM ? "sliceSample( uSlice_$1, $2 )" : "sliceSample( $1, $2 )");
 			let finish = "";
 			if (architecture && chunk === "normal_fragment_maps") finish = (cityWalls ? FACADE_RELIEF : "") + facadeDetail(quality);
 			if (quality && cityWalls && chunk === "map_fragment") finish = `
@@ -872,7 +914,7 @@ function materialSet(landmark, quality = !landmark) {
 		analyticReflection: true,
 		glow: true,
 		glowColor: new THREE.Color("#fff2dc"),
-		glowK: REALISM ? 1.3 : 1.05,
+		glowK: REALISM ? landmark && fxOn("chambers") ? 6 : 1.3 : 1.05,
 		uNight: night
 	};
 	return {
@@ -1509,7 +1551,6 @@ const i18n = {
 				ticket: "Travel ticket",
 				ticketReturn: "Return ticket",
 				validated: "Validated {time}",
-				boarded: "Boarded",
 				routeLabel: "Career route",
 				ticketNumber: "Ticket No. 0083",
 				passenger: "Passenger: you",
@@ -1546,6 +1587,9 @@ const i18n = {
 				eyebrow: "The career journey",
 				direct: "Professional profile",
 				skipCv: "Skip to CV / Summary",
+				turn: "Scroll to turn the years",
+				t_turn: "Drag to turn the years",
+				resume: "Resume",
 				from: "From",
 				via: "Via",
 				to: "To",
@@ -1579,40 +1623,12 @@ const i18n = {
 			controlHowTo: "How to use this site",
 			opening: {
 				card: ["Every career", "has a journey"],
-				ocean: "Atlantic Ocean",
-				skip: "Skip intro",
-				map: {
-					ireland: "Ireland",
-					irishSea: "Irish Sea",
-					scotland: "Scotland",
-					england: "England",
-					northSea: "North Sea",
-					dublin: "Dublin",
-					belfast: "Belfast",
-					edinburgh: "Edinburgh",
-					manchester: "Manchester",
-					cardiff: "Cardiff",
-					newcastle: "Newcastle",
-					canada: "Canada",
-					unitedStates: "United States",
-					brazil: "Brazil",
-					spain: "Spain",
-					algeria: "Algeria"
-				}
+				skip: "Skip intro"
 			},
 			onboarding: {
-				boardTitle: "All aboard",
-				boardBody: "Choose a short guide or head straight into the city.",
 				boardGroup: "Passenger guide",
 				guide: "Show me around",
-				guideDetail: "5 steps · learn the controls at your pace.",
 				explore: "Explore on my own",
-				exploreDetail: "Skip the guide · choose a stop or scroll freely.",
-				ridePreviewTitle: "Ride options",
-				autoRide: "Auto Ride",
-				autoRideDetail: "≈100 seconds · one steady pass with no stops.",
-				guidedRide: "Guided Tour",
-				guidedRideDetail: "≈1–2 minutes · pauses at every stop; voice can add time.",
 				brand: "Passenger Guide",
 				region: "Route 83 passenger guide",
 				step: "Step {n} of {total}",
@@ -2049,7 +2065,6 @@ const i18n = {
 				ticket: "Bilhete de viagem",
 				ticketReturn: "Bilhete de volta",
 				validated: "Validado {time}",
-				boarded: "Embarcado",
 				routeLabel: "Rota da carreira",
 				ticketNumber: "Bilhete nº 0083",
 				passenger: "Passageiro: você",
@@ -2086,6 +2101,9 @@ const i18n = {
 				eyebrow: "A jornada de uma carreira",
 				direct: "Perfil profissional",
 				skipCv: "Pular para o CV / Ver Currículo",
+				turn: "Role para girar os anos",
+				t_turn: "Arraste para girar os anos",
+				resume: "Currículo",
 				from: "De",
 				via: "Via",
 				to: "Para",
@@ -2119,40 +2137,12 @@ const i18n = {
 			controlHowTo: "Como usar este site",
 			opening: {
 				card: ["Toda carreira", "é uma jornada"],
-				ocean: "Oceano Atlântico",
-				skip: "Pular abertura",
-				map: {
-					ireland: "Irlanda",
-					irishSea: "Mar da Irlanda",
-					scotland: "Escócia",
-					england: "Inglaterra",
-					northSea: "Mar do Norte",
-					dublin: "Dublin",
-					belfast: "Belfast",
-					edinburgh: "Edimburgo",
-					manchester: "Manchester",
-					cardiff: "Cardiff",
-					newcastle: "Newcastle",
-					canada: "Canadá",
-					unitedStates: "Estados Unidos",
-					brazil: "Brasil",
-					spain: "Espanha",
-					algeria: "Argélia"
-				}
+				skip: "Pular abertura"
 			},
 			onboarding: {
-				boardTitle: "Todos a bordo",
-				boardBody: "Escolha uma orientação breve ou vá direto para a cidade.",
 				boardGroup: "Guia do passageiro",
 				guide: "Mostre-me o caminho",
-				guideDetail: "5 etapas · conheça os controles no seu ritmo.",
 				explore: "Explorar sozinho",
-				exploreDetail: "Pule o guia · escolha uma parada ou role livremente.",
-				ridePreviewTitle: "Opções de passeio",
-				autoRide: "Automático",
-				autoRideDetail: "≈100 segundos · trajeto contínuo, sem paradas.",
-				guidedRide: "Tour guiado",
-				guidedRideDetail: "≈1–2 minutos · para em cada etapa; avisos de voz podem aumentar o tempo.",
 				brand: "Guia do passageiro",
 				region: "Guia do passageiro da linha 83",
 				step: "Etapa {n} de {total}",

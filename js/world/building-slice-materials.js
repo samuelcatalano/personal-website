@@ -1,11 +1,12 @@
-import { SURFACE, makeAtlasPixels } from './building-atlas.js';
+import { SURFACE, atlasLayers, makeAtlasPixels } from './building-atlas.js';
 import { ROOM_INTERIOR, ROOM_SHAPES } from './building-room.js';
 import { streetEnvironment, STREET_WIND } from './streetscape-state.js';
 import * as THREE from 'three';
 import { GLASS_REFLECTION } from './glass-reflection.js';
 import { GROUND_BOUNCE, REALISM } from './textures.js';
+import { fxOn } from './fx.js';
 
-// One metric atlas: each padded tile covers 1 x 2 metres, independent of lot size.
+// One metric atlas: each tile covers 1 x 2 metres, independent of lot size. Phones sample the padded atlas, desktop one texture-array layer per surface.
 export { SURFACE } from './building-atlas.js';
 let shared, landmarkSet, surfaceSet, legacyMaps, atlasPixels, atlasPreparation;
 
@@ -32,12 +33,18 @@ function makeMaps(quality = false) {
   const data=atlasPixels?.[index]??makeAtlasPixels(quality);
   if(atlasPixels)atlasPixels[index]=null;
   return data.map((pixels,i)=>{
+    const srgb=i===0||i===3?THREE.SRGBColorSpace:THREE.NoColorSpace;
     const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
     const ctx=canvas.getContext('2d');ctx.putImageData(new ImageData(pixels,size,size),0,0);
     const image=i===3?document.createElement('canvas'):canvas;
     if(i===3){image.width=image.height=256*factor;image.getContext('2d').drawImage(canvas,0,0,image.width,image.height);}
     const texture=new THREE.CanvasTexture(image);texture.name=['slice-albedo','slice-normal','slice-orm','slice-emissive'][i];
-    texture.colorSpace=i===0||i===3?THREE.SRGBColorSpace:THREE.NoColorSpace;texture.anisotropy=16; // desktop: window panes and facade grain stay crisp at grazing angles (moire at distance with 4)
+    texture.colorSpace=srgb;texture.anisotropy=16; // desktop: window panes and facade grain stay crisp at grazing angles (moire at distance with 4)
+    if(REALISM){ // desktop samples these layers; the canvas stays as the material's map (it switches the UVs on) and is never uploaded
+      const {data:layerPixels,width,height,depth}=atlasLayers(pixels),layers=new THREE.DataArrayTexture(layerPixels,width,height,depth);
+      Object.assign(layers,{name:texture.name+'-layers',colorSpace:srgb,wrapS:THREE.RepeatWrapping,wrapT:THREE.RepeatWrapping,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:true,anisotropy:16,needsUpdate:true});
+      texture.userData.layers=layers;
+    }
     return texture;
   });
 }
@@ -158,7 +165,7 @@ const facadeDetail = quality => `
   }`;
 function metricAtlas(material, cityWalls = false, quality = false) {
   if(quality)material.defaultAttributeValues={...material.defaultAttributeValues,aBuilding:[0,0,0,0]};
-  material.customProgramCacheKey=()=> material.name+(quality&&REALISM&&material.name.startsWith('slice-glass')?'-pane-var-v3':'')+(cityWalls||material.name==='slice-glass-city'?'-metric-atlas-v11':'-metric-atlas-v8')+(quality?'-construction-v5-entries':'')+(material.name==='slice-architecture'?'-world-grain-v1'+(quality&&REALISM?'-age-v1-bounce-v1':''):'');
+  material.customProgramCacheKey=()=> material.name+(REALISM?'-layers':'')+(quality&&REALISM&&material.name.startsWith('slice-glass')?'-pane-var-v3':'')+(cityWalls||material.name==='slice-glass-city'?'-metric-atlas-v11':'-metric-atlas-v8')+(quality?'-construction-v5-entries':'')+(material.name==='slice-architecture'?'-world-grain-v1'+(quality&&REALISM?'-age-v1-bounce-v1':''):'');
   material.onBeforeCompile=shader=>{
     if(quality){
       shader.vertexShader='attribute vec4 aBuilding; varying vec4 vBuilding;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBuilding = aBuilding;');
@@ -167,13 +174,15 @@ function metricAtlas(material, cityWalls = false, quality = false) {
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float aSurface; varying float vSliceSurface; varying float vSliceY;').replace('#include <begin_vertex>','#include <begin_vertex>\nvSliceSurface = aSurface; vSliceY = (modelMatrix * vec4(position,1.0)).y;');
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       varying float vSliceSurface; varying float vSliceY;
-      vec4 sliceSample(sampler2D tex,vec2 uv){
+      ${REALISM?`uniform highp sampler2DArray uSlice_map,uSlice_normalMap,uSlice_roughnessMap,uSlice_metalnessMap,uSlice_emissiveMap;
+      vec4 sliceSample(highp sampler2DArray tex,vec2 uv){ return texture(tex,vec3(uv.x,uv.y*.5,floor(vSliceSurface+.5))); }`:`vec4 sliceSample(sampler2D tex,vec2 uv){
         vec2 tile=vec2(mod(vSliceSurface,4.0),floor(vSliceSurface/4.0));
         vec2 scale=vec2(120.0/512.0,124.0/512.0);
         vec2 p=(tile*vec2(128.0,256.0)+4.0+fract(uv/vec2(1.0,2.0))*vec2(120.0,248.0))/512.0;
         return textureGrad(tex,p,dFdx(uv)*scale,dFdy(uv)*scale);
-      }
+      }`}
       ${FACADE_GLSL}`);
+    if(REALISM)for(const slot of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap'])if(material[slot])shader.uniforms['uSlice_'+slot]={value:material[slot].userData.layers};
     const architecture=material.name==='slice-architecture';
     if (architecture) {
       material.defaultAttributeValues = { ...material.defaultAttributeValues, aFlutter: [0] };
@@ -187,7 +196,7 @@ function metricAtlas(material, cityWalls = false, quality = false) {
     }
     // Keep continuous metric UVs for the tangent frame; wrap only texture sampling.
     for(const chunk of ['map_fragment','normal_fragment_maps','roughnessmap_fragment','metalnessmap_fragment','emissivemap_fragment']) {
-      const code=THREE.ShaderChunk[chunk].replace(/texture2D\(\s*(map|normalMap|roughnessMap|metalnessMap|emissiveMap)\s*,\s*(v\w+Uv)\s*\)/g,'sliceSample( $1, $2 )');
+      const code=THREE.ShaderChunk[chunk].replace(/texture2D\(\s*(map|normalMap|roughnessMap|metalnessMap|emissiveMap)\s*,\s*(v\w+Uv)\s*\)/g,REALISM?'sliceSample( uSlice_$1, $2 )':'sliceSample( $1, $2 )');
       let finish = '';
       if (architecture && chunk === 'normal_fragment_maps') finish = (cityWalls ? FACADE_RELIEF : '') + facadeDetail(quality);
       if (quality && cityWalls && chunk === 'map_fragment') finish = `
@@ -315,7 +324,7 @@ function materialSet(landmark,quality=!landmark) {
   const [map,normalMap,orm,emissiveMap]=quality?makeMaps(true):(legacyMaps??=makeMaps());
   const architecture=metricAtlas(new THREE.MeshStandardMaterial({name:'slice-architecture',vertexColors:true,map,normalMap,normalScale:new THREE.Vector2(.65,.65),roughnessMap:orm,metalnessMap:orm,roughness:1,metalness:1}), !landmark, quality);
   const glass=metricAtlas(new THREE.MeshStandardMaterial({name:landmark?'slice-glass-landmark':'slice-glass',vertexColors:true,map,roughness:.24,metalness:0,emissiveMap}),false,quality);
-  glass.userData={analyticReflection:true,glow:true,glowColor:new THREE.Color('#fff2dc'),glowK:REALISM?1.3:1.05,uNight:night}; // desktop: lit panes bright enough to catch the night bloom
+  glass.userData={analyticReflection:true,glow:true,glowColor:new THREE.Color('#fff2dc'),glowK:REALISM?(landmark&&fxOn('chambers')?6:1.3):1.05,uNight:night}; // desktop: lit panes bright enough to catch the night bloom
   return {architecture,glass};
 }
 export function townhouseMaterials({ landmark = false } = {}) {

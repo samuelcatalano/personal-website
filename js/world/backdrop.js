@@ -107,7 +107,8 @@ export function buildBackdrop(add, stops, pts, addSky = add) {
       if (kind < .3) { body(xc, 0, z, w, h * .65, 11, wall, seed, row < 2, cov); body(xc + w * .1, h * .65, z, w * .7, h * .35, 9, wall, seed ^ 7, false, cov); } // setback
       else if (kind < .5) { body(xc - w * .25, 0, z, w * .5, h, 11, wall, seed, row < 2, cov); body(xc + w * .25, 0, z, w * .5, h * .7, 11, wall, seed ^ 9, false, cov); } // twin heights
       else body(xc, 0, z, w, h, 11, wall, seed, row < 2, cov);
-      add(xc, h, z, w + (z > -145 ? .3 : 0), .35, z > -145 ? 11.4 : 11, row === 0 ? P.roof : wall);
+      const [tx, tw, td] = kind < .3 ? [xc + w * .1, w * .7, 9] : kind < .5 ? [xc - w * .25, w * .5, 11] : [xc, w, 11]; // the mass that reaches the top carries the slab
+      add(tx, h, z, tw + (z > -145 ? .3 : 0), .35, td + (z > -145 ? .4 : 0), row === 0 ? P.roof : wall);
       if (kind > .85 && row > 0) add(xc, h + .35, z, .3, 6 + wc() * 8, .3, P.steel); // mast
       else if (kind > .7) add(xc, h + .35, z - 1, w * .36, 1.4, 4.5, wall); // plant room
       x += w + gap;
@@ -126,9 +127,10 @@ export function buildBackdrop(add, stops, pts, addSky = add) {
         if (crown === 0) body(xc, 0, z, w, h, depth, wall, (Math.round(xc * 73) ^ Math.round(mz * 19)) | 0, true, .55);
         else if (crown === 1) { body(xc, 0, z, w, h * 0.72, depth, wall, (Math.round(xc * 73) ^ Math.round(mz * 19)) | 0, true, .55); body(xc + w * 0.1, h * 0.72, z, w * 0.72, h * 0.28, depth * 0.8, wall, (Math.round(xc * 79) ^ Math.round(mz * 23)) | 0, false, .55); }
         else { body(xc - w * 0.2, 0, z, w * 0.6, h, depth, wall, (Math.round(xc * 83) ^ Math.round(mz * 29)) | 0, true, .55); body(xc + w * 0.3 + 0.02, 0, z, w * 0.4 - 0.04, h * 0.66, depth, wall, (Math.round(xc * 89) ^ Math.round(mz * 31)) | 0, false, .55); }
-        add(xc, h, z, w, 0.35, depth, roof);
-        if (plant < 0.45) add(xc + (kind - 0.5) * w * 0.3, h + 0.35, z - 1, w * 0.36, 1 + plant * 2, depth * 0.4, roof);
-        if (kind < 0.12 && h > 18) add(xc, h + 0.35, z, 0.3, 4 + kind * 20, 0.3, P.steel);
+        const [tx, tw, td] = crown === 1 ? [xc + w * 0.1, w * 0.72, depth * 0.8] : crown === 2 ? [xc - w * 0.2, w * 0.6, depth] : [xc, w, depth]; // the mass that reaches the top carries slab, plant room and mast
+        add(tx, h, z, tw, 0.35, td, roof);
+        if (plant < 0.45) add(tx + (kind - 0.5) * tw * 0.3, h + 0.35, z - 1, tw * 0.36, 1 + plant * 2, td * 0.4, roof);
+        if (kind < 0.12 && h > 18) add(tx, h + 0.35, z, 0.3, 4 + kind * 20, 0.3, P.steel);
       }
       x += w + gap;
     }
