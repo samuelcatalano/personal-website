@@ -64,7 +64,7 @@ Sun/halo/full-moon maps are original runtime canvas generation in `js/world/sky.
 
 | Asset | Path | Source | Licence |
 | --- | --- | --- | --- |
-| Big Ben + Palace of Westminster river frontage | `assets/processed/landmarks/bigben.lod{0,1}.glb` | Generated in-project by `tools/landmarks/bigben/build_bigben.py` (Blender; original geometry and baked textures; photos used as visual reference only; external geometry: none) | Project-owned |
+| Big Ben + Palace of Westminster river frontage | `assets/processed/landmarks/bigben.lod{0,1}.glb` (phones), `bigben.hd.glb` (desktop, 2026-12-30) | Generated in-project by `tools/landmarks/bigben/build_bigben.py` and `tower.py` (Blender; original geometry and baked textures; photos used as visual reference only, for the desktop tower two supplied by the owner on 2026-12-30 and not in the repository; external geometry: none) | Project-owned |
 | Catedral da Se (Sao Paulo) | `assets/processed/landmarks/se.lod{0,1}.glb` (phones), `se.hd.glb` (desktop, 2026-12-30) | Generated in-project by `tools/landmarks/se/build_se.py` (Blender; original geometry and baked textures; reference descriptions only; external geometry: none) | Project-owned |
 
 ## Tower Bridge — 2026-10-29

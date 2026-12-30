@@ -492,7 +492,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const authoredLods = [];
   let bigBenLod = null; // authored Big Ben LOD0/LOD1 (tools/landmarks/bigben); the procedural group stays hidden underneath as fallback
   const bigben = details.getObjectByName('bigben-geometry');
-  if (bigben && !bigBenForced()) upgradeBigBen(bigben, { isDisposed: () => disposed, track: (m) => sky.track(m), env: landmarkEnv }).then((l) => { bigBenLod = l; wake(); });
+  if (bigben && !bigBenForced()) upgradeBigBen(bigben, { isDisposed: () => disposed, track: (m) => sky.track(m), env: landmarkEnv, faces: details.getObjectByName('bigben-four-clock-faces') }).then((l) => { bigBenLod = l; wake(); });
   let seLod = null; // authored Catedral da Se (tools/landmarks/se), same fallback rule
   const se = details.getObjectByName('se-geometry');
   if (se && !seForced()) startupLandmarks.push(upgradeSe(se, { isDisposed: () => disposed || startupLandmarksCancelled, track: (m) => sky.track(m), env: landmarkEnv }).then((l) => { seLod = l; wake(); }));
