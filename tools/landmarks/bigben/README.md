@@ -17,7 +17,7 @@ The owner sent two photographs of the restored tower ("o Big Ben é assim"). `to
 
 - Shaft 12.4 m wide, clock stage 13.7, belfry 11.1, eaves 11.6, lantern rail 6.8, spire 5 m at its foot, 95.2 m tall, centre of the dial at 54.9. `H` is 4% wider than life, because the site looks down on the tower. The previous model had the height right and everything from the clock up far too wide.
 - Seven bays between corner piers, slits in bays 2, 3, 5 and 6, five tiers, thin bands. Seven open arches between clock and roof, four dormers under three, a flared spire, gilded vanes.
-- `carve()` models ONE face in full and photographs it square-on: colour, occlusion, metalness, night light. `light()` is what ships, 3,672 triangles: silhouette and main steps, its four sides wearing that same sheet. That gives 68 texels per scene metre.
+- The carving tools are in `../relief.py`, shared with the Tower Bridge. `carve()` models ONE face in full and photographs it square-on: colour, occlusion, metalness, night light. `light()` is what ships, 3,672 triangles: silhouette and main steps, its four sides wearing that same sheet. That gives 68 texels per scene metre.
 - Colours were tuned in the scene, not in Blender: the roof needs a slightly warm grey to look neutral under this light, and the gold a pale yellow.
 
 The clock: `js/world/bigben-dial.js` draws it (opal, Prussian blue rings, bar numerals; ten past ten as before) and hangs the four faces of `landmarks.js` inside the gilded ring once the model has loaded. Sizes there repeat `tower.py`.

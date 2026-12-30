@@ -10,6 +10,7 @@ from mathutils import Vector, geometry
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True; sys.path.insert(0, HERE)
 import tower
+from relief import atlas_material, save_map
 
 OUT = os.path.abspath(os.path.join(HERE, '..', '..', '..', 'assets', 'models', 'source', 'bigben'))
 TEX = os.path.join(OUT, 'tex')
@@ -245,12 +246,6 @@ def bake(ob, chan, btype, cs):
     return np.array(img.pixels[:], np.float32).reshape(SIZE, SIZE, 4)[..., :3]
 
 
-def save(px, name, cs):
-    im = bpy.data.images.new(name, px.shape[1], px.shape[0], alpha=False); im.colorspace_settings.name = cs
-    im.pixels.foreach_set(np.concatenate([px, np.ones((*px.shape[:2], 1))], -1).astype(np.float32).ravel())
-    im.filepath_raw = os.path.join(TEX, f'hd_{name}.png'); im.file_format = 'PNG'; im.save(); return im.filepath_raw
-
-
 def run():
     t0 = time.time()
     encode = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - .055).clip(0, 1)
@@ -274,19 +269,10 @@ def run():
     for l in uvd: l.uv.x = .5 + l.uv.x / 2
     half = lambda a: a.reshape(SIZE // 2, 2, SIZE, 2, 3).mean((1, 3))
     maps = [np.hstack(p) for p in zip(face, (alb, orm, emi))]
-    albedo, packed, night = save(maps[0], 'albedo', 'sRGB'), save(half(maps[1]), 'orm', 'Non-Color'), save(maps[2], 'emissive', 'sRGB')
+    albedo, packed, night = (save_map(px, os.path.join(TEX, f'hd_{n}.png'), cs) for px, n, cs in ((maps[0], 'albedo', 'sRGB'), (half(maps[1]), 'orm', 'Non-Color'), (maps[2], 'emissive', 'sRGB')))
     # one mesh, one material: standard ORM packing
     ob.data.materials.clear(); tw.data.materials.clear(); bpy.ops.object.select_all(action='DESELECT'); tw.select_set(True); ob.select_set(True); bpy.context.view_layer.objects.active = ob; bpy.ops.object.join()
-    m = bpy.data.materials.new('BigBenAtlas'); m.use_nodes = True; m.use_backface_culling = True; N = m.node_tree.nodes; L = m.node_tree.links; N.clear()
-    out = N.new('ShaderNodeOutputMaterial'); pb = N.new('ShaderNodeBsdfPrincipled'); L.new(pb.outputs[0], out.inputs[0])
-    def tx(path, cs):
-        t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(path); t.image.colorspace_settings.name = cs; return t
-    ta, to, te = tx(albedo, 'sRGB'), tx(packed, 'Non-Color'), tx(night, 'sRGB')
-    sep = N.new('ShaderNodeSeparateColor'); L.new(to.outputs['Color'], sep.inputs['Color'])
-    L.new(ta.outputs['Color'], pb.inputs['Base Color']); L.new(sep.outputs['Green'], pb.inputs['Roughness']); L.new(sep.outputs['Blue'], pb.inputs['Metallic'])
-    L.new(te.outputs['Color'], pb.inputs['Emission Color']); pb.inputs['Emission Strength'].default_value = 1.0
-    ng = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree'); ng.interface.new_socket('Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
-    gn = N.new('ShaderNodeGroup'); gn.node_tree = ng; L.new(sep.outputs['Red'], gn.inputs['Occlusion'])
+    m = atlas_material('BigBenAtlas', albedo, packed, night)
     ob.data.materials.append(m)
     for pl in ob.data.polygons: pl.material_index = 0
     glb = os.path.join(OUT, 'bigben.hd.raw.glb')

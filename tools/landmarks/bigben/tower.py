@@ -7,9 +7,12 @@ Two models of the same tower:
 Everything here is in REAL metres: u along the face, y up, d out from the tower's axis. H and M turn them into scene metres.
 Heights and widths were read on the square-on photograph (14.7 px per metre in the plane of the clock, the dial being 6.9 m wide), and
 corrected for the parts that stand further back; the ground, hidden there by a tree, is 54.9 m below the centre of the dial."""
-import bpy, math, os
+import bpy, math, os, sys
 import numpy as np
 from mathutils import Vector, geometry
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from relief import Relief, bleed, circle, gothic, hw, noise, shot, shrink, srgb
 
 TIP = 95.2
 M = 34 / TIP          # the finial stays at y = 34, as before
@@ -39,89 +42,7 @@ METAL = {'gold': .3, 'gilt': .3, 'bronze': .2, 'glass': .6, 'slit': .4}
 SWATCH = ['gold', 'bronze', 'stone', 'ashlar', 'iron', 'lead', 'void', 'core', 'seam', 'shade']
 swatch_x = lambda name: 28.6 + 1.1 * SWATCH.index(name)
 
-hw = lambda profile, y: float(np.interp(y, [p[0] for p in profile], [p[1] for p in profile]))
-
-
-def srgb(h):
-    c = np.array([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)])
-    return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
-
-
-def gothic(uc, y0, w, h, n=6):
-    """Pointed arch, bottom left first."""
-    rise = .866 * w; sp = max(h - rise, h * .3); k = (h - sp) / rise
-    right = [(uc - w / 2 + w * math.cos(t), y0 + sp + k * w * math.sin(t)) for t in np.linspace(0, math.pi / 3, n)]
-    return [(uc - w / 2, y0), (uc + w / 2, y0)] + right + [(2 * uc - u, y) for u, y in right[-2::-1]]
-
-
-def circle(uc, yc, r, n=24):
-    return [(uc + r * math.cos(2 * math.pi * i / n), yc + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
-
-
 # ================================================================ the carved face
-class Relief:
-    def __init__(s): s.v, s.f, s.m = [], [], []
-
-    def face(s, pts, ink):
-        n = len(s.v); s.v += [(u, -d, y) for u, y, d in pts]; s.f.append(list(range(n, n + len(pts)))); s.m.append(ink)
-
-    def box(s, u0, u1, y0, y1, d, ink, back=.6):
-        b = d - back
-        s.face([(u0, y0, d), (u1, y0, d), (u1, y1, d), (u0, y1, d)], ink)
-        s.face([(u0, y1, d), (u1, y1, d), (u1, y1, b), (u0, y1, b)], ink); s.face([(u0, y0, b), (u1, y0, b), (u1, y0, d), (u0, y0, d)], ink)
-        s.face([(u0, y0, b), (u0, y0, d), (u0, y1, d), (u0, y1, b)], ink); s.face([(u1, y0, d), (u1, y0, b), (u1, y1, b), (u1, y1, d)], ink)
-
-    def plate(s, outer, d, ink, holes=(), depth=.3, pane=None):
-        """Flat outline at depth d with its edges, and its holes: reveals of `depth` and a pane at the back."""
-        loops = [outer, *holes]; flat = [p for lp in loops for p in lp]
-        for t in geometry.tessellate_polygon([[Vector((u, y, 0)) for u, y in lp] for lp in loops]):
-            a, b, c = (flat[i] for i in t)
-            if (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) < 0: b, c = c, b
-            s.face([(*a, d), (*b, d), (*c, d)], ink)
-        for k, lp in enumerate(loops):
-            for i in range(len(lp)):
-                a, b = lp[i], lp[(i + 1) % len(lp)]
-                if k: a, b = b, a
-                s.face([(*a, d - depth), (*b, d - depth), (*b, d), (*a, d)], ink)
-        if pane is not None:
-            for k, lp in enumerate(holes): s.face([(*p, d - depth) for p in lp], pane[k] if isinstance(pane, list) else pane)
-
-    def bar(s, a, b, w, d, ink, back=.3):
-        du, dy = b[0] - a[0], b[1] - a[1]; l = math.hypot(du, dy) or 1; nu, ny = -dy / l * w / 2, du / l * w / 2
-        s.plate([(a[0] - nu, a[1] - ny), (b[0] - nu, b[1] - ny), (b[0] + nu, b[1] + ny), (a[0] + nu, a[1] + ny)], d, ink, depth=back)
-
-    def ring(s, uc, yc, r, w, d, ink, n=24): s.plate(circle(uc, yc, r, n), d, ink, [circle(uc, yc, r - w, n)], depth=.1)
-
-    def ball(s, uc, yc, r, d, ink):
-        for a, (h0, r0) in enumerate([(0, 1), (.5, .87), (.87, .5)]):
-            h1, r1 = [(.5, .87), (.87, .5), (1, 0)][a]
-            for i in range(10):
-                p = lambda k, rr, hh: (uc + r * rr * math.cos(k * math.pi / 5), yc + r * rr * math.sin(k * math.pi / 5), d + r * hh)
-                s.face([p(i, r0, h0), p(i + 1, r0, h0), p(i + 1, r1, h1), p(i, r1, h1)] if r1 else [p(i, r0, h0), p(i + 1, r0, h0), (uc, yc, d + r)], ink)
-
-    def roll(s, u0, u1, y, r, d, ink, n=6):
-        """Half-round moulding across the face: light on its back, shade under it."""
-        p = [(y - r * math.cos(math.pi * i / n), d + r * math.sin(math.pi * i / n)) for i in range(n + 1)]
-        for (ya, da), (yb, db) in zip(p, p[1:]): s.face([(u0, ya, da), (u1, ya, da), (u1, yb, db), (u0, yb, db)], ink)
-
-    def lattice(s, uc, y0, w, h, n, d, ink=ST, t=.1):
-        for i in range(n):
-            a, b = y0 + h * i / n, y0 + h * (i + 1) / n
-            for q in (1, -1): s.bar((uc - q * w / 2, a), (uc + q * w / 2, b), t, d, ink)
-
-    def slope(s, profile, ink):
-        for (y0, a), (y1, b) in zip(profile, profile[1:]): s.face([(-a, y0, a), (a, y0, a), (b, y1, b), (-b, y1, b)], ink)
-
-    def seams(s, profile, pitch, w):
-        k = int(profile[0][1] / pitch)
-        for i in range(-k, k + 1):
-            u = i * pitch
-            for (y0, a), (y1, b) in zip(profile, profile[1:]):
-                if abs(u) >= a - .05: break
-                top = y1 if abs(u) <= b else y0 + (y1 - y0) * (a - abs(u)) / (a - b); dt = hw(profile, top)
-                s.face([(u - w / 2, y0, a + .04), (u + w / 2, y0, a + .04), (u + w / 2, top, dt + .04), (u - w / 2, top, dt + .04)], SE)
-
-
 def carve():
     r = Relief(); bays = [k * PITCH for k in range(-3, 4)]; rng = np.random.default_rng(7)
     # shaft: a field of seven bays between two corner piers
@@ -208,7 +129,7 @@ def carve():
     for y in (63.86, 64.34): r.box(-7.3, 7.3, y - .05, y + .05, 5.78, GD)
     r.box(-7.3, 7.3, 64.4, 64.9, 5.8, IR)
     for i in range(-18, 19): r.box(i * .32 - .05, i * .32 + .05, 64.4, 64.85, 5.86, SE)
-    r.slope(ROOF, IR); r.seams(ROOF, .47, .09)
+    r.slope(ROOF, IR); r.seams(ROOF, .47, .09, SE)
     def dots(profile, y, pitch, w, h):
         a = hw(profile, y); n = int((a - .1) / pitch)
         for i in range(-n, n + 1): d = a + .1; r.plate([(i * pitch - w / 2, y), (i * pitch + w / 2, y), (i * pitch, y + h)], d, GD, depth=.08)
@@ -224,7 +145,7 @@ def carve():
     for i in range(-5, 6): r.ball(i * .56, 76.45, .2, 3.15, [GD, GN, GD, GN, GD, RD][i % 6])
     for y in (76.16, 76.74): r.box(-3.2, 3.2, y - .05, y + .05, 3.25, GD)
     crest = [(76.8, 3.25), (77.8, 2.52)]; r.slope(crest, IR); dots(crest, 76.86, .54, .36, .4); dots(crest, 77.34, .54, .36, .42)
-    r.slope(SPIRE, IR); r.seams(SPIRE, .42, .08)
+    r.slope(SPIRE, IR); r.seams(SPIRE, .42, .08, SE)
     return r
 
 
@@ -253,40 +174,6 @@ def pieces():
 
 
 # ================================================================ photographing it
-def shot(relief, centre, width, height, y0, over, path):
-    """Orthographic passes, aliased and `over` times too large: ink (material), normal, near and far occlusion."""
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    me = bpy.data.meshes.new('face'); me.from_pydata(relief.v, [], relief.f); me.update()
-    me.attributes.new('ink', 'FLOAT', 'FACE').data.foreach_set('value', np.array(relief.m, np.float32))
-    ob = bpy.data.objects.new('face', me); sc = bpy.context.scene; sc.collection.objects.link(ob)
-    mat = bpy.data.materials.new('pass'); mat.use_nodes = True; me.materials.append(mat); nt = mat.node_tree
-    sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = False; sc.cycles.pixel_filter_type = 'BOX'; sc.cycles.filter_width = .01
-    sc.render.film_transparent = True; sc.view_settings.view_transform = 'Raw'
-    sc.render.image_settings.file_format = 'OPEN_EXR'; sc.render.image_settings.color_depth = '32'; sc.render.image_settings.color_mode = 'RGBA'
-    sc.render.resolution_x, sc.render.resolution_y = round(width * PX / SPAN * over), round(height * PX / SPAN * over)
-    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
-    cam.data.type = 'ORTHO'; cam.data.ortho_scale = max(width, height); cam.data.clip_end = 100
-    cam.location = (centre, -50, y0 + height / 2); cam.rotation_euler = (math.pi / 2, 0, 0)
-    out = {}
-    for name, samples in (('ink', 1), ('normal', 1), ('near', 8), ('far', 8)):
-        nt.nodes.clear(); o = nt.nodes.new('ShaderNodeOutputMaterial'); e = nt.nodes.new('ShaderNodeEmission'); nt.links.new(e.outputs[0], o.inputs[0])
-        if name == 'ink': a = nt.nodes.new('ShaderNodeAttribute'); a.attribute_name = 'ink'; nt.links.new(a.outputs['Fac'], e.inputs['Color'])
-        elif name == 'normal': a = nt.nodes.new('ShaderNodeNewGeometry'); v = nt.nodes.new('ShaderNodeVectorMath'); v.operation = 'MULTIPLY_ADD'; v.inputs[1].default_value = v.inputs[2].default_value = (.5, .5, .5); nt.links.new(a.outputs['Normal'], v.inputs[0]); nt.links.new(v.outputs[0], e.inputs['Color'])
-        else: a = nt.nodes.new('ShaderNodeAmbientOcclusion'); a.samples = 4; a.inputs['Distance'].default_value = {'near': .35, 'far': 2.2}[name]; nt.links.new(a.outputs['AO'], e.inputs['Color'])
-        sc.cycles.samples = samples; sc.render.filepath = f'{path}_{name}.exr'; bpy.ops.render.render(write_still=True)
-        im = bpy.data.images.load(f'{path}_{name}.exr'); im.colorspace_settings.name = 'Non-Color'
-        px = np.empty(im.size[0] * im.size[1] * 4, np.float32); im.pixels.foreach_get(px); out[name] = px.reshape(im.size[1], im.size[0], 4)
-    return out
-
-
-def noise(shape, cells, rng):
-    """Smooth value noise, cells = (rows, columns)."""
-    g = rng.random((cells[0] + 2, cells[1] + 2)); y = np.linspace(0, cells[0], shape[0]); x = np.linspace(0, cells[1], shape[1])
-    iy, ix = y.astype(int), x.astype(int); f = lambda t: t * t * (3 - 2 * t); fy, fx = f(y - iy)[:, None], f(x - ix)[None]
-    a, b, c, d = g[iy][:, ix], g[iy][:, ix + 1], g[iy + 1][:, ix], g[iy + 1][:, ix + 1]
-    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
-
-
 def paint(p, u0, y0, over, wall=True):
     """Passes -> linear colour, (ao, rough, metal), night light, coverage; still oversized."""
     ink = np.rint(p['ink'][..., 0]).astype(int).clip(0, len(INK) - 1); cover = p['ink'][..., 3] > .5; h, w = ink.shape; k = PX / SPAN * over
@@ -315,31 +202,16 @@ def paint(p, u0, y0, over, wall=True):
     return col, orm, night, cover
 
 
-def shrink(a, over): h, w = a.shape[0] // over, a.shape[1] // over; return a[:h * over, :w * over].reshape(h, over, w, over, -1).mean((1, 3))
-
-
-def bleed(a, cover, steps=48):
-    """Spread colour into the empty parts, so that no mip mixes background into an edge."""
-    a = a.copy(); have = cover.copy()
-    for _ in range(steps):
-        if have.all(): break
-        tot = np.zeros_like(a); n = np.zeros(have.shape, np.float32)
-        for ax, sh in ((0, 1), (0, -1), (1, 1), (1, -1)):
-            m = np.roll(have, sh, ax); tot += np.roll(a, sh, ax) * m[..., None]; n += m
-        new = ~have & (n > 0); a[new] = tot[new] / n[new][:, None]; have |= new
-    return a
-
-
 def sheet(tmp, over=3):
     """The tower's half of the atlas: colour (linear), orm, night; PX x PX, row 0 at the bottom."""
     k = PX / SPAN; low = round(LOW * k); out = [np.zeros((PX, PX, 3), np.float32) for _ in range(3)]; cover = np.zeros((PX, PX), bool)
-    face = shot(carve(), 0, 14.6, 96, 0, over, os.path.join(tmp, 'face')); got = [shrink(a.astype(np.float32), over) for a in paint(face, -7.3, 0, over)]
+    face = shot(carve(), 0, 14.6, 96, 0, k * over, os.path.join(tmp, 'face')); got = [shrink(a.astype(np.float32), over) for a in paint(face, -7.3, 0, over)]
     for y0, y1, c in COLUMNS:
         half = 7.3 if c < 30 else 5.6; a, b = round(y0 * k), min(round((y0 + 35.3) * k), got[0].shape[0]); x = round((c - half) * k); l = round((7.3 - half) * k)
         b = min(b, a + PX - low); w = min(round(half * 2 * k), PX - x)
         for o, g in zip(out, got): o[low:low + b - a, x:x + w] = g[a:b, l:l + w]
         cover[low:low + b - a, x:x + w] = got[3][a:b, l:l + w, 0] > .99
-    strip = shot(pieces(), SPAN / 2, SPAN, LOW, 0, over, os.path.join(tmp, 'strip')); got = [shrink(a.astype(np.float32), over) for a in paint(strip, 0, 0, over, wall=False)]
+    strip = shot(pieces(), SPAN / 2, SPAN, LOW, 0, k * over, os.path.join(tmp, 'strip')); got = [shrink(a.astype(np.float32), over) for a in paint(strip, 0, 0, over, wall=False)]
     h = min(low, got[0].shape[0]); w = min(PX, got[0].shape[1])
     for o, g in zip(out, got): o[:h, :w] = g[:h, :w]
     cover[:h, :w] = got[3][:h, :w, 0] > .99
