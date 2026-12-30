@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadReferenceNpcAssets } from './reference-npc.js';
+import { loadSamuel } from './samuel.js';
 import { fxOn } from './fx.js';
 import { createFigureMotion } from './figure-motion.js';
 import { REALISM } from './textures.js';
@@ -9,6 +10,7 @@ const GROUND_Y = .06;
 const LOAD_WITHIN = 400; // metres: far enough that the swap from the Memoji happens out of sight.
 const RENDER_WITHIN = 200;
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
+const LEVEL = { up: 0, side: 0 }; // a face modelled straight on
 const LOOK_CHAIN = [['spine_03', .2], ['neck_01', .3], ['head', .5]]; // Shared along the spine, so the neck does not twist alone.
 
 // Night scheme without scene lights, which would recompile every material in the city:
@@ -18,15 +20,16 @@ const LOOK_CHAIN = [['spine_03', .2], ['neck_01', .3], ['head', .5]]; // Shared 
 const KEYLIGHT = REALISM && fxOn('keylight');
 function keyLight(material, night) {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  const edge = material.userData.finelyModelled ? 'nonPerturbedNormal' : 'normal'; // the rim follows the body: with relief on every strand of hair and fold of cloth it made them look wet
   material.onBeforeCompile = function (shader, renderer) {
     before.call(this, shader, renderer);
     shader.uniforms.uFigureNight = night;
     shader.fragmentShader = 'uniform float uFigureNight;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
 { vec3 figureView = normalize(vViewPosition);
   float figureKey = max(dot(normal, (viewMatrix * vec4(normalize(vec3(-0.72, 0.62, 0.55)), 0.0)).xyz), 0.0);
-  float figureBack = clamp(dot(normal, (viewMatrix * vec4(normalize(vec3(0.25, 0.45, -1.0)), 0.0)).xyz) * 0.6 + 0.5, 0.0, 1.0);
-  float figureEdge = pow(1.0 - clamp(dot(normal, figureView), 0.0, 1.0), 2.4);
-  outgoingLight += uFigureNight * (diffuseColor.rgb * vec3(1.0, 0.72, 0.44) * figureKey * 1.1 + vec3(1.0, 0.66, 0.36) * figureKey * 0.035 + vec3(0.52, 0.78, 1.0) * figureEdge * figureBack * 0.5); }
+  float figureBack = clamp(dot(${edge}, (viewMatrix * vec4(normalize(vec3(0.25, 0.45, -1.0)), 0.0)).xyz) * 0.6 + 0.5, 0.0, 1.0);
+  float figureEdge = pow(1.0 - clamp(dot(${edge}, figureView), 0.0, 1.0), 2.4);
+  outgoingLight += uFigureNight * (diffuseColor.rgb * ${material.userData.nightTone ?? 'vec3(1.0, 0.72, 0.44)'} * figureKey * ${material.userData.nightKey ?? '1.1'} + vec3(1.0, 0.66, 0.36) * figureKey * 0.035 + vec3(0.52, 0.78, 1.0) * figureEdge * figureBack * ${material.userData.nightRim ?? '0.5'}); }
 #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => key + '|keylight-1';
@@ -85,7 +88,7 @@ export function buildFigure(onReady = () => {}, { reducedMotion = false, prepare
   const material = new THREE.MeshLambertMaterial({ transparent: true, opacity: 0, alphaTest: 0.3, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.55 });
   const body = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH, HEIGHT).translate(0, HEIGHT / 2, 0), material);
   body.name = 'memoji';
-  const at = new THREE.Vector3();
+  const at = new THREE.Vector3(), low = new THREE.Vector3(), high = new THREE.Vector3();
   body.onBeforeRender = (renderer, scene, camera) => {
     figure.getWorldPosition(at);
     body.rotation.y = Math.atan2(camera.position.x - at.x, camera.position.z - at.z);
@@ -118,8 +121,9 @@ export function buildFigure(onReady = () => {}, { reducedMotion = false, prepare
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), bounds = new THREE.Sphere(new THREE.Vector3(), HEIGHT * .7);
   let waveAction = null;
   const onLoop = (event) => { if (event.action === waveAction && greeting.visible) greeting.sequence++; };
-  let requested = false, early = false, ready = false, closed = false, library = null, actor = null, light = null, life = null, lifeClock = 0, lookChain = [], lookYaw = 0, lookUp = 0;
+  let requested = false, early = false, ready = false, closed = false, library = null, actor = null, light = null, life = null, lifeClock = 0, faceClock = 0, lookChain = [], lookYaw = 0, lookUp = 0;
   const parentTurn = new THREE.Quaternion(), turn = new THREE.Quaternion(), tilt = new THREE.Quaternion(), side = new THREE.Vector3();
+  const onScreen = figure.userData.onScreen = new THREE.Vector4(); // centre and half size in the frame, 0..1; all 0 while out of view
   figure.userData.preload = () => { early = true; }; // load and paint on the next update, whatever the distance
   figure.userData.update = (dt, camera, night = 0) => {
     figure.getWorldPosition(at);
@@ -127,7 +131,8 @@ export function buildFigure(onReady = () => {}, { reducedMotion = false, prepare
     if (!requested && (early || distance < LOAD_WITHIN)) {
       requested = true;
       // ponytail: one character, always LOD0; add LODs back if a low-end device struggles with 28k triangles.
-      loadReferenceNpcAssets({ levels: [0] }).then((assets) => {
+      const earlier = () => loadReferenceNpcAssets({ levels: [0] }); // phones, ?fx=-samuel, and a visit where the new file cannot load
+      (REALISM && fxOn('samuel') ? loadSamuel().catch((error) => { console.warn('Samuel unavailable; the earlier character stands in', error); return earlier(); }) : earlier()).then((assets) => {
         if (closed) { assets.dispose(); return; }
         library = assets;
         actor = assets.create();
@@ -139,7 +144,7 @@ export function buildFigure(onReady = () => {}, { reducedMotion = false, prepare
         actor.root.position.y = GROUND_Y;
         actor.root.rotation.y = figure.userData.facing ?? Math.atan2(dx, dz);
         // A real sun shadow follows the silhouette and the wave; phones render no shadow maps, so they keep the disc.
-        actor.root.traverse((mesh) => { if (mesh.isMesh) mesh.castShadow = mesh.name !== 'ReferenceEyes'; });
+        actor.root.traverse((mesh) => { if (mesh.isMesh) mesh.castShadow = mesh.name !== 'ReferenceEyes' && mesh.name !== 'Hair'; });
         shadow.visible = innerWidth < 768;
         figure.add(actor.root);
         light = lightCharacter(actor.root, figure);
@@ -164,6 +169,7 @@ export function buildFigure(onReady = () => {}, { reducedMotion = false, prepare
     bounds.center.copy(at).y += HEIGHT / 2;
     const visible = ready && !!waveAction && distance < 60 && frustum.intersectsSphere(bounds), entering = visible && !greeting.visible;
     greeting.visible = visible;
+    if (visible) { low.copy(at).project(camera); high.copy(at).setY(at.y + HEIGHT).project(camera); const half = Math.abs(high.y - low.y) / 4; onScreen.set((low.x + high.x) / 4 + .5, (low.y + high.y) / 4 + .5, half / camera.aspect, half * 1.15); } else onScreen.set(0, 0, 0, 0);
     if (entering) {
       if (!reducedMotion) { waveAction.reset().play(); actor.mixer.update(0); }
       greeting.sequence++;
@@ -176,15 +182,19 @@ export function buildFigure(onReady = () => {}, { reducedMotion = false, prepare
     if (life) { lifeClock += dt; if (entering) actor.mixer.update(0); life.apply(lifeClock, waveAction?.time ?? 99); } // weight, breath and the body's answer to the wave, over the clip the mixer just wrote
     // Eye contact with the viewer: the look is rebuilt after each mixer update, on top of the animation.
     const yaw = actor.root.rotation.y, away = Math.atan2(dx, dz) - yaw, ease = reducedMotion ? 1 : Math.min(1, 4 * dt);
-    lookYaw += (THREE.MathUtils.clamp(Math.atan2(Math.sin(away), Math.cos(away)), -.9, .9) - lookYaw) * ease;
-    lookUp += (THREE.MathUtils.clamp(Math.atan2(camera.position.y - HEIGHT * .93, distance), -.2, .6) - lookUp) * ease;
+    const { up, side: aside } = library.portrait ?? LEVEL;
+    lookYaw += (THREE.MathUtils.clamp(Math.atan2(Math.sin(away), Math.cos(away)) - aside, -.9, .9) - lookYaw) * ease;
+    lookUp += (THREE.MathUtils.clamp(Math.atan2(camera.position.y - HEIGHT * .93, distance) - up, -.2, .6) - lookUp) * ease;
     side.set(Math.cos(yaw), 0, -Math.sin(yaw));
     for (const { bone, share } of lookChain) {
       bone.parent.getWorldQuaternion(parentTurn);
       turn.setFromAxisAngle(WORLD_UP, lookYaw * share).multiply(tilt.setFromAxisAngle(side, -lookUp * share));
       bone.quaternion.premultiply(parentTurn.clone().invert().multiply(turn).multiply(parentTurn));
     }
-    actor.helpers.update(); // last: the helper bones follow their parents after the mixer and the look chain
+    actor.body?.look(camera.position);
+    if (!reducedMotion) faceClock += dt;
+    if (actor.body) actor.body.update(faceClock, visible && !reducedMotion ? waveAction.time : null); // last: arms' twist, sleeve and face follow from the pose
+    else actor.helpers.update(); // the helper bones follow their parents after the mixer and the look chain
   };
   figure.userData.dispose = () => {
     closed = true;

@@ -62,7 +62,7 @@ void main(){
   c = mix(c, uFog, aer * uAerial);
   gl_FragColor = vec4(c, c4.a);
 }`;
-const FILM_FRAG = `uniform sampler2D tDiffuse; uniform float uVig, uCA, uGrain, uSeed, uSat, uContrast, uGamma; uniform vec3 uWarm, uLift, uCool, uHot; varying vec2 vUv;
+const FILM_FRAG = `uniform sampler2D tDiffuse; uniform float uVig, uCA, uGrain, uSeed, uSat, uContrast, uGamma; uniform vec3 uWarm, uLift, uCool, uHot; uniform vec4 uKeen; varying vec2 vUv;
 // restrained display-space grade (the city look, faded to night; city-looks.js): saturation, contrast, then gain (uWarm), lift and gamma
 vec3 grade(vec3 c){
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -78,7 +78,7 @@ float white(uvec3 v){ // integer hash: white noise, no diagonal structure to cra
 }
 void main(){
   vec2 d = vUv - 0.5; float r2 = dot(d, d) * 2.0; // 0 centre, 1 corners
-  vec2 off = d * r2 * uCA;
+  vec2 off = d * r2 * uCA * (uKeen.z > 0.0 ? smoothstep(1.0, 1.8, length((vUv - uKeen.xy) / uKeen.zw)) : 1.0); // a face a few pixels wide cannot spare one to the fringe
   vec4 c = texture2D(tDiffuse, vUv);
   vec3 col = vec3(grade(texture2D(tDiffuse, vUv - off).rgb).r, grade(c.rgb).g, grade(texture2D(tDiffuse, vUv + off).rgb).b);
   col *= 1.0 - uVig * smoothstep(0.2, 1.0, r2);
@@ -118,7 +118,7 @@ class NeuralFilmPass extends Pass {
   constructor() {
     super();
     this.uniforms = {
-      tDiffuse: { value: null }, uVig: { value: 0.16 }, uCA: { value: 0.002 }, uGrain: { value: 0.03 }, uSeed: { value: 0 },
+      tDiffuse: { value: null }, uVig: { value: 0.16 }, uCA: { value: 0.002 }, uKeen: { value: new THREE.Vector4() } /* centre and half size on screen of what stays free of fringe; 0: nothing */, uGrain: { value: 0.03 }, uSeed: { value: 0 },
       uSat: { value: 1.18 }, uContrast: { value: 1.07 }, uWarm: { value: new THREE.Vector3(1.03, 1.0, 0.95) }, uLift: { value: new THREE.Vector3() }, uCool: { value: new THREE.Vector3(1, 1, 1) }, uHot: { value: new THREE.Vector3(1, 1, 1) }, uGamma: { value: 1 },
     };
     this.material = mat(FILM_FRAG, this.uniforms); this.quad = new FullScreenQuad(this.material);

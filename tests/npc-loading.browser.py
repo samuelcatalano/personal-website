@@ -1,4 +1,5 @@
 # browser-harness < tests/npc-loading.browser.py (local preview; desktop Chrome)
+# The earlier walkers' file is what phones load, and what a desktop falls back to: fx=-people asks for it directly.
 import os
 import time
 
@@ -13,6 +14,7 @@ cdp('Page.addScriptToEvaluateOnNewDocument', source=r'''(() => {
   const state = window.__npcTest = { requests: 0, completed: false };
   window.fetch = (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+    if (mode === 'people' && url.pathname.endsWith('/assets/npc/people/people.bin')) return Promise.reject(new Error('forced people failure'));
     if (!url.pathname.endsWith('/assets/npc/npc_pack.glb')) return original(input, init);
     state.requests++;
     if (mode === 'fail') return Promise.reject(new Error('forced NPC failure'));
@@ -35,12 +37,11 @@ def wait_for_js(expression, message, timeout=30):
         time.sleep(0.1)
     raise AssertionError(message)
 
-def state():
+def walkers():
     return js('''(() => {
       let scene = window.__qaLandmarks.se;
       while (scene && !scene.isScene) scene = scene.parent;
-      const crowd = scene?.getObjectByName('crowd'), shadow = scene?.getObjectByName('crowd-shadow');
-      return { crowd: crowd?.visible, shadow: shadow?.visible, npc: !!scene?.getObjectByName('npc3d-shadow') };
+      return !!scene?.getObjectByName('npc3d-shadow');
     })()''')
 
 def ready(message):
@@ -48,34 +49,34 @@ def ready(message):
     assert not js('document.body.classList.contains("no-webgl")'), 'WebGL was disabled'
 
 def fallback():
-    assert state() == {'crowd': True, 'shadow': True, 'npc': False}, 'sprite crowd must remain visible without NPC objects'
+    assert walkers() is False, 'the city must do without walkers'
 
 # A held successful request must block startup until the NPCs are installed.
-goto_url(URL + '?qa&npc3d=1&npcTest=hold')
+goto_url(URL + '?qa&npc3d=1&fx=-people&npcTest=hold')
 wait_for_load()
 wait_for_js('window.__npcTest?.requests === 1', 'NPC request did not start')
 assert js('!document.body.classList.contains("world-ready") && window.__qaWorldFrames === 0'), 'world rendered while NPC request was held'
 js('window.__npcTest.release(); true')
 ready('world did not render after NPC load')
-assert state() == {'crowd': False, 'shadow': False, 'npc': True}, 'successful NPC load must replace sprites'
+assert walkers() is True, 'a successful load must bring the walkers'
 
-# A failed fetch must release startup and retain the sprite crowd.
-goto_url(URL + '?qa&npc3d=1&npcTest=fail')
+# A failed fetch must release startup.
+goto_url(URL + '?qa&npc3d=1&fx=-people&npcTest=fail')
 wait_for_load()
 ready('world did not render after NPC failure')
 assert js('window.__npcTest.requests === 1'), 'NPC failure was not exercised'
 fallback()
 
 # A request that never settles must release startup at the deadline.
-goto_url(URL + '?qa&npc3d=1&npcTest=never')
+goto_url(URL + '?qa&npc3d=1&fx=-people&npcTest=never')
 wait_for_load()
 wait_for_js('window.__npcTest?.requests === 1', 'pending NPC request did not start')
 assert js('!document.body.classList.contains("world-ready") && window.__qaWorldFrames === 0'), 'world rendered before NPC deadline'
 ready('world did not render after NPC timeout')
 fallback()
 
-# A response arriving after the deadline must not install NPCs or hide sprites.
-goto_url(URL + '?qa&npc3d=1&npcTest=late')
+# A response arriving after the deadline must not install the walkers.
+goto_url(URL + '?qa&npc3d=1&fx=-people&npcTest=late')
 wait_for_load()
 wait_for_js('window.__npcTest?.requests === 1', 'late NPC request did not start')
 ready('world did not render before late NPC response')
@@ -84,4 +85,10 @@ js('window.__npcTest.release(); true')
 wait_for_js('window.__npcTest.completed', 'late NPC response did not arrive')
 time.sleep(3)  # Allow GLTF parsing and installation to finish before checking the scene.
 fallback()
-print({'pass': True, 'scenarios': ['success', 'failure', 'timeout', 'late response']})
+# When the photographed pedestrians cannot load, the earlier walkers take their place.
+goto_url(URL + '?qa&npc3d=1&npcTest=people')
+wait_for_load()
+ready('world did not render without the photographed pedestrians')
+wait_for_js('window.__npcTest?.requests === 1', 'the earlier walkers were not asked for')
+assert walkers() is True, 'the earlier walkers must stand in'
+print({'pass': True, 'scenarios': ['success', 'failure', 'timeout', 'late response', 'earlier walkers stand in']})

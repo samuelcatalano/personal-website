@@ -65,7 +65,7 @@ test('postprocessing releases each pass and composer once', () => {
   class Vector3 {}
   class Color { copy() { return this; } }
   const FullScreenQuad = class { dispose() {} render() {} };
-  const THREE = { Vector2, Vector3, WebGLRenderTarget: Target, DepthTexture: class {}, HalfFloatType: 1, ShaderMaterial: class { dispose() {} }, Color };
+  const THREE = { Vector2, Vector3, Vector4: class {}, WebGLRenderTarget: Target, DepthTexture: class {}, HalfFloatType: 1, ShaderMaterial: class { dispose() {} }, Color };
   const { createNeuralLook } = load('neural-look', { THREE, Pass, FullScreenQuad, DOF, fxOn });
   const c = load('post', { NIGHT_GRADE, REALISM: true, fxOn, createLensDrops: () => ({ pass: new Pass(), setSize() {}, update() {}, dispose() {} }), THREE, EffectComposer: Composer, Pass, FullScreenQuad, RenderPass: Pass, AOPass: Pass, ShaderPass, UnrealBloomPass: Pass, OutputPass: Pass, URLSearchParams, createNeuralLook,
     createSSR: (composer, neural) => { const p = new Pass(); composer.insertPass(p, composer.passes.indexOf(neural.look)); return p; } });

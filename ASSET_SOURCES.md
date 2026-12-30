@@ -123,6 +123,18 @@ Rebuild commands: `blender -b --factory-startup -P tools/buildings/shop-kit/buil
 
 Single-view inferred hidden geometry, staging height (1.78 m) and eye colour are documented in [the execution ledger](docs/plans/2026-11-04-realistic-npc.md). The character is an opt-in one-slot pilot (`?referenceNpc=1`), not a crowd-wide replacement.
 
+### Samuel, rebuilt from his photographs — 2026-12-29
+
+| Asset | Path | Source | Licence / permission |
+| --- | --- | --- | --- |
+| Closing character on desktop: clothes, skin and loose hairs on one skeleton, `Idle` and `Wave` | `assets/npc/samuel/samuel.glb` (3,825,364 bytes) | Eighteen photographs supplied by the owner for this purpose on 2026-12-29. Local Pixal3D reconstructions, original-photo colour. Authoring scripts and steps: `tools/npc/samuel/`. | The owner's own likeness, at his request. No photograph ships or is in the repository; they stay in a folder of the owner's outside it. The Beatles artwork is on the shirt he wears in the photographs; it is not relicensed. |
+| Skeleton, skin weights, arms and hands, movements of the face | Included in the file as bones, weights and shapes | MPFB / MakeHuman base body and its facial units | CC0 1.0 |
+| Lines and nails of the hands | Included in the skin sheet, recoloured | Skin texture of `Male_Adult_01`, Microsoft Rocketbox | MIT, notice in `assets/npc/samuel/LICENSE.txt` |
+| Motion | `Wave` retargeted from the earlier character | The procedural raised-elbow greeting on the CC0 Quaternius idle, recorded above | As recorded above |
+| Reconstruction tools | Local authoring only; not distributed | Pixal3D weights already on the machine, single and multi view; MediaPipe face marks | Pixal3D MIT; its DINOv3 encoder under the DINOv3 License; MediaPipe Apache-2.0. Nothing of them ships and nothing was uploaded. |
+
+Phones, `?fx=-samuel` and a visit where this file cannot load keep the earlier character below.
+
 ### Authored tree models — 2026-11-03
 
 | Asset | Path | Source | Author | Licence | Use |

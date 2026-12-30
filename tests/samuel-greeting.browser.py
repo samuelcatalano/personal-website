@@ -11,7 +11,7 @@ js(r'''window.__samuelGreetingTest=(async()=>{
  g.c.createBufferSource=()=>{const source=original(),start=source.start.bind(source);source.start=(...args)=>{if(Math.abs(source.buffer?.duration-4.33068)<.01)starts++;start(...args);};return source;};
  const camera=new T.PerspectiveCamera(40,1,.1,1400);camera.position.set(0,3,100);camera.lookAt(0,1,0);camera.updateMatrixWorld();
  let ready=false;const figure=buildFigure(()=>{ready=true});figure.userData.update(0,camera);
- const driver=createSound({stops,marks:stopMarks(routePoints(stops.length)),progress:()=>1,night:()=>false,world:()=>({routeS:11,samuelGreeting:figure.userData.greeting})});
+ const driver=createSound({stops,marks:stopMarks(routePoints(stops.length)),progress:()=>1,night:()=>false,world:()=>({routeS:11,night:0,samuelGreeting:figure.userData.greeting})});
  try{
   for(let i=0;i<200&&!ready;i++)await new Promise(r=>setTimeout(r,25));check(ready,'Actor must load');
   await new Promise(r=>setTimeout(r,500));check(starts===0,'Loading offscreen cannot speak');

@@ -593,6 +593,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   if (qa) globalThis.__qaWater = water;
   let wet = 0;
   const post = createPost(renderer, scene, camera, { sun, sunDir: sky.uniforms.uSunDir.value, tier: matchMedia('(max-width: 767px)').matches ? 'medium' : 'high' }); // owner rule: quality never drops at runtime (no FPS downgrade); reduced motion stops animation, not AO
+  if (REALISM) post.passes.neural.film.uniforms.uKeen.value = figure.userData.onScreen; // the closing character stands in a corner of the frame, where the colour fringe is widest
   perf?.wrapPasses(post.composer);
   if (qa) globalThis.__qaPost = post;
   if (qa) globalThis.__qaFigure = { figure, camera, end, endTan, near };

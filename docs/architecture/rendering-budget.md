@@ -1,5 +1,13 @@
 # Rendering budget
 
+## Samuel from his photographs — 2026-12-29
+
+Desktop only; phones keep the earlier character. A/B switch: `?fx=-samuel`.
+
+- **File:** 3.83 MB against 5.48 MB. Three draw calls, 57 bones, 49,768 points, 92,176 triangles (28,149 before); two 2048 sheets each for cloth and skin, one 1024 cut-out for the loose hairs, all WebP. Face and corrective shapes are stored sparse, which saved 2.4 MB when it was introduced.
+- **Frame:** 12.6 ms against 12.4 ms on average and 28.5 against 27.3 ms at p95, 240 frames at the closing, uncapped, headless, 1440x900 at ratio 1.5, clear weather, M3 Max, one run each. An earlier run of the same day gave 14.2 against 14.4 ms, so the difference is within the noise.
+- **Colour fringe:** at 0.0007 it still parted red from blue by about 1.4 device pixels where he stands, on a face some 30 pixels wide. The film pass now leaves an ellipse round him free of it.
+
 ## Pedestrians on captured motion — 2026-12-29
 
 Approved by the owner. Desktop only; phones keep `npc3d.js`. A/B switches: `?fx=-people` (the earlier walkers), `-scenes` (nobody sits, waits or talks), `-samuelmotion` (the closing character as before).
