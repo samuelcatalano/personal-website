@@ -33,7 +33,7 @@ while time.monotonic() < deadline:
 assert js('!!window.__qaScene?.getObjectByName("npc3d-shadow")'), 'startup installs full-quality NPCs'
 result = js('''(() => {
   const requests=window.__priority.requests, bulk=requests.findIndex(url=>url.includes('.full.glb')&&!url.includes('/mini-cooper-2011.'));
-  const landmark=requests.findIndex(url=>url.includes('/se.lod0.glb'));
+  const landmark=requests.findIndex(url=>url.includes('/se.hd.glb'));
   return { bulk, landmark, frames:window.__qaWorldFrames, npc:!!window.__qaScene.getObjectByName('npc3d-shadow') };
 })()''')
 assert result['landmark'] >= 0 and result['bulk'] > result['landmark'], 'startup landmarks get requested before bulk fleet'

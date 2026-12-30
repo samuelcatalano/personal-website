@@ -11,14 +11,14 @@ cdp('Page.addScriptToEvaluateOnNewDocument', source=r'''(() => {
   const original = window.fetch.bind(window), requests = [], state = { requests, completed: 0 };
   const mode = new URLSearchParams(location.search).get('startup');
   const urlOf = input => new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
-  const isLandmark = input => /\/assets\/processed\/landmarks\/(?:se|masp)\.lod[01]\.glb$/.test(urlOf(input));
+  const isLandmark = input => /\/assets\/processed\/landmarks\/(?:se\.hd|(?:se|masp)\.lod[01])\.glb$/.test(urlOf(input));
   window.__landmarkStartup = state;
   window.fetch = (input, init) => {
     const url = urlOf(input);
     if (!isLandmark(input) || !['hold', 'fail', 'never', 'late', 'mixed', 'mixed-late'].includes(mode)) return original(input, init);
     if (mode === 'fail') { requests.push({ url }); return Promise.reject(new Error('forced landmark load failure')); }
     if (mode === 'never') return new Promise(() => requests.push({ url }));
-    if (['mixed', 'mixed-late'].includes(mode) && url.endsWith('/se.lod0.glb')) return original(input, init);
+    if (['mixed', 'mixed-late'].includes(mode) && url.endsWith('/se.hd.glb')) return original(input, init);
     return new Promise((resolve, reject) => requests.push({
       url,
       release: () => original(input, init).then((response) => { state.completed++; resolve(response); }, reject),
@@ -55,7 +55,7 @@ goto_url(URL + '?qa&startup=hold')
 wait_for_load()
 wait_for_js('window.__landmarkStartup?.requests.length === 2', 'Sé and MASP LOD0 requests did not start')
 assert js('!document.body.classList.contains("world-ready") && window.__qaWorldFrames === 0'), 'scene rendered before landmark loads settled'
-assert js('window.__landmarkStartup.requests.filter(r => r.url.endsWith("/se.lod0.glb")).length === 1 && window.__landmarkStartup.requests.filter(r => r.url.endsWith("/masp.lod0.glb")).length === 1 && !window.__landmarkStartup.requests.some(r => r.url.endsWith("/se.lod1.glb") || r.url.endsWith("/masp.lod1.glb"))'), 'Sé and MASP must request only LOD0'
+assert js('window.__landmarkStartup.requests.filter(r => r.url.endsWith("/se.hd.glb")).length === 1 && window.__landmarkStartup.requests.filter(r => r.url.endsWith("/masp.lod0.glb")).length === 1 && !window.__landmarkStartup.requests.some(r => r.url.endsWith("/se.lod1.glb") || r.url.endsWith("/masp.lod1.glb"))'), 'Sé and MASP must request only LOD0'
 print(js('window.__landmarkStartup.requests.forEach(r => r.release()); true'))
 wait_for_js('document.body.classList.contains("world-ready") && window.__qaWorldFrames > 0', 'scene did not render after successful loads')
 assert_upgraded(group_state())

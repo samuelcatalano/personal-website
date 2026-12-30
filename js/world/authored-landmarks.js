@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { loadGlb } from './glb-loader.js';
-import { stoneRelief } from './textures.js';
+import { REALISM, stoneRelief } from './textures.js';
+import { fxOn } from './fx.js';
+import { runTicker, stadiumGlass, stadiumMass, stadiumTrim } from './stadium-facade.js';
 
 const VERSION = '18';
 const ASSETS = {
@@ -11,6 +13,7 @@ const ASSETS = {
   university: ['university.lod0.glb'],
   wembley: ['wembley.lod0.glb'],
 };
+const STADIUM = REALISM && fxOn('stadium');
 const pending = new Map();
 export const authoredLandmarksForced = () => typeof location !== 'undefined' && new URLSearchParams(location.search).get('landmarks') === 'procedural';
 
@@ -97,6 +100,11 @@ function prepare(root, name, { track, env }) {
             'float archMask = step(abs(vColor.r - vColor.g), 1e-4) * step(vColor.g + 1e-3, vColor.b);\n  vec3 totalEmissiveRadiance = emissive * archMask;');
         };
         m.customProgramCacheKey = () => 'wembley-arch-glow';
+      }
+      if (name === 'wembley' && STADIUM) { // desktop: concourses behind the glass, a lit plinth and a ticker
+        ({ Glass: stadiumGlass, Mass: stadiumMass, Trim: stadiumTrim })[m.name]?.(m);
+        if (m.name === 'Mass') Object.assign(m.userData, { glow: true, glowColor: new THREE.Color(0) }); // joins the night loop for the light level alone
+        if (m.name === 'Glass') o.onBeforeRender = runTicker;
       }
       if (name === 'university' && m.name !== 'Glass') stoneRelief(m); // sandstone walls and dressings
       track?.(m);

@@ -130,6 +130,40 @@ def frame(b, O, U, N, u, v0, w, h, grow=.4):
         b.beam(P(v0), P(v0 + h * .72), .035, TR, 4)
 
 
+def roll(b, O, U, N, u, v0, w, h, off, r):
+    """Roll moulding that follows a pointed arch from foot to foot, its axis `off` in front of the wall."""
+    P = lambda p: (O[0] + U[0] * p[0] + N[0] * off, O[1] + p[1], O[2] + U[2] * p[0] + N[2] * off)
+    pts = arch(u, v0, w, h); pts = pts[1:] + pts[:1]
+    for p0, p1 in zip(pts, pts[1:]): b.beam(P(p0), P(p1), r, TR, 5)
+
+
+def crocket(b, x, y, z, r=.15, h=.42):
+    b.lathe(x, z, [(r, y), (0, y + h)], 4, TR, pi / 4)
+
+
+def pinnacle(b, x, y, z, r, h):
+    """Square shaft, moulded collar and a crocketed spirelet."""
+    k = y + h * .4
+    b.lathe(x, z, [(r, y), (r, k)], 4, TR, pi / 4)
+    b.lathe(x, z, [(r, k), (r * 1.4, k + .06), (r * 1.4, k + .2), (0, y + h)], 4, TR, pi / 4)
+    for t in (.3, .58):
+        for q in range(4):
+            a = q * pi / 2 + pi / 4; d = r * 1.4 * (1 - t)
+            crocket(b, x + d * sin(a), k + .2 + (y + h - k - .2) * t, z + d * cos(a), r * .3, r * .8)
+
+
+def lucarne(b, cx, cz, a, y0, w, h, front, back):
+    """Small gabled dormer on a spire face: front and back are distances from the spire's axis."""
+    U, N = (cos(a), 0, -sin(a)), (sin(a), 0, cos(a))
+    O = (cx + N[0] * front - U[0] * w / 2, y0, cz + N[2] * front - U[2] * w / 2)
+    b.wall(O, U, N, w, h, [lancet(w / 2, .25, w * .5, h * .72)], TR, .15, [(0, 0), (w, 0), (w, h * .66), (w / 2, h * 1.1), (0, h * .66)])
+    P = lambda u, v, d: (cx + N[0] * d + U[0] * u, y0 + v, cz + N[2] * d + U[2] * u)
+    for s in (-1, 1):
+        u = s * w / 2
+        b.poly([P(u, 0, front), P(u, h * .66, front), P(u, h * .66, back), P(u, 0, back)], TR, tuple(c * s for c in U))
+        e = s * (w / 2 + .1); b.poly([P(e, h * .6, front + .1), P(0, h * 1.18, front + .1), P(0, h * 1.18, back), P(e, h * .6, back)], VD, (U[0] * s, 1, U[2] * s))
+
+
 # ---------------------------------------------------------------- geometry
 DT = pi / 16
 
@@ -170,25 +204,43 @@ def building(b):
     b.gable(-8.1, 8.1, 15.4, 19.55, -7.2, 7.2, SL)
     # --- front facade between the towers: portal, lancets, rose window, stone gable
     OF, UF, NF = (-8, 0, 7), (1, 0, 0), (0, 0, 1)
-    rose = (circ(8, 11.6, 1.45, 24 if hi else 12), GL, .25)
+    RY, RR = (10.9, 1.9) if hi else (11.6, 1.45)
+    rose = (circ(8, RY, RR, 32 if hi else 12), GL, .3)
+    blind = lambda u, y, w, h, d=.25: lancet(u, y, w, h, ST, d)
+    extra = [blind(8 + k * 1.5, 13.8, .95, 1.45, .32) for k in range(-4, 5)] + [blind(u, 9.2, .95, 3.2) for u in (2.0, 3.5, 12.5, 14.0)] + [(circ(8, 17.3, .62, 16), GL, .25)] if hi else []
     pent = [(0, 0), (16, 0), (16, 15.5), (15.8, 15.5), (8, 19.5), (.2, 15.5), (0, 15.5)]
-    b.wall(OF, UF, NF, 16, 19.5, [lancet(8, 1.5, 3.2, 6.4, DR, .7), lancet(3, 3, 1.3, 4.8), lancet(13, 3, 1.3, 4.8), rose], ST, .3, pent)
+    b.wall(OF, UF, NF, 16, 19.5, [lancet(8, 1.5, 3.2, 6.4, DR, .7), lancet(3, 3, 1.3, 4.8), lancet(13, 3, 1.3, 4.8), rose] + extra, ST, .3, pent)
     portal_door(b)
     frame(b, OF, UF, NF, 8, 1.5, 3.2, 6.4, .7); frame(b, OF, UF, NF, 3, 3, 1.3, 4.8); frame(b, OF, UF, NF, 13, 3, 1.3, 4.8)
     if hi:   # portal inner arch, string courses, gable coping
         b.plate(OF, UF, NF, [arch(8, 1.4, 4.4, 7.4), arch(8, 1.5, 3.2, 6.4)], TR, .12, True)
         b.box(0, 8.55, 7.1, 16, .22, .3, TR, ('-y',)); b.box(0, 13.25, 7.1, 16, .22, .3, TR, ('-y',))
-    # rose window tracery: ring + spokes in stone in front of the lit glass
-    C = (0, 11.6, 7.04)
-    for k in range(6 if hi else 3):
-        a = k * pi / (6 if hi else 3); d = (cos(a) * 1.46, sin(a) * 1.46)
-        b.beam((C[0] - d[0], C[1] - d[1], C[2]), (C[0] + d[0], C[1] + d[1], C[2]), .045 if hi else .06, TR, 4)
-    n = 12 if hi else 6
+        # carved front (2026-12-30): archivolts and flanking pinnacles at the door, colonnettes between the niches, crockets up the gable
+        for w, h, off, r in ((3.75, 6.75, .13, .1), (4.75, 6.95, .16, .11), (5.35, 7.05, .1, .08)):
+            roll(b, OF, UF, NF, 8, 1.4, w, h, off, r)
+            for q in (-1, 1): b.box(q * w / 2, 0, 7.0 + off, .34, 1.7, .34, TR); b.box(q * w / 2, 4.55 if w < 5 else 4.6, 7.0 + off, .3, .18, .3, TR, ())
+        for q in (-1, 1):
+            b.box(q * 3.35, 0, 7.25, .62, 6.6, .6, TR, ('-y', '-z')); pinnacle(b, q * 3.35, 6.6, 7.25, .36, 3.4)
+        for k in range(10): x = -6.75 + k * 1.5; b.beam((x, 13.5, 7.08), (x, 15.0, 7.08), .075, TR, 6); b.box(x, 15.0, 7.08, .24, .14, .2, TR, ())
+        b.box(0, 15.42, 7.08, 15.4, .18, .28, TR, ('-y',))
+        for u in (2.0, 3.5, 12.5, 14.0): frame(b, OF, UF, NF, u, 9.2, .95, 3.2, .22)
+        b.plate(OF, UF, NF, [circ(8, 17.3, .86, 16), circ(8, 17.3, .62, 16)], TR, .1, True)
+        for q in (-1, 1):
+            b.beam((q * 7.95, 15.6, 7.16), (0, 19.68, 7.16), .17, TR, 5)
+            for i in range(1, 9): t = i / 9; crocket(b, q * 7.95 * (1 - t), 15.68 + 4.08 * t, 7.16, .17, .5)
+        pinnacle(b, 0, 19.5, 7.1, .24, 2.4)
+    # rose window tracery in stone in front of the lit glass: rim, twelve petals with a foil each, hub
+    C = (0, RY, 7.04)
+    ring = lambda r, n, t, cx=0, cy=0: [b.beam((C[0] + cx + r * cos(2 * pi * k / n), C[1] + cy + r * sin(2 * pi * k / n), C[2]), (C[0] + cx + r * cos(2 * pi * (k + 1) / n), C[1] + cy + r * sin(2 * pi * (k + 1) / n), C[2]), t, TR, 4) for k in range(n)]
     if hi:
-        for k in range(n):
-            a0, a1 = 2 * pi * k / n, 2 * pi * (k + 1) / n
-            b.beam((C[0] + .75 * cos(a0), C[1] + .75 * sin(a0), C[2]), (C[0] + .75 * cos(a1), C[1] + .75 * sin(a1), C[2]), .04, TR, 4)
-            b.beam((C[0] + 1.5 * cos(a0), C[1] + 1.5 * sin(a0), C[2]), (C[0] + 1.5 * cos(a1), C[1] + 1.5 * sin(a1), C[2]), .09, TR, 4)
+        b.plate(OF, UF, NF, [circ(8, RY, RR + .28, 32), circ(8, RY, RR, 32)], TR, .14, True)
+        ring(RR + .04, 32, .09); ring(.5, 12, .07); ring(1.12, 24, .045)
+        for k in range(12):
+            t = 2 * pi * k / 12; b.beam((C[0] + .5 * cos(t), C[1] + .5 * sin(t), C[2]), (C[0] + RR * cos(t), C[1] + RR * sin(t), C[2]), .05, TR, 4)
+            t += pi / 12; ring(.27, 8, .03, 1.5 * cos(t), 1.5 * sin(t))
+    else:
+        for k in range(3):
+            t = k * pi / 3; d = (cos(t) * 1.46, sin(t) * 1.46); b.beam((C[0] - d[0], C[1] - d[1], C[2]), (C[0] + d[0], C[1] + d[1], C[2]), .06, TR, 4)
     # outer facade corners (x 14..15, between tower and aisle edge)
     for sx in (-1, 1):
         x0 = 14 if sx > 0 else -15
@@ -232,6 +284,11 @@ def building(b):
             for p0, p1 in zip(pts, pts[1:]): b.beam(p0, p1, .1, TR, 3)
     b.lathe(0, 0, [(1.15, 26.9), (1.0, 29.5)], 12 if hi else 8, ST)
     b.lathe(0, 0, [(1.45, 26.9), (1.45, 27.2), (1.15, 27.2)], 12 if hi else 8, TR)
+    if hi:
+        for k in range(8):
+            t = k * pi / 4 + pi / 8; N = (sin(t), 0, cos(t)); U = (cos(t), 0, -sin(t))
+            b.plate((N[0] * 1.06 - U[0] * .2, 0, N[2] * 1.06 - U[2] * .2), U, N, [arch(.2, 27.5, .36, 1.6)], GL, .05)
+            t += pi / 8; b.beam((1.2 * sin(t), 27.2, 1.2 * cos(t)), (1.08 * sin(t), 29.5, 1.08 * cos(t)), .09, TR, 5)
     b.lathe(0, 0, [(1.3, 29.5), (0, 31.5)], 12 if hi else 8, VD)
     b.beam((0, 31.4, 0), (0, 33.6, 0), .08, GD, 4); b.beam((-.45, 32.6, 0), (.45, 32.6, 0), .07, GD, 4)
     # --- west towers
@@ -241,23 +298,38 @@ def building(b):
         # front face
         win = [lancet(3, y, 1.1, 3.4) for y in (4, 9.5, 14.8)] + [lancet(2.1, 20.4, 1.0, 5), lancet(3.9, 20.4, 1.0, 5)]
         Of = (tx - 3, 0, 7)
-        b.wall(Of, (1, 0, 0), (0, 0, 1), 6, 26, win, ST)
+        flank = lambda ys, dy=0: [blind(u, y + .3 - dy, .62, 2.7, .2) for y in ys for u in (1.3, 4.7)] if hi else []
+        b.wall(Of, (1, 0, 0), (0, 0, 1), 6, 26, win + flank((4, 9.5, 14.8)), ST)
         for y in (4, 9.5, 14.8): frame(b, Of, (1, 0, 0), (0, 0, 1), 3, y, 1.1, 3.4, .3)
         for u in (2.1, 3.9): frame(b, Of, (1, 0, 0), (0, 0, 1), u, 20.4, 1.0, 5, .3)
         # outer side face, above the aisle roof
         Os = (tx + sx * 3, 0, tz - 3); Us = (0, 0, 1); Ns = (sx, 0, 0)
-        b.wall(Os, Us, Ns, 6, 14, [lancet(3, 14.8 - 12, 1.1, 3.4), lancet(2.1, 8.4, 1.0, 5), lancet(3.9, 8.4, 1.0, 5)], ST, .3, None, 12)
+        b.wall(Os, Us, Ns, 6, 14, [lancet(3, 14.8 - 12, 1.1, 3.4), lancet(2.1, 8.4, 1.0, 5), lancet(3.9, 8.4, 1.0, 5)] + flank((14.8,), 12), ST, .3, None, 12)
         for px in (-1, 1):
             for pz in (-1, 1):
                 cx, cz = tx + px * 3, tz + pz * 3
                 b.box(cx, 0, cz, 1.0, 24, 1.0, TR, ('-y',))
-                b.lathe(cx, cz, [(.7, 24), (.7, 24.4), (0, 27.2)], 8 if hi else 4, TR, pi / 8 if hi else pi / 4)
+                if hi: pinnacle(b, cx, 24, cz, .62, 6.2)
+                else: b.lathe(cx, cz, [(.7, 24), (.7, 24.4), (0, 27.2)], 4, TR, pi / 4)
         for y in (8, 13.5, 19, 26): b.box(tx, y, tz, 7.2, .3, 7.2, TR, ('-y',))
-        b.lathe(tx, tz, [(3.0, 26.3), (.12, 36.85)], 8, VD)
-        if hi:   # spire ribs
+        b.lathe(tx, tz, [(3.0, 26.3), (.12, 36.85)], 8, VD, pi / 8 if hi else 0)
+        if hi:   # spire ribs with crockets, a dormer on each main face, louvres in the belfry, corbels and a parapet under the spire
+            rad = lambda y: 3.0 - 2.88 * (y - 26.3) / 10.55
             for k in range(8):
-                a = k * pi / 4
-                b.beam((tx + 3.0 * sin(a), 26.3, tz + 3.0 * cos(a)), (tx + .35 * sin(a), 36.1, tz + .35 * cos(a)), .06, TR, 3)
+                a = k * pi / 4 + pi / 8
+                b.beam((tx + 3.0 * sin(a), 26.3, tz + 3.0 * cos(a)), (tx + .35 * sin(a), 36.1, tz + .35 * cos(a)), .07, TR, 3)
+                for i in range(1, 9): y = 26.6 + i * 1.02; crocket(b, tx + rad(y) * sin(a), y, tz + rad(y) * cos(a), .13, .4)
+            for k in range(4): lucarne(b, tx, tz, k * pi / 2, 27.0, 1.15, 2.1, 2.72, 1.7)
+            for u in (2.1, 3.9):
+                for i in range(8):
+                    y = 20.6 + i * .47; b.box(tx - 3 + u, y, 6.86, .98, .07, .2, SL, ('-z',)); b.box(tx + sx * 2.86, y, tz - 3 + u, .2, .07, .98, SL, ())
+            for y in (19, 26):
+                for i in range(8):
+                    d = -2.1 + i * .6; b.box(tx + d, y - .34, 7.27, .26, .34, .54, TR, ('-z', '+y')); b.box(tx + sx * 3.27, y - .34, tz + d, .54, .34, .26, TR, ('+y',))
+            for q, along in ((1, 0), (sx, 1), (-sx, 1)):
+                at = lambda d: (tx + d, tz + 3.35) if not along else (tx + q * 3.35, tz + d)
+                x, z = at(0); b.box(x, 27.05, z, 4.9 if not along else .16, .14, .16 if not along else 4.9, TR, ())
+                for i in range(9): x, z = at(-2.2 + i * .55); b.box(x, 26.3, z, .12, .76, .12, TR, ('-y', '+y'))
         b.beam((tx, 36.9, tz), (tx, 39.3, tz), .08, GD, 4); b.box(tx, 38.2, tz, 1, .12, .12, GD)
 
 
@@ -312,19 +384,24 @@ def mat_nodes(m, chan, img, idx):
         x = node('ShaderNodeMixRGB', blend_type='MULTIPLY'); x.inputs['Fac'].default_value = 1
         link(a, x.inputs['Color1']); link(b_, x.inputs['Color2']); return x.outputs['Color']
     sep = node('ShaderNodeSeparateXYZ'); link(P, sep.inputs[0]); Z = sep.outputs['Z']
+    def hollow(dark):   # soot stays where rain does not reach
+        ao = node('ShaderNodeAmbientOcclusion', samples=8); ao.inputs['Distance'].default_value = .9
+        return ramp(ao.outputs['AO'], dark, '#ffffff')
     def albedo():
         if name in STONES:
             c = ramp(noise(3, 6, (1, 1, .35)), *STONES[name])
             c = mul(c, ramp(noise(45, 3), '#d8d8d8', '#ffffff'))
             # ponytail: flat factor calibrated to the old ashlar's mean albedo (linear light, LOD0 within 0.2%), not per texel; re-measure if the stone tone changes
-            m = .835 if name == 'stone' else .883
+            m = 1.05 if name == 'stone' else 1.08   # the two darkening layers below take the rest back to the old mean
             k = node('ShaderNodeRGB'); k.outputs[0].default_value = (m, m, m, 1)
             c = mul(c, k.outputs[0])
+            c = mul(c, ramp(noise(7, 5, (1, 1, .07)), '#a9a294', '#ffffff'))   # rain runs down the wall
+            c = mul(c, hollow('#8c8272'))
             soot = node('ShaderNodeMapRange'); soot.inputs[1].default_value = 0; soot.inputs[2].default_value = 3; soot.inputs[3].default_value = .86; soot.inputs[4].default_value = 1; link(Z, soot.inputs[0])
             return mul(c, soot.outputs[0])
         if name == 'verd':
-            base = ramp(noise(6, 5, (1, 1, .3)), '#4e9b86', '#79c0a6')
-            return mul(base, ramp(noise(22, 3, (3, 3, .6)), '#c8d8d0', '#ffffff'))
+            base = mul(ramp(noise(5, 6, (1, 1, .16)), '#4f8a79', '#86b9a2'), ramp(noise(16, 4, (1.6, 1.6, .1)), '#9fae9f', '#ffffff'))
+            return mul(mul(base, ramp(noise(22, 3, (3, 3, .6)), '#c8d8d0', '#ffffff')), hollow('#6f7d6c'))
         if name == 'slate':
             base = ramp(noise(25, 4), '#3f4856', '#566174')
             d = node('ShaderNodeMath', operation='DIVIDE'); d.inputs[1].default_value = .3; link(Z, d.inputs[0])
@@ -333,8 +410,14 @@ def mat_nodes(m, chan, img, idx):
             ma = node('ShaderNodeMath', operation='MULTIPLY_ADD'); ma.inputs[1].default_value = -.3; ma.inputs[2].default_value = 1; link(lt.outputs[0], ma.inputs[0])
             return mul(base, ma.outputs[0])
         if name == 'glass':   # stained-glass mottling: voronoi cells, deep blue to amber
-            vo = node('ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value = 5; link(P, vo.inputs['Vector'])
-            return ramp(vo.outputs['Distance'], '#2a3e66', '#7a5a38')
+            vo = node('ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value = 3.2; link(P, vo.inputs['Vector'])
+            ch = node('ShaderNodeSeparateColor'); link(vo.outputs['Color'], ch.inputs[0])
+            r = node('ShaderNodeValToRGB'); r.color_ramp.interpolation = 'CONSTANT'; link(ch.outputs[0], r.inputs['Fac'])
+            for i, h in enumerate(('#23407e', '#8a2430', '#2c5fa8', '#b9822f', '#2f6b57', '#1d2f5e')):
+                e = r.color_ramp.elements[i] if i < 2 else r.color_ramp.elements.new(i / 6); e.position = i / 6; e.color = lin(h)
+            ed = node('ShaderNodeTexVoronoi', feature='DISTANCE_TO_EDGE'); ed.inputs['Scale'].default_value = 3.2; link(P, ed.inputs['Vector'])
+            lead = node('ShaderNodeMapRange'); lead.inputs[1].default_value = .02; lead.inputs[2].default_value = .07; lead.inputs[3].default_value = .22; lead.inputs[4].default_value = 1; link(ed.outputs['Distance'], lead.inputs[0])
+            return mul(r.outputs['Color'], lead.outputs[0])
         if name == 'door':
             base = ramp(noise(8, 2, (5,5,.18)), '#7b5636', '#b58a56')
             return mul(base, ramp(noise(55, 1, (4,4,.15)), '#d1bca1', '#ffffff'))
@@ -393,8 +476,8 @@ def run(lod):
     sc.view_settings.view_transform = 'Standard'
     ob = make(lod)
     w = bpy.data.worlds.new('w'); sc.world = w; w.light_settings.distance = 4.0
-    t0 = time.time(); sc.cycles.samples = 1
-    alb = bake(ob, 'ALB', 'EMIT', 'sRGB', SIZE); emi = bake(ob, 'EMI', 'EMIT', 'sRGB', SIZE); rm = bake(ob, 'RM', 'EMIT', 'Non-Color', SIZE)
+    t0 = time.time(); sc.cycles.samples = 24   # the hollows need samples; the rest is exact with one
+    alb = bake(ob, 'ALB', 'EMIT', 'sRGB', SIZE); sc.cycles.samples = 4; emi = bake(ob, 'EMI', 'EMIT', 'sRGB', SIZE); rm = bake(ob, 'RM', 'EMIT', 'Non-Color', SIZE)
     sc.cycles.samples = 48
     ao = bake(ob, 'AO', 'AO', 'Non-Color', SIZE)
     bt = time.time() - t0

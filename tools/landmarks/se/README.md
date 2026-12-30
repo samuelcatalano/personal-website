@@ -1,5 +1,9 @@
 # Catedral da Se (Sao Paulo)
 
+## Carved front — 2026-12-30
+
+`build_se.py -- 0` now writes the desktop model, shipped as `assets/processed/landmarks/se.hd.glb`: `tools/pipeline/landmark.sh $PWD/assets/models/source/se/se.lod0.raw.glb $PWD/assets/processed/landmarks/se.hd.glb 255` (from the repository root). **10,956 triangles**, baked glass 122/122. New: archivolts and pinnacles at the door, a rose with twelve petals, a gallery of nine niches, blind lancets, an oculus, crockets, belfry louvres, corbels, parapets and dormers under the spires, lantern openings; rain streaks, soot in the hollows (ambient occlusion in the albedo), older copper, leaded colour by day. Still no coursing. Phones keep `se.lod0.glb`, the model of 2026-11-12: do not overwrite it, this script no longer makes it.
+
 ## Main entrance — 2026-11-12
 
 The existing Gothic reveal now contains a two-leaf oak door with six beveled raised panels (about 9 cm), a meeting stile, a restrained upper fan pattern, bronze pulls and kick plates. Directional wood grain and a restrained warm night bounce are baked into the existing atlas. Runtime remains one opaque `SeAtlas` material, three KTX2 maps and Meshopt geometry, using only the existing LOD0; no extra light, pass or dependency. LOD0 has **4,718 triangles**; the baked-glass check remains **73/73**. Cache version 5. The unused LOD1 was not regenerated.

@@ -24,6 +24,7 @@ import { upgradeSe, seForced } from './se-asset.js';
 import { upgradeTowerBridge, towerBridgeForced } from './towerbridge-asset.js';
 import { upgradeMasp, maspForced } from './masp-asset.js';
 import { authoredLandmarksForced, upgradeAuthoredLandmark, upgradeLondonEye } from './authored-landmarks.js';
+import { setStadiumText } from './stadium-facade.js';
 import { resetFloodlights } from './building-slice-materials.js';
 import { onLoadChange, whenSettled } from './load-progress.js';
 import { polishLandmarkMaterials } from './landmark-materials.js';
@@ -954,6 +955,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     },
     setProgress(p) { target = p; wake(); },
     setBoard(num, text) { for (const b of boards) b.userData.show(num, text); },
+    setStadium: setStadiumText, // the ticker on Wembley's front board
     highlight(ids) { landmarkLight.set(ids); wake(); },
     celebrate() { if (reducedMotion) return []; wake(); return fireworks.start(); }, // fireworks over Wembley; returns each burst's time from now (s) // panel focus or hover: the landmarks of these stops glow (empty clears them)
     film(state) { // the opening film: 'covered', 'landing', then null when the panel arrives

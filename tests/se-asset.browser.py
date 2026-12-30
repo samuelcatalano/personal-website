@@ -24,6 +24,7 @@ print(js(r'''(async () => {
     check(b.min.x > -15.95 && b.max.x < 15.95 && b.min.z > -7.45 && b.max.z < 11.05 && b.min.y > -0.05 && b.max.y < 39.45, 'inside the procedural envelope ' + JSON.stringify(b));
     check(b.max.y > 38.5 && b.max.x > 15 && b.max.z > 10, 'fills the envelope (tower crosses, buttresses, stairs)');
     check(tris <= (i ? 4000 : 12000), 'triangle budget LOD' + i);
+    check(i || tris > 8000, 'the front carries its carved dressing (archivolts, niches, pinnacles, crockets): ' + tris + ' triangles');
     out.push({ lod: i, tris: Math.round(tris) });
   }
   return JSON.stringify({ pass: true, out });

@@ -51,7 +51,7 @@ let active = 0; // the stop the panel shows; the hero bus's destination board re
 const lang = () => (document.documentElement.lang.startsWith('pt') ? 'pt' : 'en');
 const transit = createTransitMap(document.querySelector('.transit'));
 // the destination board and, at the last stop, the transit diagram of the drive both follow the stop the panel shows
-const showBoard = () => { const b = boardFor(stops[active], lang()); if (b) world?.setBoard(...b); transit.show(!!world && active === n - 1, lang()); };
+const showBoard = () => { const b = boardFor(stops[active], lang()); if (b) world?.setBoard(...b); world?.setStadium?.(i18n[lang()].ui.led.final); transit.show(!!world && active === n - 1, lang()); };
 let notifyRain = () => {}; // the Passenger Guide hears that it is raining (set once it exists); it shows its weather tip once, when the screen is calm
 const follow = (p) => {
   const k = nearestStop(p, n, marks), jumping = lock.pending();

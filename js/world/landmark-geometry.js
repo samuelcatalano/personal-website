@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SURFACE as S, townhouseMaterials, addFloodlight } from './building-slice-materials.js';
 import { PALETTE as P } from './palette.js';
-import { blockMaterial } from './textures.js';
+import { blockMaterial, REALISM } from './textures.js';
+import { fxOn } from './fx.js';
 import { RIVERSIDE_KNOTS, riversideRoofAt } from './riverside.js';
 import { createBridgeStreet, bridgeStreetGeometry } from './bridge-street.js';
 
@@ -26,7 +27,8 @@ function getLightMats(){
   return lightMats={warm:strip('#ffc27a',2.4),cool:strip('#dfe9ff',3.2),wash};
 }
 // Night floodlight per landmark (reference photos): sodium-gold wash on the Se and Westminster, cool white on Wembley, lit windows on the Copan.
-const FLOOD={se:['#ffa63d',0,.8],bigben:['#ffb44f',0,.75],wembley:['#e8f2ff',0,.7],copan:['#ffe1b5',1,.75]};
+const CARVED=REALISM&&fxOn('chambers'); // City Chambers on desktop: see createChambers
+const FLOOD={...(CARVED&&{chambers:['#ffd8ac',0,.4]}),se:['#ffa63d',0,.8],bigben:['#ffb44f',0,.75],wembley:['#e8f2ff',0,.7],copan:['#ffe1b5',1,.75]};
 function archShape(w,h){const r=w/2,sh=h-w*.85,s=new THREE.Shape();s.moveTo(-r,0);s.lineTo(r,0);s.lineTo(r,sh);s.lineTo(0,h);s.lineTo(-r,sh);s.closePath();return s;}
 // Dedicated landmarks share the city atlas; only silhouette/depth belongs in geometry.
 function landmark(name,x,z,scale=1){
@@ -684,7 +686,10 @@ export function createBoat(hullColor,cabinColor,style='cruiser'){
 // ---- Glasgow City Chambers: Italian-Renaissance palace, sandstone, rusticated base, pedimented portico, domed tower + corner cupolas ----
 // Local frame: x along the facade, +z toward George Square, y up. Window/arch openings are rings (recessed glass) so no faces are coplanar.
 export function createChambers(x,z){
-  const {box,add,finish,pale,slate}=landmark('chambers',x,z),sand=[1.08,.97,.76],light=[1.22,1.12,.9],rust=[.98,.86,.62],joint=[.7,.6,.42],glass=[.75,.85,.95],lead=[.95,1,1.04],gilt=[1.1,.9,.45],dark=[.45,.4,.34];
+  // Desktop: the blond sandstone it was cleaned back to, lead-grey domes, columns between the windows, statues along the roofline, every window lit
+  // at dusk and a floodlit front. It stood brown and unlit beside the bright university. ?fx=-chambers restores that; phones keep it.
+  const {box,add,finish,pale,slate}=landmark('chambers',x,z),[sand,light,rust,joint,lead]=CARVED
+    ?[[1.17,1.1,.95],[1.3,1.25,1.1],[1.06,.98,.82],[.74,.66,.52],[4.3,3.7,3.0]]:[[1.08,.97,.76],[1.22,1.12,.9],[.98,.86,.62],[.7,.6,.42],[.95,1,1.04]],glass=[.75,.85,.95],gilt=[1.1,.9,.45],dark=[.45,.4,.34],street=CARVED?S.litGlass:S.glass;
   const cyl=(rt,rb,y,h,cx,cz,seg=14,surface=S.stone,tint=sand,bucket=0)=>add(new THREE.CylinderGeometry(rt,rb,h,seg),cx,y+h/2,cz,surface,tint,bucket);
   const dome=(r,y,h,cx,cz,seg=16)=>add(lathe([[r,0],[r*.99,h*.06],[r*.9,h*.35],[r*.7,h*.62],[r*.42,h*.84],[r*.16,h*.97],[0,h]].map(([a,b])=>[a,b]),seg),cx,y,cz,S.roof,lead);
   const outline=(w,yb,yt,round)=>{const s=new THREE.Shape(),r=w/2;s.moveTo(-r,yb);s.lineTo(r,yb);if(round){s.lineTo(r,yt-r);s.absarc(0,yt-r,r,0,Math.PI,false);}else{s.lineTo(r,yt);s.lineTo(-r,yt);}s.closePath();return s;};
@@ -710,7 +715,7 @@ export function createChambers(x,z){
   for(const s of [-1,1]){
     // wing windows: arched ground floor, pedimented piano nobile, small attic row
     for(const wx of [4.6,6.8,9]){
-      win(s*wx,1,1.1,2.4,F+.2,{round:true,surface:S.glass});
+      win(s*wx,1,1.1,2.4,F+.2,{round:true,surface:street});
       win(s*wx,4.7,1.1,2.3,F,{ped:wx===6.8?1:2});
       win(s*wx,8.35,1.0,1.3,F,{ped:2});
     }
@@ -721,9 +726,24 @@ export function createChambers(x,z){
     box(px,0,.3,4.4,12,5,S.stone,sand);box(px,0,.3,4.8,4,5.4,S.stone,rust);
     for(let y=.7;y<4;y+=.7)box(px,y,3.03,4.8,.08,.06,S.stone,joint);
     box(px,3.95,.3,5,.3,5.6,S.stone,light,1);box(px,7.85,.3,4.6,.2,5.1,S.stone,light,1);box(px,12,.3,5.2,.5,5.6,S.stone,light,1);
-    win(px,1,1.4,2.4,3,{round:true,surface:S.glass});win(px,4.7,1.2,2.3,2.8,{ped:1});win(px,8.35,1.1,1.3,2.8,{ped:2});win(px,10.3,.9,1,2.8,{round:true});
+    win(px,1,1.4,2.4,3,{round:true,surface:street});win(px,4.7,1.2,2.3,2.8,{ped:1});win(px,8.35,1.1,1.3,2.8,{ped:2});win(px,10.3,.9,1,2.8,{round:true});
     for(const q of [-1,1])box(px+q*1.9,0,3.0,.4,12,.3,S.stone,light,1); // quoin strips
     cyl(1.1,1.2,12.5,.9,px,.3);cyl(1.3,1.3,13.4,.2,px,.3,14,S.trim,light,1);dome(1.25,13.6,1.6,px,.3,14);cyl(.2,.2,15.2,.55,px,.3,8,S.trim,light,1);cyl(0,.3,15.75,.5,px,.3,8,S.trim,gilt,1);
+  }
+  if(CARVED){
+    const shaft=(cx,cz,y,h,r)=>{cyl(r*.86,r,y,h,cx,cz,10,S.stone,light,1);box(cx,y-.12,cz,r*2.6,.14,r*2.6,S.stone,light,1);box(cx,y+h,cz,r*2.9,.18,r*2.9,S.stone,light,1);};
+    const statue=(cx,y,cz,h=1.55)=>{ // plinth, robe, shoulders, head: they read as figures from the square
+      box(cx,y,cz,.62,.4,.62,S.stone,light,1);cyl(.13,.27,y+.4,h*.62,cx,cz,8,S.stone,pale,1);cyl(.12,.2,y+.4+h*.6,h*.22,cx,cz,8,S.stone,pale,1);
+      const head=new THREE.SphereGeometry(h*.085,7,6);add(head,cx,y+.4+h*.91,cz,S.stone,pale,1);
+    };
+    for(const s of [-1,1]){
+      for(const cx of [3.72,5.7,7.9,10.12]){shaft(s*cx,F+.16,4.42,3.2,.16);shaft(s*cx,F+.14,8.2,1.42,.12);}
+      for(const q of [-1,1]){shaft(s*12.8+q*1.28,3.0,4.42,3.2,.15);statue(s*12.8+q*2.1,12.5,2.6,1.35);}
+      for(const cx of [4.6,7.25,9.9])statue(s*cx,11.69,2.1);
+      statue(s*3.5,11.38,3.85,1.2);
+    }
+    statue(0,12.25,3.8,1.5);
+    for(let i=-3;i<=3;i++){const h=.95-.2*Math.abs(i),g=new THREE.SphereGeometry(.2,7,6);g.scale(1,h/.4,.6);add(g,i*.62,11+h/2,4.22,S.stone,pale,1);} // the figures in the pediment
   }
   // central pedimented portico: arched loggia below, columned piano nobile above
   box(0,0,1.85,6.2,10.2,3.7,S.stone,sand);box(0,0,1.9,6.6,4,4.2,S.stone,rust);
