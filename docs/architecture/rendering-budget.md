@@ -1,5 +1,13 @@
 # Rendering budget
 
+## London Eye on desktop — 2026-12-31
+
+Built in code; phones keep `london-eye.lod0.glb`. A/B switch: `?fx=-eye`.
+
+- **Geometry:** about 65,200 triangles in six draws, 50,560 of them the 32 instanced capsules; the earlier wheel had 3,576, also in six. No textures. It takes about 8 ms to build.
+- **Frame:** one stop before the Eye, 14.7 ms with it and 14.5 without; the earlier wheel 14.1 and 14.1. Median of five alternating runs in one tab, headless, 1440x900 at ratio 1, clear day, M3 Max. Not measured: weaker machines, Safari, Firefox.
+- **Shimmer** (`look-probe.py MODE=flicker ONLY=ldn_eye`, a new framing; the wheel never stops): d2 over the view of the wheel by day 5.94 against 6.08 at ratio 1; at night 5.09 against 4.64 at ratio 1 and 3.26 against 3.00 at ratio 2. By part: the ring of the truss shimmers more than the plain hoops did, 34% by day and 51 to 57% at night, still less than the lit windows beside it; the cables shimmer less, 21% by day. Bars, lamps and cables are strips (`rods.js`): with solid lamps the night gave 5.72. Measured with the wheel still and the camera sliding, not by watching it turn.
+
 ## Airliner — 2026-12-31
 
 Desktop only, built in code; phones keep `a330.glb`. A/B switch: `?fx=-plane`.

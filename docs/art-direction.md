@@ -1,5 +1,14 @@
 # 3D city art direction
 
+## London Eye (from photographs, 2026-12-31)
+
+- His request: a better London Eye, structure and looks only; size, place and movement were right.
+- Rim: a triangular truss, one white tube inside and two dark rails outside, a V of bars at each of the 64 cables. It was two plain hoops.
+- Capsules: glass eggs along the axle, outside the rails, a grey belly, two white rings, and always level. They were beads lying in the rim that turned over with it. Nobody inside: he declined passengers in the buses.
+- Centre: a white drum with two flanges of cables, an arm towards the gardens over a dark gangway, two cigar-shaped legs, stays into the lawn, a boarding deck with the orange motors.
+- Night: white lamps on the inner tube light the truss outwards; capsules dim, legs softly lit. The real wheel changes colour; this one stays white, as it was here. In rain the steel darkens against the overcast sky.
+- Desktop only; phones keep the earlier wheel. He approved it on 2026-12-31.
+
 ## Airliner (from photographs, 2026-12-31)
 
 - His request: a better British Airways aircraft, looks only, with the A330 and the A350 as references. The flight stays as it was.

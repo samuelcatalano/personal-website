@@ -52,6 +52,8 @@ js/world/riverside-museum.js Riverside Museum on desktop: frame, recess, zinc an
 js/world/bus-shell.js      A bus body as one skin: outline, loft, wheels and parts; maps a measured picture onto the unrolled wall
 js/world/bus-skins.js      The three desktop buses in metres: New Routemaster, Enviro400, articulated Caio (phones keep the GLBs)
 js/world/bus-hull.js       Paint and glass of those buses in one material
+js/world/london-eye.js     Desktop London Eye: truss, level capsules, hub, legs, stays, boarding deck (phones keep london-eye.lod0.glb)
+js/world/rods.js           Cables and thin bars as strips that keep their exact width (London Eye, Ponte Estaiada)
 js/world/airliner.js       Desktop aircraft of the flyover: a British Airways A350-1000 in metres (phones keep a330.glb)
 js/world/airliner-livery.js  Its paint, lettering and material
 js/world/estaiada.js       Ponte Estaiada on desktop: tower, deck, stays, concrete and night light, all in code (phones keep createEstaiada in landmark-geometry.js); measures: tools/landmarks/estaiada
