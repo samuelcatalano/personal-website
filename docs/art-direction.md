@@ -1,5 +1,11 @@
 # 3D city art direction
 
+## Duke of Wellington (from the owner's photographs, 2026-12-30)
+
+- Desktop: the statue measured on his seven photographs. Four hooves on the plinth, head turned to the horse's left, one cone a fifth of the height, worn on his bare head. No stacked cones, stickers or gulls.
+- Black wax on bronze: dark flanks, light only where the metal faces the sky, a little green where rain sits. No lamp of its own; at night it stands against the lit City Chambers.
+- His first look: everything excellent except the head, out of proportion for a man. Its size, the neck and the shoulders were redone against four photographs, and he approved the statue on 2026-12-31. Phones keep the earlier statue.
+
 ## Tower Bridge (from the owner's photographs, approved by him on 2026-12-30)
 
 Grey granite below, pale stone from the upper cornice up, never orange. Muted green slate. Steel in three blues: chains and walkways bright, panels pale, parapets navy with white lattice. Gold only in the crowns and the arms at mid-span. At night the stone is lit in pools from the balconies, and the chains, the deck and the walkways are drawn in white light; the piers stay dark.
