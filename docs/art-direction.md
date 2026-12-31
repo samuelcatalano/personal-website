@@ -1,5 +1,15 @@
 # 3D city art direction
 
+## Buses (from photographs, 2026-12-31)
+
+- His request: better buses in the three cities, ideas first. He chose to have all three rebuilt from photographs.
+- London: New Routemaster. The offside, which is the side the camera sees, carries the diagonal glass of the front stairs; the glass of the back stairs sweeps across the tail. Windscreen dropping to the kerb over a black mask, round lamps, domed roof, yellow mirrors. The body red did not change.
+- Glasgow: a bus of its own, the First Glasgow Enviro400. Pale front, indigo tail, 45 degree bands, one black face pinched between the decks, slanted lamps, the name of the city on the side. No operator's logo.
+- Sao Paulo: Caio Millennium in dark green and off-white, three axles, doors on both sides, dark surround with the blind in amber lamps, grey bellows. It replaces the lime and green one, which followed photographs of October.
+- Blinds: white on black in London and Glasgow, place on the left and number on the right.
+- Glass: smoked by day, with the windows across the aisle and the sky in it, never a black slab. At night the frosted white light of before. No seats, no people.
+- Desktop only; phones keep the earlier buses. He approved the new ones on 2026-12-31.
+
 ## People in Wembley (2026-12-31)
 
 - His request: people walking inside the stadium, like those in the streets, instead of still figures.

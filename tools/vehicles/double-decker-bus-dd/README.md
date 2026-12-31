@@ -1,5 +1,7 @@
 # Double-decker bus asset (London + Glasgow liveries)
 
+> Since 2026-12-31 this model is for phones, and the fallback on desktop. The desktop buses are built in code: `js/world/bus-shell.js`, `bus-skins.js`, `bus-hull.js`.
+
 `assets/vehicles/double-decker-bus.glb` is an original, fully procedural low-floor double-decker (New Routemaster / StreetDeck proportions) authored by `build_bus_dd.py`. No third-party mesh or texture is used (the earlier Sketchfab base model was retired on 2026-10-29).
 
 Rebuild and preview:

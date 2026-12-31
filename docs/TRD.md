@@ -49,6 +49,9 @@ tools/landmarks/relief.py   carving tools shared by the Big Ben and the Tower Br
 tools/landmarks/wellington/ measure.py: real positions from ordinary photographs; clay.py: sculpting kit for organic shapes; both reusable for another monument
 js/world/bigben-dial.js  desktop clock faces of the Big Ben: drawing, size and place (the plain dial of landmarks.js stays for phones and the fallback)
 js/world/riverside-museum.js Riverside Museum on desktop: frame, recess, zinc and the hall drawn behind opaque glass, all in code (phones keep createRiverside and riverside.lod0.glb)
+js/world/bus-shell.js      A bus body as one skin: outline, loft, wheels and parts; maps a measured picture onto the unrolled wall
+js/world/bus-skins.js      The three desktop buses in metres: New Routemaster, Enviro400, articulated Caio (phones keep the GLBs)
+js/world/bus-hull.js       Paint and glass of those buses in one material
 js/world/estaiada.js       Ponte Estaiada on desktop: tower, deck, stays, concrete and night light, all in code (phones keep createEstaiada in landmark-geometry.js); measures: tools/landmarks/estaiada
 js/world/stadium-crowd.js, stadium-walk.js the people in Wembley's concourses on desktop: the street's own people, drawn from the visitor's camera into a picture that the glass shows; -walk (who walks where) is pure data
 js/world/stadium-facade.js Wembley on desktop: concourses behind the glass, lit plinth, ticker (text from content.js through world.setStadium)

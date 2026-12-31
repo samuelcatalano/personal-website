@@ -1,5 +1,15 @@
 # Rendering budget
 
+## Buses — 2026-12-31
+
+Desktop only, built in code; phones keep the GLBs. A/B switch: `?fx=-buses`.
+
+- **Geometry:** London 10,760 triangles and Glasgow 10,692 against 14,307; Caio 12,660 against 25,306. Hero meshes 19 and 20 against 31, because paint and glass are one mesh with one drawing.
+- **Video memory:** one drawing (about 3000 x 760, the Caio's about 3700 x 580) and one half-size mask per bus, about 45 MB for the three with mips. The earlier buses had no textures.
+- **Download:** about 16 KB of modules, compressed, instead of 1.14 MB of models. Each bus takes 10 to 14 ms to build.
+- **Frame:** median 23.0 against 23.2 ms and p95 26.4 against 25.9 between stops 9 and 10, uncapped, headless, 1440x900 at ratio 2, clear weather, M3 Max, one run of 4.5 s each: within the noise. Not measured: rain, weaker machines, Safari, Firefox.
+- **Ambient double-deckers** carry both cities' bodies and show one; the hidden one is not drawn.
+
 ## Tower Bridge — 2026-12-30
 
 Desktop only, approved by the owner on the same day. 10,730 triangles against 14,440, two draw calls against five, 905 KB against 925. It now has an atlas (2048 x 1024 for colour and night light, half that for ORM, about 6 MB of video memory with mips) where the old one had vertex colours only. Composed frame with the bridge in view (between stops 10 and 11, same method as below, two runs each, before the last colour change): 26.2 and 25.8 ms against 25.9 and 26.5 for the previous commit, so no difference. Stepping the camera by 6 cm, with the whole bridge in the frame, showed no surfaces fighting for depth. The tracery of the windows and the balconies shimmers about as much as the window frames of the buildings around it; the hangers of the chains did more and were made thicker.

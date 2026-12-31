@@ -1,5 +1,7 @@
 # Caio Millennium II Volvo B10M (São Paulo articulated bus)
 
+> Since 2026-12-31 this model is for phones, and the fallback on desktop. The desktop buses are built in code: `js/world/bus-shell.js`, `bus-skins.js`, `bus-hull.js`.
+
 Authored from scratch in Blender (`build_sao_paulo_bus.py`, no external source): a lofted low-floor body with rounded corners, a raked wrap-around windscreen and destination blind, window and door pockets cut with exact booleans (so frames and recesses are real geometry, not overlapping panels), three sliding doors on the right/kerb side, a pleated bellows joint, rear engine grille and tail lamps, wheel arches, roof units and six wheels. The livery sweep is a recessed `BusSweep` ribbon cut into the lower body (no coplanar overlay).
 
 ```bash
