@@ -23,23 +23,36 @@ const paintBoard = (g, num, text, fg, bg) => {
   for (let x = 0; x < 320; x += 3) g.fillRect(x, 0, 1, 104);
   for (let y = 0; y < 104; y += 3) g.fillRect(0, y, 320, 1);
 };
-const boardMat = (num, text, fg, bg) => {
-  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 104;
-  paintBoard(cv.getContext('2d'), num, text, fg, bg);
+// Boards of the desktop buses (bus-skins.js), as on the real ones: place on the left, route number on the right. London prints them, the others light them.
+const LOOKS = { blind: { w: 480, h: 120, font: '"Hammersmith One", sans-serif', num: 0.86, text: 0.46 }, lamps: { w: 512, h: 124, font: 'Arial, sans-serif', bold: 'bold ', num: 0.86, text: 0.5, dot: 4 }, amber: { w: 640, h: 100, font: 'Arial, sans-serif', bold: 'bold ', num: 0.8, text: 0.86, dot: 5, spread: '14px' } };
+const paintLook = (g, L, num, text, fg, bg) => {
+  g.fillStyle = bg; g.fillRect(0, 0, L.w, L.h);
+  Object.assign(g, { fillStyle: fg, textBaseline: 'middle', textAlign: 'right', font: `${L.bold ?? ''}${L.h * L.num}px ${L.font}` }); if ('letterSpacing' in g) g.letterSpacing = '0px';
+  const side = num ? g.measureText(num).width + L.w * 0.06 : 0; g.fillText(num, L.w * 0.965, L.h * 0.54);
+  g.font = `${L.bold ?? ''}${L.h * L.text}px ${L.font}`; g.textAlign = num ? 'left' : 'center'; if (L.spread && 'letterSpacing' in g) g.letterSpacing = L.spread;
+  g.fillText(text, num ? L.w * 0.035 : L.w / 2, L.h * 0.54, L.w * 0.93 - side);
+  if (!L.dot) return;
+  g.fillStyle = 'rgba(0,0,0,.5)'; for (let x = 0; x < L.w; x += L.dot) g.fillRect(x, 0, 1, L.h); for (let y = 0; y < L.h; y += L.dot) g.fillRect(0, y, L.w, 1);
+};
+const boardMat = (num, text, fg, bg, look) => {
+  const L = LOOKS[look], cv = document.createElement('canvas'); cv.width = L?.w ?? 320; cv.height = L?.h ?? 104;
+  let last; const draw = (n, t) => (last = [n, t], L ? paintLook(cv.getContext('2d'), L, n, t, fg, bg) : paintBoard(cv.getContext('2d'), n, t, fg, bg));
+  draw(num, text);
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5, metalness: 0 });
   m.userData.glow = true; m.userData.glowK = 1.5; m.userData.glowColor = new THREE.Color('#ffffff');
-  m.map = m.emissiveMap = map;
+  m.map = m.emissiveMap = map; m.userData.draw = draw;
+  if (L) document.fonts?.load(`40px ${L.font}`).then(() => { draw(...last); map.needsUpdate = true; }).catch(() => {}); // printed before the font arrived
   return m;
 };
-export const destMat = (key, num, text, fg, bg = '#0b0a09') => memo('busdest' + key, () => boardMat(num, text, fg, bg));
+export const destMat = (key, num, text, fg, bg = '#0b0a09', look) => memo('busdest' + key + (look ?? ''), () => boardMat(num, text, fg, bg, look));
 // The hero bus's own board: it shows the stop the visitor is reading. One material, its canvas repainted per stop
 // (fade clones share the texture, so they follow). A change blanks the board for a beat, as a real dot-matrix sign does.
 // ponytail: blank-then-text flip, not a per-column roll; a roll would need a per-frame repaint while it runs
-export const heroBoard = (num, text, fg, { onChange = () => {}, reducedMotion = false, bg = '#0b0a09' } = {}) => {
-  const m = boardMat(num, text, fg, bg), g = m.map.image.getContext('2d');
+export const heroBoard = (num, text, fg, { onChange = () => {}, reducedMotion = false, bg = '#0b0a09', look } = {}) => {
+  const m = boardMat(num, text, fg, bg, look);
   let shown = num + '|' + text, timer = 0;
-  const paint = (n, t) => { paintBoard(g, n, t, fg, bg); m.map.needsUpdate = true; onChange(); };
+  const paint = (n, t) => { m.userData.draw(n, t); m.map.needsUpdate = true; onChange(); };
   m.userData.show = (n, t) => {
     if (n + '|' + t === shown) return;
     shown = n + '|' + t; clearTimeout(timer);

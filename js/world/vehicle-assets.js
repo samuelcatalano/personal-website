@@ -11,8 +11,11 @@ import { lacquer } from './lacquer.js';
 import { applyLampField } from './lamp-field.js';
 import { fxOn } from './fx.js';
 import { REALISM } from './textures.js';
+import { glaze, skinMap } from './bus-hull.js';
 // Authored vehicle GLBs (tools/vehicles/*), loaded once and shared. Resolves null on failure so callers keep their procedural model.
-const URLS = { a330: 'a330.glb', bus: 'double-decker-bus.glb', 'sao-paulo': 'sao-paulo-bus.glb', mini: 'mini-cooper-2011.glb', cab: 'london-cab.glb' };
+// Desktop buses are built in code from measured photographs (bus-skins.js); phones, a failed build and ?fx=-buses keep the GLBs below.
+const BUILT = REALISM && fxOn('buses') ? { bus: 'london', 'glasgow-bus': 'glasgow', 'sao-paulo': 'sao-paulo' } : {};
+const URLS = { a330: 'a330.glb', bus: 'double-decker-bus.glb', 'glasgow-bus': 'double-decker-bus.glb', 'sao-paulo': 'sao-paulo-bus.glb', mini: 'mini-cooper-2011.glb', cab: 'london-cab.glb' };
 // Full-quality Meshopt preserves source vertex/image bytes and normals; ?glb=processed opts into the older simplified assets.
 const PROCESSED = { mini: 'processed/vehicles/mini-cooper-2011.lod0.glb' };
 const FULL = { mini: 'mini-cooper-2011', ...Object.fromEntries(['toyota-corolla', 'vw-t-cross', 'nissan-qashqai', 'honda-hr-v', 'land-rover-range-rover', 'mercedes-e63-amg-s-wagon'].map(id => [id, id])) };
@@ -33,10 +36,11 @@ export function regionalFleetModel(catalog, region, slot) {
 }
 export function loadVehicleAsset(type) {
   if (!cache.has(type)) cache.set(type, (async () => {
+    if (BUILT[type]) try { return (await import('./bus-skins.js')).buildBusBody(BUILT[type]); } catch (e) { console.warn('Bus not built, using its GLB', e); }
     const model = URLS[type] ? null : (await loadFleetCatalog()).find((m) => m.id === type);
     const raw = URLS[type] ? 'assets/vehicles/' + URLS[type] : model?.path, tries = [useProcessed && PROCESSED[type] ? 'assets/' + PROCESSED[type] : FULL[type] ? `assets/processed/vehicles/${FULL[type]}.full.glb` : null, raw].filter(Boolean);
     for (const path of tries) { // processed first, raw source as fallback
-      const url = new URL('../../' + path, import.meta.url); if (type === 'bus') url.searchParams.set('v', 'w7'); else if (type === 'a330') url.searchParams.set('v', 'w2'); else if (type === 'mini' && path !== raw) url.searchParams.set('v', PIPELINE_V); // bump when authored assets are rebuilt
+      const url = new URL('../../' + path, import.meta.url); if (URLS[type] === URLS.bus) url.searchParams.set('v', 'w7'); else if (type === 'a330') url.searchParams.set('v', 'w2'); else if (type === 'mini' && path !== raw) url.searchParams.set('v', PIPELINE_V); // bump when authored assets are rebuilt
       if (model?.sha256) url.searchParams.set('v', path === raw ? model.sha256 : PIPELINE_V + model.sha256.slice(0, 8));
       if (path.endsWith('.full.glb')) url.searchParams.set('v', 'full1-' + (model?.sha256?.slice(0, 8) ?? 'mini2011'));
       try { return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url.href)).scene; } catch { /* next candidate */ }
@@ -76,6 +80,11 @@ export const BUS_VARIANTS = {
   // stylised First-Glasgow-style repaint (colour blocking only, no logos/text): purple body and white roof, white + lilac diagonal sweep, pale-violet rear, magenta line; the London roundel is painted out
   glasgow: { body: '#5b2a86', accent: '#33174f', stripe: '#e0398f', skirtF: '#33174f', sweep: '#f1eef6', lilac: '#b79ad6', rear: '#7b4bb0', mark: '#7b4bb0', mark2: '#7b4bb0', dest: ['glasgow', '6', 'Renfrew Street', '#ff7a1a'] },
 };
+if (BUILT.bus) { // white print on black in London, white and amber lamps in Glasgow and Sao Paulo
+  Object.assign(BUS_VARIANTS.london, { dest: ['london', '19', 'Finsbury Park', '#f3f0e4', '#0b0a09', 'blind'] });
+  Object.assign(BUS_VARIANTS.glasgow, { dest: ['glasgow', '6', 'Renfrew Street', '#f1f0ff', '#0b0a09', 'lamps'] });
+  Object.assign(BUS_VARIANTS['sao-paulo'], { dest: ['sao-paulo', '', 'SACOMÃ', '#ffa13d', '#17181a', 'amber'], mirror: '#19754f' });
+}
 // GLB material names are semantic; each maps to a shared project material (night glow keeps working through sky.update).
 // Realistic finish for the authored cars: clear-coated paint, metal chrome and reflective glass, all lit by one small
 // prefiltered studio environment generated in-browser (no texture download). Only these materials get it, so the rest of
@@ -130,6 +139,7 @@ const fresnel = (m, a0) => tweak(m, 'fres' + a0, (v) => v,
   (f) => f.replace('#include <opaque_fragment>', 'diffuseColor.a = mix(' + a0.toFixed(2) + ', 1.0, pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 2.5));\n#include <opaque_fragment>'));
 const carPaint = (c) => phys('paint' + c, () => lacquer(lowAO(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.34, metalness: 0.08, clearcoat: 0.35, clearcoatRoughness: 0.16, envMapIntensity: 0.22 }))));
 const busPaint = (c) => phys('busPaint' + c, () => lacquer(lowAO(new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.45, metalness: 0.05, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 0.06 }))));
+const busHull = (skin) => phys('busPaint:' + skin.name, () => glaze(lacquer(lowAO(new THREE.MeshPhysicalMaterial({ map: skinMap(skin), roughness: 0.45, metalness: 0.05, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 0.06 }))), skin, lampNight));
 // Automotive glass: dark blue-green tint, mirror-like at grazing angles, clearer head-on; vertex colours (where authored) carry the frit border.
 const glass = (key, color, a0, env, vc) => phys(key, () => fresnel(new THREE.MeshPhysicalMaterial({ color, vertexColors: !!vc, roughness: 0.04, metalness: 0, envMapIntensity: env, transparent: true, opacity: a0, depthWrite: false }), a0));
 // The GLBs use closed shells behind the panes. Trace a virtual saloon in bus space
@@ -205,6 +215,7 @@ const ROLES = {
   ...CAB_FINISH,
   BusBody: (v) => busPaint(v.body), BusAccent: (v) => busPaint(v.accent), BusStripe: (v) => busPaint(v.stripe ?? v.body), BusSkirtF: (v) => busPaint(v.skirtF ?? v.accent), BusSweep: (v) => busPaint(v.sweep ?? v.body), BusLilac: (v) => busPaint(v.lilac ?? v.body), BusRear: (v) => busPaint(v.rear ?? v.body), BusMark: (v) => busPaint(v.mark ?? '#f0efe9'), BusMark2: (v) => busPaint(v.mark2 ?? '#1c3f94'), BusTrim: () => fixed('dark'),
   BusRubber: () => fixed('tyre'), BusMetal: () => fixed('chrome'), BusWheel: () => phys('busWheel', () => new THREE.MeshPhysicalMaterial({ color: '#aeb4ba', roughness: 0.5, metalness: 0.25, envMapIntensity: 0.25 })), BusHeadlight: () => fixed('head'), BusTaillight: () => fixed('tail'), // pressed-steel bus rim (BusWheel), kept matte enough to read under night lighting
+  BusHull: (v, m) => m.userData.skin ? busHull(m.userData.skin) : m, BusMirror: (v) => busPaint(v.mirror ?? '#dfae12'), BusPod: () => busPaint('#d9d9d2'), BusBellows: () => phys('busBellows', () => new THREE.MeshStandardMaterial({ color: '#b9bcbb', vertexColors: true, roughness: 0.85, envMapIntensity: 0.1 })),
   BusDisplay: (v) => destMat(...v.dest), BusInterior: () => fixed('dark'),
   CarBody: (v) => carPaint(v.body), CarRoof: (v) => carPaint(v.roof), CarStripe: () => carPaint('#f2f0e9'), CarGlass: CAR_FINISH.CarGlass, CarTrim: CAR_FINISH.CarTrim, CarInterior: () => phys('miniInterior', () => new THREE.MeshStandardMaterial({ color: '#655d51', roughness: 0.85, envMapIntensity: 0.18 })), CarPlate: () => fixed('plate'), CarRim: CAR_FINISH.CarRim,
   CarChrome: CAR_FINISH.CarChrome, CarHeadlight: () => fixed('head'), CarTaillight: () => fixed('tail'),
@@ -221,7 +232,7 @@ const FLEET_FINISH = {
     return m;
   }),
 };
-const CASTS = new Set(['BusBody', 'BusAccent', 'BusStripe', 'BusSkirtF', 'BusSweep', 'BusLilac', 'BusRear', 'BusMark', 'BusMark2', 'CarBody', 'CarRoof', 'CabBody']); // only painted shells cast: trim/glass/wheels add shadow-pass calls for no visible gain
+const CASTS = new Set(['BusHull', 'BusMirror', 'BusPod', 'BusBellows', 'BusBody', 'BusAccent', 'BusStripe', 'BusSkirtF', 'BusSweep', 'BusLilac', 'BusRear', 'BusMark', 'BusMark2', 'CarBody', 'CarRoof', 'CabBody']); // only painted shells cast: trim/glass/wheels add shadow-pass calls for no visible gain
 // Keep the authored paint role on each component while sharing materials for equal model roles and instance colours.
 const fleetPaint = (name, c) => phys('fleetPaint:' + name + ':' + c, () => lacquer(lowAO(new THREE.MeshPhysicalMaterial({ name, color: c, roughness: 0.38, metalness: 0.08, clearcoat: 0.35, clearcoatRoughness: 0.16, envMapIntensity: 0.22 })), { coat: 0.4, rough: 0.16 })); // ordinary traffic stays subdued (2026-10-30), the hero vehicles shine
 // Source materials of the authored cars that no role replaces. Glass (untextured, dark, blended) becomes the shared tinted fresnel glass; tyres lose their
@@ -279,7 +290,7 @@ function texturedRearLight(m) {
   copy.customProgramCacheKey = () => 'texturedVehicleLights-v2';
   texturedLamps.set(m, copy); return copy;
 }
-const WHEELS = ['FL', 'FR', 'RL', 'RR'];
+const WHEELS = ['FL', 'FR', 'ML', 'MR', 'RL', 'RR'];
 export { rollWheels } from './wheel-roll.js'; // pure kinematics, tested in Node (tests/wheel-roll.test.mjs)
 // Weld UV/normal seams for connectivity only; never cut a tyre or body panel by triangle centroid.
 function wheelComponents(g, classify) {
@@ -325,7 +336,7 @@ function axleWheels(key, src, axles) {
   if (axleCache.has(key)) return axleCache.get(key);
   src.updateMatrixWorld(true);
   const res = { axles: [], body: new Map(), materials: new Map() }, push = (m, k, g) => (m.get(k) ?? m.set(k, []).get(k)).push(g);
-  if (axles?.markers) { // São Paulo axle markers are empty; split embedded wheel triangles around all three pairs
+  if (axles?.markers && !src.getObjectByName('FL')?.children.length) { // São Paulo axle markers are empty; split embedded wheel triangles around all three pairs
     const pairs = [['FL', 'FR'], ['ML', 'MR'], ['RL', 'RR'], ['TL', 'TR']].filter((p) => src.getObjectByName(p[0])), centers = pairs.map((pair) => {
       const a = src.getObjectByName(pair[0]).getWorldPosition(new THREE.Vector3()), b = src.getObjectByName(pair[1]).getWorldPosition(new THREE.Vector3());
       return { name: pair.join('-'), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: [a.z, b.z] };
@@ -344,11 +355,11 @@ function axleWheels(key, src, axles) {
       wheel.forEach((list, a) => list.length && parts[a].push([o.material.name, sub(list), 1]));
     });
     centers.forEach(({ name, x, y }, a) => res.axles.push({ name, x, y, radius: r, parts: parts[a] }));
-  } else if (src.getObjectByName('FL')) { // authored wheel nodes (Mini, bus): merge each axle's pair
-    for (const pair of [['FL', 'FR'], ['RL', 'RR']]) {
+  } else if (src.getObjectByName('FL')) { // authored wheel nodes (Mini, buses): merge each axle's pair
+    for (const pair of [['FL', 'FR'], ['ML', 'MR'], ['RL', 'RR']].filter((p) => src.getObjectByName(p[0])?.children.length)) {
       const c = src.getObjectByName(pair[0]).getWorldPosition(new THREE.Vector3()), byMat = new Map();
       for (const n of pair) src.getObjectByName(n).traverse((o) => { if (o.isMesh) push(byMat, o.material.name, o.geometry.clone().applyMatrix4(o.matrixWorld).translate(-c.x, -c.y, 0)); });
-      res.axles.push({ x: c.x, y: c.y, parts: [...byMat].map(([n, gs]) => [n, mergeGeometries(gs), 0]) });
+      res.axles.push({ name: pair.join('-'), x: c.x, y: c.y, radius: c.y, parts: [...byMat].map(([n, gs]) => [n, mergeGeometries(gs), 0]) });
     }
   } else if (axles) { // wheels merged into the rubber/trim meshes (fleet, cab): split their triangles inside the tyre cylinders by index
     const r = axles.wheelRadius ?? axles.height, y = axles.height, xs = [axles.front, axles.rear], parts = [[], []];
@@ -380,83 +391,102 @@ const faceRear = (g) => {
 // Flip v once on the shared geometry (all clones share it) and keep the single shared, night-glowing destMat material.
 const flipDisplayV = (g) => { if (g.userData.vFlipped) return; const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); uv.needsUpdate = true; g.userData.vFlipped = true; };
 // Swap a procedural vehicle's body for a shared authored GLB (geometry shared, materials per palette). Procedural stays on failure.
-function upgrade(vehicle, key, v, hero, isDisposed = () => false, axles) {
-  return loadVehicleAsset(key).then((src) => {
+function upgrade(vehicle, key, v, hero, isDisposed = () => false, axles, other) {
+  return Promise.all([loadVehicleAsset(key), other && loadVehicleAsset(other.key)]).then(([src, src2]) => {
     if (!src || isDisposed()) return;
-    const glb = src.clone(true);
-    let wheels = [];
-    if (!hero) {
-      for (const n of WHEELS) { const w = glb.getObjectByName(n); w?.parent.remove(w); }
-      const split = axleWheels(key, src, axles);
-      glb.traverse((o) => { if (o.isMesh && split.body.has(o.material.name)) o.geometry = split.body.get(o.material.name); });
-      wheels = split.axles.map(({ name, x, y, radius, parts }) => {
-        const w = new THREE.Group(); w.name = name ?? 'wheel'; w.position.set(x, y, 0); if (radius) w.userData.radius = radius;
-        for (const [name, g, shared] of parts) { const m = new THREE.Mesh(g, split.materials.get(name) ?? { name }); if (shared) m.position.set(-x, -y, 0); w.add(m); } // shared: indexes the car-space buffer
-        glb.add(w); return w;
-      });
-      if (key === 'sao-paulo') vehicle.userData.joint = articulateCaio(glb, wheels); // ambient Caios bend at the bellows on the tunnel ramps (rest())
-    }
-    const paintMaterials = new Set(v.paintMaterials ?? []);
-    if (key === 'mini') {
-      const head = glb.getObjectByName('Body_CarHeadlight');
-      if (head?.geometry.index) {
-        const g = head.geometry, p = g.attributes.position, indices = g.index.array, front = [], rear = [];
-        for (let i = 0; i < indices.length; i += 3) {
-          const x = (p.getX(indices[i]) + p.getX(indices[i + 1]) + p.getX(indices[i + 2])) / 3;
-          (x < -1.2 ? rear : front).push(indices[i], indices[i + 1], indices[i + 2]);
-        }
-        const part = (ix) => { const out = g.clone(); out.setIndex(ix); return out; };
-        head.geometry = part(front); const lamp = new THREE.Mesh(part(rear), fixed('tail')); lamp.name = 'miniRearClear'; head.parent.add(lamp);
-      }
-    }
-    glb.traverse((o) => {
-      if (!o.isMesh) return;
-      if (o.name === 'miniRearClear') return;
-      const name = o.material.name.replace(/\.\d+$/, '');
-      o.userData.role = name; // reskinBus maps it back to a livery
-      if (name === 'BusDisplay') flipDisplayV(o.geometry);
-      if (name === 'BusTaillight') faceRear(o.geometry);
-      if (name === 'BusGlass') o.material = busGlass(key === 'sao-paulo');
-      else if (paintMaterials.has(name)) o.material = fleetPaint(name, v.body);
-      else if (FLEET_FINISH[name] ?? ROLES[name]) o.material = (FLEET_FINISH[name] ?? ROLES[name])(v);
-      else if (!v.parked && /^(REAR_TAIL_LIGHT|M_2022_Honda_HR_V_eHEV_BrakeLightsBase)$/i.test(name)) o.material = rearLight(o.material);
-      else if (!v.parked && /^(FRONT_DRL_LIGHTS|M_2022_Honda_HR_V_eHEV_(DRLs|HeadLightsBase|HeadLightsGlass))$/i.test(name)) o.material = frontLight(o.material);
-      else {
-        o.material = finishSource(o.material);
-        // Wheel parts share the body atlas; the headlamp mask also catches upper rim pixels.
-        if (!v.parked && !wheels.includes(o.parent) && o.material.map && /^(Index_0_[12](_SS)?|Index_1_1|BADG|qlight_tex1|Glass_light|Light)$/.test(name)) o.material = texturedRearLight(o.material);
-      }
-      if (v.parked && /light|lamp|head|tail|drl/i.test(name)) {
-        o.material = o.material.clone();
-        if (o.material.emissive) o.material.emissive.set(0x000000);
-        if ('emissiveIntensity' in o.material) o.material.emissiveIntensity = 0;
-      }
-      if (v.parked && o.material.map && /^(Index_0_[12](_SS)?|Index_1_1|BADG|qlight_tex1|Glass_light|Light)$/.test(name)) o.material = parkedLens(o.material);
-      if (FLEET_FINISH[name]) o.material.name = name;
-      if (name === 'BusInterior') o.visible = false; // retained in the asset as a fallback backing
-      o.castShadow = CASTS.has(name) || name === 'FleetBody' || !!v.shadowMaterials?.includes(name); o.receiveShadow = true;
-    });
+    let { glb, wheels, joint } = dress(src, key, v, hero, axles);
+    vehicle.userData.joint = joint; // ambient Caios bend at the bellows on the tunnel ramps (rest())
+    if (src2) { // both cities' double-deckers in one vehicle: reskinBus shows the one of the region it drives in
+      const b = dress(src2, other.key, other.v, hero, axles), a = { glb, wheels };
+      b.glb.visible = false; vehicle.userData.bodies = { [v.dest[0]]: a, [other.v.dest[0]]: b };
+      glb = new THREE.Group(); glb.add(a.glb, b.glb);
+    } else delete vehicle.userData.bodies;
     adoptVisual(vehicle, glb, ['beam']);
     const variant = `${key}:${!!v.parked}:${hero}`;
     prepareModel(glb, variant, hero);
-    vehicle.userData.visualAsset = key;
+    vehicle.userData.visualAsset = key === 'glasgow-bus' ? 'bus' : key;
     vehicle.userData.wheels = hero ? WHEELS.map((n) => glb.getObjectByName(n)).filter(Boolean) : wheels;
     const box = new THREE.Box3().setFromObject(glb.clone()), size = box.getSize(new THREE.Vector3()), lampY = box.min.y + size.y * 0.55, lampZ = size.z * 0.34;
     Object.assign(vehicle.userData, { length: size.x, dimensions: size.toArray(), front: box.max.x, beamY: lampY,
       beamAnchors: { front: [[box.max.x, lampY, -lampZ], [box.max.x, lampY, lampZ]], rear: [[box.min.x, lampY, -lampZ], [box.min.x, lampY, lampZ]] } });
   });
 }
+// A copy of a loaded model with the project's materials for livery `v`: { glb, wheels, joint }.
+function dress(src, key, v, hero, axles) {
+  const glb = src.clone(true);
+  let wheels = [], joint = null;
+  if (!hero) {
+    for (const n of WHEELS) { const w = glb.getObjectByName(n); w?.parent.remove(w); }
+    const split = axleWheels(key, src, axles);
+    glb.traverse((o) => { if (o.isMesh && split.body.has(o.material.name)) o.geometry = split.body.get(o.material.name); });
+    wheels = split.axles.map(({ name, x, y, radius, parts }) => {
+      const w = new THREE.Group(); w.name = name ?? 'wheel'; w.position.set(x, y, 0); if (radius) w.userData.radius = radius;
+      for (const [name, g, shared] of parts) { const m = new THREE.Mesh(g, split.materials.get(name) ?? { name }); if (shared) m.position.set(-x, -y, 0); w.add(m); } // shared: indexes the car-space buffer
+      glb.add(w); return w;
+    });
+    if (key === 'sao-paulo') joint = articulateCaio(glb, wheels, src.userData.joint);
+  }
+  const paintMaterials = new Set(v.paintMaterials ?? []);
+  if (key === 'mini') {
+    const head = glb.getObjectByName('Body_CarHeadlight');
+    if (head?.geometry.index) {
+      const g = head.geometry, p = g.attributes.position, indices = g.index.array, front = [], rear = [];
+      for (let i = 0; i < indices.length; i += 3) {
+        const x = (p.getX(indices[i]) + p.getX(indices[i + 1]) + p.getX(indices[i + 2])) / 3;
+        (x < -1.2 ? rear : front).push(indices[i], indices[i + 1], indices[i + 2]);
+      }
+      const part = (ix) => { const out = g.clone(); out.setIndex(ix); return out; };
+      head.geometry = part(front); const lamp = new THREE.Mesh(part(rear), fixed('tail')); lamp.name = 'miniRearClear'; head.parent.add(lamp);
+    }
+  }
+  glb.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.name === 'miniRearClear') return;
+    const name = o.material.name.replace(/\.\d+$/, '');
+    o.userData.role = name; // reskinBus maps it back to a livery
+    if (name === 'BusDisplay') flipDisplayV(o.geometry);
+    if (name === 'BusTaillight') faceRear(o.geometry);
+    if (name === 'BusGlass') o.material = busGlass(key === 'sao-paulo');
+    else if (paintMaterials.has(name)) o.material = fleetPaint(name, v.body);
+    else if (FLEET_FINISH[name] ?? ROLES[name]) o.material = (FLEET_FINISH[name] ?? ROLES[name])(v, o.material);
+    else if (!v.parked && /^(REAR_TAIL_LIGHT|M_2022_Honda_HR_V_eHEV_BrakeLightsBase)$/i.test(name)) o.material = rearLight(o.material);
+    else if (!v.parked && /^(FRONT_DRL_LIGHTS|M_2022_Honda_HR_V_eHEV_(DRLs|HeadLightsBase|HeadLightsGlass))$/i.test(name)) o.material = frontLight(o.material);
+    else {
+      o.material = finishSource(o.material);
+      // Wheel parts share the body atlas; the headlamp mask also catches upper rim pixels.
+      if (!v.parked && !wheels.includes(o.parent) && o.material.map && /^(Index_0_[12](_SS)?|Index_1_1|BADG|qlight_tex1|Glass_light|Light)$/.test(name)) o.material = texturedRearLight(o.material);
+    }
+    if (v.parked && /light|lamp|head|tail|drl/i.test(name)) {
+      o.material = o.material.clone();
+      if (o.material.emissive) o.material.emissive.set(0x000000);
+      if ('emissiveIntensity' in o.material) o.material.emissiveIntensity = 0;
+    }
+    if (v.parked && o.material.map && /^(Index_0_[12](_SS)?|Index_1_1|BADG|qlight_tex1|Glass_light|Light)$/.test(name)) o.material = parkedLens(o.material);
+    if (FLEET_FINISH[name]) o.material.name = name;
+    if (name === 'BusInterior') o.visible = false; // retained in the asset as a fallback backing
+    o.castShadow = CASTS.has(name) || name === 'FleetBody' || !!v.shadowMaterials?.includes(name); o.receiveShadow = true;
+  });
+  return { glb, wheels, joint };
+}
 // Re-livery an upgraded bus in place (shared cached materials, no allocation): ambient buses wear the livery of the region they are driving in.
-export const reskinBus = (vehicle, variant) => updateFadedVehicle(vehicle, () => vehicle.traverse((o) => { if (o.isMesh && o.userData.role) o.material = ROLES[o.userData.role]?.(BUS_VARIANTS[variant]) ?? o.material; }));
+export const reskinBus = (vehicle, variant) => updateFadedVehicle(vehicle, () => {
+  const bodies = vehicle.userData.bodies;
+  if (!bodies) return BUILT.bus && vehicle.userData.visualAsset === 'sao-paulo' ? undefined : repaint(vehicle, variant); // a built Caio has one livery; at the border its body is replaced
+  if (!bodies[variant]) return; // about to be replaced by the Caio
+  for (const k in bodies) bodies[k].glb.visible = k === variant;
+  vehicle.userData.wheels = bodies[variant].wheels;
+});
+const repaint = (vehicle, variant) => vehicle.traverse((o) => { if (o.isMesh && o.userData.role) o.material = ROLES[o.userData.role]?.(BUS_VARIANTS[variant], o.material) ?? o.material; });
 export async function upgradeBus(vehicle, variant, { hero = true, isDisposed, asset = 'bus' } = {}) {
-  const isSaoPaulo = asset.startsWith('sao-paulo');
-  await upgrade(vehicle, asset, BUS_VARIANTS[variant], hero, isDisposed, isSaoPaulo ? { markers: true, radius: 0.52 } : undefined);
+  const isSaoPaulo = asset.startsWith('sao-paulo'), body = (k) => ({ key: BUILT.bus && k === 'glasgow' ? 'glasgow-bus' : asset, v: BUS_VARIANTS[k] });
+  const other = BUILT.bus && !hero && !isSaoPaulo ? body(variant === 'glasgow' ? 'london' : 'glasgow') : null;
+  await upgrade(vehicle, body(variant).key, BUS_VARIANTS[variant], hero, isDisposed, isSaoPaulo ? { markers: true, radius: 0.52 } : undefined, other);
   if (!isSaoPaulo || isDisposed?.() || vehicle.userData.visualAsset !== asset) return;
   const glb = vehicle.getObjectByName(vehicle.name + '-glb'); if (!glb) return;
   const box = new THREE.Box3().setFromObject(glb.clone()), size = box.getSize(new THREE.Vector3()), lampY = 0.95, lampZ = size.z * 0.34;
   Object.assign(vehicle.userData, { length: size.x, dimensions: size.toArray(), front: box.max.x, beamY: lampY, beamAnchors: { front: [[box.max.x, lampY, -lampZ], [box.max.x, lampY, lampZ]], rear: [[box.min.x, lampY, -lampZ], [box.min.x, lampY, lampZ]] } });
 }
-// bus geometry: tools/vehicles/double-decker-bus-dd (supersedes the procedural tools/vehicles/double-decker-bus)
+// bus geometry: desktop bus-skins.js; phones tools/vehicles/double-decker-bus-dd and caio-millennium-volvo-b10m
 export const upgradeMini = (vehicle, { hero = true, body = '#f2f0e9', roof = '#c9252b', isDisposed } = {}) => upgrade(vehicle, 'mini', { body, roof }, hero, isDisposed);
 export const upgradeCab = (vehicle, { isDisposed } = {}) => upgrade(vehicle, 'cab', {}, false, isDisposed);
 // parked: static kerbside car (hero path keeps the authored wheels, no spinning axles) with unlit lamps

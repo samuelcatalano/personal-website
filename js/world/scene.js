@@ -33,7 +33,7 @@ import { installSpecularAA } from './shader-aa.js';
 import { fxOn } from './fx.js';
 import { towerGlass, towerFacades } from './building-kit.js';
 import { buildVehicle } from './vehicles.js';
-import { heroBoard } from './buses.js';
+import { destMat, heroBoard } from './buses.js';
 import { planePose, smooth, PLANE_IN, PLANE_OUT, TURN_AT, HAZE } from './plane-path.js';
 import { createMood, createNightGoal } from './mood.js';
 import { createRain } from './rain.js';
@@ -73,7 +73,7 @@ import { createPerf } from './perf.js';
 import { createParticles } from './particles.js';
 import { createFireworks } from './fireworks.js';
 import { createRoadMarks } from './roadmarks.js';
-import { loadVehicleAsset, adoptVisual, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv, setVehicleLampField, setVisualPreparer } from './vehicle-assets.js';
+import { BUS_VARIANTS, loadVehicleAsset, adoptVisual, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv, setVehicleLampField, setVisualPreparer } from './vehicle-assets.js';
 import { fadeProxies } from './fade.js';
 import { RIVER_RUN } from './underwater-profile.js';
 import { createUnderpass, HX as UNDERPASS_HALF, W as UNDERPASS_WIDTH, H as UNDERPASS_HEIGHT, deckHeight, ROAD_HW, END as UNDERPASS_END } from './underpass.js';
@@ -478,7 +478,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   });
   // the hero buses wear their own destination board, which follows the stop being read (setBoard); traffic keeps the shared one
   const boardOpts = { reducedMotion, onChange: () => wake() };
-  const boards = [heroBoard('19', 'Finsbury Park', '#ffb347', boardOpts), heroBoard('6', 'Renfrew Street', '#ff7a1a', boardOpts)];
+  const boards = ['london', 'glasgow'].map((city) => { const [, num, text, fg, bg, look] = BUS_VARIANTS[city].dest; return heroBoard(num, text, fg, { ...boardOpts, ...(bg && { bg }), look }); });
   const fitBoard = (vehicle, board) => vehicle.traverse((o) => { if (o.isMesh && o.userData.role === 'BusDisplay') o.material = board; });
   upgradeBus(londonBus, 'london', { isDisposed: () => disposed }).then(() => { fitBoard(londonBus, boards[0]); refitBeams(londonBus); }); upgradeBus(glasgowBus, 'glasgow', { isDisposed: () => disposed }).then(() => { fitBoard(glasgowBus, boards[1]); refitBeams(glasgowBus); }); // authored shared London/Glasgow bus GLB
   loadVehicleAsset('a330').then((glb) => { if (glb && !disposed) adoptVisual(plane, glb, ['nav', 'strobe']); }); // authored A330 (tools/vehicles/a330); procedural stays on failure
@@ -545,6 +545,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   if (qa) globalThis.__qaWeatherCover = weatherCover;
   const sky = createSky(scene, { hemi, sun, reducedMotion }), moodAt = createMood(stops, { reducedMotion, looks: matchMedia('(max-width: 767px)').matches ? PHONE_LOOKS : LOOKS }), rain = createRain(scene, { reducedMotion, lamps, cover: weatherCover }); // phones keep the pre-look light (same width test as the post tier)
   boards.forEach((b) => sky.track(b));
+  for (const { dest } of Object.values(BUS_VARIANTS)) if (dest[5]) sky.track(destMat(...dest)); // traffic's blinds on desktop: made after the sky collected its glowing materials
   const kerbs = [], roadSamples = Math.ceil(curve.getLength() / 20);
   for (let i = 0; i < roadSamples; i++) {
     const a = curve.getPointAt(i / roadSamples), b = curve.getPointAt((i + 1) / roadSamples);

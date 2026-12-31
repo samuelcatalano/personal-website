@@ -1,6 +1,7 @@
 # With the local preview open in browser-harness:
 # browser-harness < tests/vehicles.browser.py
 assert page_info()['url'].startswith(('http://localhost:', 'http://127.0.0.1:')), 'Open the local preview first'
+assert 'fx=-buses' in page_info()['url'] or js('innerWidth') < 768, 'This suite describes the GLB buses, now for phones: open the preview with ?fx=-buses (desktop buses: buses.browser.py)'
 print(js(r'''(async () => {
   const THREE = await import('three');
   const { buildBus } = await import('./js/world/bus.js');
