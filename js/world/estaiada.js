@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rodStrips, rodMesh } from './rods.js';
 // Ponte Estaiada on desktop: the real tower at a third of its size, solved from the owner's photographs (tools/landmarks/estaiada). Two legs lean together, touch at the
 // waist and open again, with a fan of stays on each side of each leg. It is all flat faces, so it is built here: no file to download. The pour joints, the streaks of the
 // concrete and the floodlight of the night are drawn in the shader. Phones keep createEstaiada in landmark-geometry.js; ?fx=-estaiada shows it on desktop.
@@ -79,13 +80,9 @@ function deck({ quad, tri }, st, step) {
   sweep(wall, kinds, true); sweep(wall.map(([d, y]) => [-d, y]).reverse(), kinds, true);
 }
 
-// Stays and handrail. A rod is one strip, turned to the camera in the vertex shader: position = a point of its axis, normal = the axis, aRod = (side, radius).
+// Stays and handrail, as strips (rods.js)
 function stays(st, step) {
-  const position = [], normal = [], color = [], rods = [], a = new THREE.Vector3(), b = new THREE.Vector3();
-  const rod = (p, q, r, tint) => {
-    const n = b.set(...q).sub(a.set(...p)).normalize();
-    for (const [end, side] of [[p, -1], [p, 1], [q, 1], [p, -1], [q, 1], [q, -1]]) { position.push(...end); normal.push(n.x, n.y, n.z); color.push(...tint); rods.push(side, r); }
-  };
+  const strips = rodStrips(), { rod } = strips;
   const at = (s, side, d, y) => { // a place beside the road, s metres from the far end
     const f = Math.min(st.length - 1.001, Math.max(0, s / step)), i = Math.floor(f), p = st[i], q = st[i + 1], k = f - i, m = (n) => p[n] + (q[n] - p[n]) * k, h = Math.hypot(m('tx'), m('tz'));
     return [m('x') + m('tz') / h * side * d, m('y') + y, m('z') - m('tx') / h * side * d];
@@ -99,9 +96,7 @@ function stays(st, step) {
   for (const side of [1, -1]) for (let i = 3; i < st.length - 3; i++) { // the handrail on the parapet
     rod(at(i * step, side, 3.92, .9), at((i + 1) * step, side, 3.92, .9), .03, TUBE); if (i % 2) rod(at(i * step, side, 3.92, .6), at(i * step, side, 3.92, .9), .025, TUBE);
   }
-  const g = new THREE.BufferGeometry(); for (const [name, data] of [['position', position], ['normal', normal], ['color', color]]) g.setAttribute(name, new THREE.Float32BufferAttribute(data, 3));
-  g.setAttribute('aRod', new THREE.Float32BufferAttribute(rods, 2));
-  return g;
+  return strips;
 }
 
 const MARKS = `
@@ -133,32 +128,12 @@ const FLOOD = `#include <emissivemap_fragment>
     : vWall.z < 3.5 ? vec3(0.13, 0.14, 0.13) : vWall.z < 4.5 ? vec3(1.0, 0.84, 0.62) * 0.17 : vec3(0.02);
   totalEmissiveRadiance *= diffuseColor.rgb * flood; // emissive is the hour: sky.js raises it at dusk
 }`;
-const YELLOW_LIGHT = `#include <emissivemap_fragment>
-totalEmissiveRadiance *= mix(vec3(0.05, 0.055, 0.05), vec3(0.25, 0.41, 0.045) * mix(0.5, 1.0, smoothstep(1.0, 13.0, vRise)), smoothstep(0.1, 0.3, vColor.r - vColor.b)); // the stays are lit, their steel sleeves and the handrail are not`;
+const YELLOW_LIGHT = `totalEmissiveRadiance *= mix(vec3(0.05, 0.055, 0.05), vec3(0.25, 0.41, 0.045) * mix(0.5, 1.0, smoothstep(1.0, 13.0, vAt.y)), smoothstep(0.1, 0.3, vColor.r - vColor.b)); // the stays are lit, their steel sleeves and the handrail are not`;
 
-// A stay is two pixels wide or less: as a cylinder it broke up into dashes. The strip is a pixel wider on each side, and every pixel takes the exact share the rod covers.
-// ponytail: blended, so not in the depth buffer; a street-level shot would blur them with the background. The visitor's camera stays high; add a depth pass if it ever comes down.
-const ROD = `#include <begin_vertex>
-float px = uPixel * max(0.1, -(modelViewMatrix * vec4(position, 1.0)).z); // metres in a pixel at this distance
-vRod = vec3(aRod.x * (aRod.y + px), aRod.y, px); vRise = position.y;
-transformed += normalize(cross(normal, cameraPosition - modelMatrix[3].xyz - position)) * vRod.x; // the group is moved, never turned`;
-const ROD_EDGE = `#include <color_fragment>
-float rodAt = vRod.x / vRod.z, rodHalf = vRod.y / vRod.z;
-diffuseColor.a = clamp(min(rodHalf, rodAt + 0.5) - max(-rodHalf, rodAt - 0.5), 0.0, 1.0);`;
-const ROD_ROUND = `#include <normal_fragment_maps>
-{
-  vec3 axis = normalize(vNormal), face = normalize(vViewPosition), sun = vec3(0.0); face = normalize(face - axis * dot(face, axis));
-  #if NUM_DIR_LIGHTS > 0
-    sun = directionalLights[0].direction; sun = normalize(sun - axis * dot(sun, axis) + 1e-5);
-  #endif
-  float s = clamp(vRod.x / vRod.y, -0.95, 0.95); // thin: one light for the whole width, that of the line where a round cable catches the sun. Thick, from near: round
-  normal = normalize(mix(normalize(face * 0.8 + sun), face * sqrt(1.0 - s * s) + cross(axis, face) * s, smoothstep(2.5, 5.0, 2.0 * rodHalf)));
-}`;
-
-function material(name, options, patch, uniforms) {
+function material(name, options, patch) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...options }); m.name = name;
   Object.assign(m.userData, { glow: true, glowColor: new THREE.Color(1, 1, 1), glowK: 1 });
-  m.onBeforeCompile = (shader) => { Object.assign(shader.uniforms, uniforms); for (const [stage, from, to] of patch) shader[stage] = shader[stage].replace(from, to); };
+  m.onBeforeCompile = (shader) => { for (const [stage, from, to] of patch) shader[stage] = shader[stage].replace(from, to); };
   m.customProgramCacheKey = () => name;
   return m;
 }
@@ -170,13 +145,8 @@ export function createEstaiadaHD(x, z, route) {
     ['vertexShader', '#include <common>', '#include <common>\nattribute vec2 aWall; varying vec3 vWall;'],
     ['vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\nvWall = vec3(aWall.x, position.y, aWall.y);'],
     ['fragmentShader', '#include <common>', '#include <common>' + MARKS], ['fragmentShader', '#include <color_fragment>', CONCRETE], ['fragmentShader', '#include <emissivemap_fragment>', FLOOD]]);
-  const pixel = { value: .001 }, view = new THREE.Vector4(), cable = material('estaiada-stays', { roughness: .8, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }, [
-    ['vertexShader', '#include <common>', '#include <common>\nattribute vec2 aRod; uniform float uPixel; varying float vRise; varying vec3 vRod;'],
-    ['vertexShader', '#include <begin_vertex>', ROD], ['fragmentShader', '#include <common>', '#include <common>\nvarying float vRise; varying vec3 vRod;'],
-    ['fragmentShader', '#include <color_fragment>', ROD_EDGE], ['fragmentShader', '#include <normal_fragment_maps>', ROD_ROUND], ['fragmentShader', '#include <emissivemap_fragment>', YELLOW_LIGHT]], { uPixel: pixel });
-  const body = new THREE.Mesh(built.mesh(), concrete), lines = new THREE.Mesh(stays(st, step), cable);
-  body.name = 'estaiada-tower'; body.castShadow = body.receiveShadow = true; lines.name = 'estaiada-stays'; lines.receiveShadow = true; lines.renderOrder = 1; // after the glass and the soft shadows of the cars on the ramp, which stand behind the near stays
-  lines.onBeforeRender = (renderer, scene, camera) => { pixel.value = 2 / (camera.projectionMatrix.elements[5] * renderer.getCurrentViewport(view).w); lines.material.uniformsNeedUpdate = true; }; // the size of a pixel one metre away, on the screen or in the river's mirror
+  const body = new THREE.Mesh(built.mesh(), concrete), lines = rodMesh('estaiada-stays', stays(st, step), YELLOW_LIGHT);
+  body.name = 'estaiada-tower'; body.castShadow = body.receiveShadow = true;
   group.name = 'estaiada-geometry'; group.position.set(x, 0, z); group.add(body, lines);
   group.userData.dispose = () => { for (const m of [body, lines]) { m.geometry.dispose(); m.material.dispose(); } };
   return group;
