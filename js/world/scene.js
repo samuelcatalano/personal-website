@@ -514,7 +514,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   if (new URLSearchParams(location.search).has('qa')) globalThis.__qaLandmarks = { se, masp, startupLandmarks };
   if (qa) globalThis.__qaView = (view) => { closeUp = view; wake(); }; // QA: move the fixed camera ({ p, t, fov } or null) and draw a frame; the flicker probe (tools/qa/flicker.py) steps it
   const wellington = details.getObjectByName('wellington-geometry');
-  if (wellington) upgradeWellington(wellington, () => disposed).then(wake);
+  if (wellington) upgradeWellington(wellington, () => disposed, landmarkEnv).then(wake);
   // Request startup landmarks first; all ambient/parked models still load at full quality.
   const ambient = createAmbient(scene, { curve, pts, stops, reducedMotion, tunnel: routeTunnel, dip: swapTunnel });
   units.push(ambient, createParked(scene, { curve, pts, stops, pilotCrossings }));
