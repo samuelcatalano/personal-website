@@ -109,6 +109,17 @@ New road surfaces share two materials from the existing texture pipeline, merge 
 
 Quality-first owner authorization replaces the905,592-byte single4,200/1,100-triangle tree with a19,683,804-byte original five-family GLB (311,328/176,654 total unique prototype triangles). Physical LOD1 remains at far range; the1,238,105-byte silhouette atlas is not fetched. Existing planting fixture retains10,157 grass clumps, now2,925,216 triangles; hero planting/realm has203,076 triangles/five draws/four existing maps. A shared512px turf map is added. No FPS/physical-VRAM/performance-GO claim; optimization is the next phase. [Exact costs, validation and limits](../audits/2026-11-14-botanical-vegetation.md).
 
+## Riverside Museum on desktop — 2026-12-31
+
+The museum was the most expensive object of Glasgow: its glass used physical transmission, and the renderer drew the opaque city twice. The new one is 822 triangles in 2 meshes with an opaque pane (earlier: 3,977 in 6 meshes, and a 185 KB download that desktop no longer makes). Whole frame at 1440×900, DPR 2, switched on and off on the same page:
+
+| Stop | Earlier: with / without | New: with / without |
+| --- | --- | --- |
+| 11 | 34.7 / 25.1 ms | 26.3 / 25.8 ms |
+| 12 | 33.2 / 24.1 ms | 25.2 / 25.0 ms |
+
+Pixels that jump back and forth when the camera moves a quarter of a pixel, at DPR 1: 0.11% of the crop around the museum against 0.09%.
+
 ## Ponte Estaiada on desktop — 2026-12-31
 
 3,754 triangles in 2 meshes and 2 materials (earlier bridge: 4,228 in 4), no textures and no file to download. Switched on and off on the same page between stops 5 and 6, 1440×900 at DPR 2: 21.7 ms with it, 21.6 without; the earlier bridge 21.7 and 21.5. Pixels that jump back and forth in the crop around the bridge at DPR 1: 0.28% against 0.47% before when the camera moves a quarter of a pixel at a time (the edges are cleaner), but 7.8% against 4.7% when it moves a whole pixel (there are twice as many lines to move). The stays are blended strips; as cylinders the same fans gave 0.49% and 7.7%.

@@ -1,5 +1,12 @@
 # 3D city art direction
 
+## Riverside Museum (from the owner's photographs, 2026-12-31)
+
+- His request: nothing new around it, the museum itself refined by day and at night. Same place and lot.
+- Desktop: a pale frame with rounded corners that follows the folded roof, a deep gloss-black recess, dark glass, zinc on the roof and on the sides. The front is the one everybody knows, from the city side: gable, low gable, gable, spike, post, gable. The owner asked for it over the real river front, which is roughly its mirror image.
+- Light: the hall glows lime yellow, brighter towards the roof; exhibits are dark and muted, never coloured stickers. The frame has no lamp of its own and no strips. Glasgow's look is dusk, so the hall is lit by day too.
+- Phones keep the earlier museum. He approved the new one on 2026-12-31.
+
 ## Ponte Estaiada (from the owner's photographs, 2026-12-31)
 
 - His request: nothing new around it, the bridge itself refined by day and at night. Same place, height and carriageway.
