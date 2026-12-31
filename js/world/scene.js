@@ -91,8 +91,8 @@ import { createUrbanRoadMeshes, roadCoverageBoxes, roadGrassPlots, sampleRoadAnc
 if (fxOn('specaa')) installSpecularAA(); // before any program links: every PBR material widens roughness by its normal's pixel footprint
 const BUS_LANE = 1.75, SCROLL_SMOOTH = 0.18, ARC = 10;
 // ?native=1: desktop draws at the screen's own resolution. The cap of 1.5 stretches the picture by a third on a Retina screen. Off by default because
-// Glasgow pays for it (23.7 -> 30.4 ms a frame on an M3 Max, 2026-12-29); there the Riverside glass (transmission) draws the city twice, and without
-// that second pass native costs 20.3 ms. Above 8.3 million pixels (a full-screen 4K) it stops growing, but never goes under 1.5.
+// Glasgow paid for it (23.7 -> 30.4 ms a frame on an M3 Max, 2026-12-29), mostly because the glass of the Riverside Museum drew the city twice: 20.3 ms
+// without that pass. The glass is gone from desktop (riverside-museum.js, 2026-12-31) and native was not measured again. Above 8.3 million pixels (a full-screen 4K) it stops growing, but never goes under 1.5.
 const NATIVE = new URLSearchParams(location.search).get('native') === '1';
 const desktopRatio = (dpr) => Math.max(Math.min(dpr, 1.5), NATIVE ? Math.min(dpr, 2, Math.sqrt(3840 * 2160 / Math.max(1, innerWidth * innerHeight))) : 0);
 const LANDMARK_STARTUP_TIMEOUT = 5000; // ponytail: slower landmark GLBs use procedural geometry for this visit
@@ -506,7 +506,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     const options = { isDisposed: () => disposed || startupLandmarksCancelled, track: (m) => sky.track(m), env: landmarkEnv };
     for (const name of ['copan', 'riverside', 'university', 'wembley']) {
       const group = details.getObjectByName(name + '-geometry');
-      if (group) startupLandmarks.push(upgradeAuthoredLandmark(group, name, options).then((lod) => { if (lod) authoredLods.push(lod); wake(); }));
+      if (group?.userData.finish) group.userData.finish(options); // built in code on desktop: no model to wait for
+      else if (group) startupLandmarks.push(upgradeAuthoredLandmark(group, name, options).then((lod) => { if (lod) authoredLods.push(lod); wake(); }));
     }
     const eyeFrame = details.getObjectByName('eyeframe-geometry');
     if (eyeFrame) startupLandmarks.push(upgradeLondonEye(eye, eyeFrame, options).then((lod) => { if (lod) authoredLods.push(lod); wake(); }));
