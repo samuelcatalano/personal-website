@@ -1,5 +1,12 @@
 # 3D city art direction
 
+## Ponte Estaiada (from the owner's photographs, 2026-12-31)
+
+- His request: nothing new around it, the bridge itself refined by day and at night. Same place, height and carriageway.
+- Desktop: two legs that bend at the waist and never cross, a groove down the middle of each face, a ring at the bend, a gateway in each foot, bare concrete with level joints and rain streaks. Pale yellow stays, eighteen in each fan over the river.
+- Night: cool white on the outer faces, amber between the legs, yellow-green stays. No neon outline: no photograph has one.
+- Phones keep the earlier bridge. He approved the new one on 2026-12-31.
+
 ## Duke of Wellington (from the owner's photographs, 2026-12-30)
 
 - Desktop: the statue measured on his seven photographs. Four hooves on the plinth, head turned to the horse's left, one cone a fifth of the height, worn on his bare head. No stacked cones, stickers or gulls.

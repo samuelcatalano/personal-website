@@ -48,6 +48,7 @@ js/world/figure.js, figure-motion.js the closing character, and captured body la
 tools/landmarks/relief.py   carving tools shared by the Big Ben and the Tower Bridge: walls modelled in full, photographed square-on, worn by a light model
 tools/landmarks/wellington/ measure.py: real positions from ordinary photographs; clay.py: sculpting kit for organic shapes; both reusable for another monument
 js/world/bigben-dial.js  desktop clock faces of the Big Ben: drawing, size and place (the plain dial of landmarks.js stays for phones and the fallback)
+js/world/estaiada.js       Ponte Estaiada on desktop: tower, deck, stays, concrete and night light, all in code (phones keep createEstaiada in landmark-geometry.js); measures: tools/landmarks/estaiada
 js/world/stadium-facade.js Wembley on desktop: concourses behind the glass, lit plinth, ticker (text from content.js through world.setStadium)
 js/world/samuel.js         his body on desktop: materials, twist of the arms, sleeve, elbow and face shapes, the look; phones keep reference-npc.js
 js/world/{phone,houses}.js phone boxes and house geometry helpers

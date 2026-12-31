@@ -109,6 +109,10 @@ New road surfaces share two materials from the existing texture pipeline, merge 
 
 Quality-first owner authorization replaces the905,592-byte single4,200/1,100-triangle tree with a19,683,804-byte original five-family GLB (311,328/176,654 total unique prototype triangles). Physical LOD1 remains at far range; the1,238,105-byte silhouette atlas is not fetched. Existing planting fixture retains10,157 grass clumps, now2,925,216 triangles; hero planting/realm has203,076 triangles/five draws/four existing maps. A shared512px turf map is added. No FPS/physical-VRAM/performance-GO claim; optimization is the next phase. [Exact costs, validation and limits](../audits/2026-11-14-botanical-vegetation.md).
 
+## Ponte Estaiada on desktop — 2026-12-31
+
+3,754 triangles in 2 meshes and 2 materials (earlier bridge: 4,228 in 4), no textures and no file to download. Switched on and off on the same page between stops 5 and 6, 1440×900 at DPR 2: 21.7 ms with it, 21.6 without; the earlier bridge 21.7 and 21.5. Pixels that jump back and forth in the crop around the bridge at DPR 1: 0.28% against 0.47% before when the camera moves a quarter of a pixel at a time (the edges are cleaner), but 7.8% against 4.7% when it moves a whole pixel (there are twice as many lines to move). The stays are blended strips; as cylinders the same fans gave 0.49% and 7.7%.
+
 ## Duke of Wellington on desktop — 2026-12-30
 
 61,764 triangles in 3 meshes, no textures, 479 KB (the statue it replaces on desktop: 90,838 and 1,636 KB; phones keep that one). Positions at 14 bits, normals at 10, colours at 8, then Meshopt. Switched on and off on the same page at stop 12, 1440×900 at DPR 2, two runs each: 34.0 and 34.3 ms with it, 34.3 and 34.4 without; the earlier statue 32.8 and 33.5 with, 32.7 and 33.5 without. Both are below the noise of the timer. Pixels that blink under a slow camera step: 0.83% of the crop around the statue against 0.51%, measured before the last change of shine and of the head.
