@@ -15,6 +15,7 @@ import { glaze, skinMap } from './bus-hull.js';
 // Authored vehicle GLBs (tools/vehicles/*), loaded once and shared. Resolves null on failure so callers keep their procedural model.
 // Desktop buses are built in code from measured photographs (bus-skins.js); phones, a failed build and ?fx=-buses keep the GLBs below.
 const BUILT = REALISM && fxOn('buses') ? { bus: 'london', 'glasgow-bus': 'glasgow', 'sao-paulo': 'sao-paulo' } : {};
+const AIRLINER = REALISM && fxOn('plane'); // the same for the aircraft of the flyover (airliner.js); ?fx=-plane keeps a330.glb
 const URLS = { a330: 'a330.glb', bus: 'double-decker-bus.glb', 'glasgow-bus': 'double-decker-bus.glb', 'sao-paulo': 'sao-paulo-bus.glb', mini: 'mini-cooper-2011.glb', cab: 'london-cab.glb' };
 // Full-quality Meshopt preserves source vertex/image bytes and normals; ?glb=processed opts into the older simplified assets.
 const PROCESSED = { mini: 'processed/vehicles/mini-cooper-2011.lod0.glb' };
@@ -37,6 +38,7 @@ export function regionalFleetModel(catalog, region, slot) {
 export function loadVehicleAsset(type) {
   if (!cache.has(type)) cache.set(type, (async () => {
     if (BUILT[type]) try { return (await import('./bus-skins.js')).buildBusBody(BUILT[type]); } catch (e) { console.warn('Bus not built, using its GLB', e); }
+    if (type === 'a330' && AIRLINER) try { return await buildPlane(); } catch (e) { console.warn('Airliner not built, using its GLB', e); }
     const model = URLS[type] ? null : (await loadFleetCatalog()).find((m) => m.id === type);
     const raw = URLS[type] ? 'assets/vehicles/' + URLS[type] : model?.path, tries = [useProcessed && PROCESSED[type] ? 'assets/' + PROCESSED[type] : FULL[type] ? `assets/processed/vehicles/${FULL[type]}.full.glb` : null, raw].filter(Boolean);
     for (const path of tries) { // processed first, raw source as fallback
@@ -49,6 +51,10 @@ export function loadVehicleAsset(type) {
   })().catch(() => null));
   return cache.get(type);
 }
+const buildPlane = async () => {
+  const [{ buildAirliner }, { airlinerMaterial }] = await Promise.all([import('./airliner.js'), import('./airliner-livery.js')]);
+  return buildAirliner((sheets) => phys('airliner', () => airlinerMaterial(sheets, lampNight)));
+};
 // Swap a procedural vehicle's body for the GLB, keeping its behaviour children (nav lights, beams...) named in `keep`.
 export function adoptVisual(vehicle, visual, keep) {
   updateFadedVehicle(vehicle, () => {
@@ -467,6 +473,14 @@ function dress(src, key, v, hero, axles) {
     o.castShadow = CASTS.has(name) || name === 'FleetBody' || !!v.shadowMaterials?.includes(name); o.receiveShadow = true;
   });
   return { glb, wheels, joint };
+}
+// The flyover keeps the shadow and the lamps of vehicles.js; a built airliner moves the lamps to its own wingtips.
+export async function upgradePlane(plane, isDisposed = () => false) {
+  const visual = await loadVehicleAsset('a330');
+  if (!visual || isDisposed()) return;
+  adoptVisual(plane, visual, ['nav', 'strobe']);
+  for (const [lamp, geometry] of Object.entries(visual.userData.lights ?? {})) plane.userData[lamp].geometry = geometry;
+  prepareModel(visual, 'a330', true);
 }
 // Re-livery an upgraded bus in place (shared cached materials, no allocation): ambient buses wear the livery of the region they are driving in.
 export const reskinBus = (vehicle, variant) => updateFadedVehicle(vehicle, () => {

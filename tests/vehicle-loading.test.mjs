@@ -48,3 +48,10 @@ test('a desktop bus that cannot be built in code falls back to its GLB', async (
   for (const bus of ['bus', 'glasgow-bus', 'sao-paulo']) assert.equal(await loader.get(bus), loader.asset);
   assert.deepEqual(loader.calls.map(url => url.pathname.split('/').pop()), ['double-decker-bus.glb', 'double-decker-bus.glb', 'sao-paulo-bus.glb']);
 });
+test('the airliner falls back to the A330 on phones and when it cannot be built', async () => {
+  for (const desktop of [false, true]) { // as above: no module loader here, so the desktop build fails
+    const loader = load('', () => false, desktop);
+    assert.equal(await loader.get('a330'), loader.asset);
+    assert.deepEqual(loader.calls.map(url => url.pathname.split('/').pop()), ['a330.glb']);
+  }
+});

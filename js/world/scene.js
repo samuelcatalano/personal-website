@@ -73,7 +73,7 @@ import { createPerf } from './perf.js';
 import { createParticles } from './particles.js';
 import { createFireworks } from './fireworks.js';
 import { createRoadMarks } from './roadmarks.js';
-import { BUS_VARIANTS, loadVehicleAsset, adoptVisual, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv, setVehicleLampField, setVisualPreparer } from './vehicle-assets.js';
+import { BUS_VARIANTS, upgradePlane, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv, setVehicleLampField, setVisualPreparer } from './vehicle-assets.js';
 import { fadeProxies } from './fade.js';
 import { RIVER_RUN } from './underwater-profile.js';
 import { createUnderpass, HX as UNDERPASS_HALF, W as UNDERPASS_WIDTH, H as UNDERPASS_HEIGHT, deckHeight, ROAD_HW, END as UNDERPASS_END } from './underpass.js';
@@ -481,7 +481,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const boards = ['london', 'glasgow'].map((city) => { const [, num, text, fg, bg, look] = BUS_VARIANTS[city].dest; return heroBoard(num, text, fg, { ...boardOpts, ...(bg && { bg }), look }); });
   const fitBoard = (vehicle, board) => vehicle.traverse((o) => { if (o.isMesh && o.userData.role === 'BusDisplay') o.material = board; });
   upgradeBus(londonBus, 'london', { isDisposed: () => disposed }).then(() => { fitBoard(londonBus, boards[0]); refitBeams(londonBus); }); upgradeBus(glasgowBus, 'glasgow', { isDisposed: () => disposed }).then(() => { fitBoard(glasgowBus, boards[1]); refitBeams(glasgowBus); }); // authored shared London/Glasgow bus GLB
-  loadVehicleAsset('a330').then((glb) => { if (glb && !disposed) adoptVisual(plane, glb, ['nav', 'strobe']); }); // authored A330 (tools/vehicles/a330); procedural stays on failure
+  upgradePlane(plane, () => disposed).then(() => wake()); // the airliner in code or its GLB (tools/vehicles/a330); procedural stays on failure
   const wake = () => { if (landmarksReady && !disposed && !raf && !document.hidden) raf = requestAnimationFrame(frame); };
   canvas.addEventListener('webglcontextrestored', () => { // three.js uploads the scene again by itself; only the sky maps drawn on the GPU have to be redrawn
     landmarkEnv.restore();
