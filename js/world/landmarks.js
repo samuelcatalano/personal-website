@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LANDMARKS, stopIndex, RIVER_Z, towerX, glasgowSites, routeCurve, LONDON_EYE_X_OFFSET } from './layout.js';
 import { PALETTE as P } from './palette.js';
 import { createWembley, createBigBen, createMasp, createSe, createEstaiada, estaiadaDeck, estaiadaRoute, createTowerBridge, createLondonEye, createCopan, createRiverside, createUniversity, createChambers, createWellington } from './landmark-geometry.js';
+import { createEstaiadaHD } from './estaiada.js';
 import { buildSaoPaulo } from './saopaulo.js';
 import { createHeroBackground } from './hero-background.js';
 import { createCityRollout } from './city-rollout.js';
@@ -11,6 +12,8 @@ import { buildUniversity } from './university.js';
 import { flag } from './flags.js';
 import { capStripGlow, finishLondonEye } from './landmark-materials.js';
 import { visitWeather } from './weather.js';
+import { REALISM } from './textures.js';
+import { fxOn } from './fx.js';
 const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
 const PI = Math.PI, at = (stops, pts, key) => pts[stopIndex(stops, LANDMARKS[key])];
 function clockFaces(x, z) {
@@ -64,7 +67,7 @@ export function buildLandmarks(add, stops, pts, onTree) {
   buildUniversity((x, y, z, w, h, d, c) => add(x, y + uni.lift, z, w, h, d, c), uni, site => details.add(createUniversity(site.x, site.z, uni.lift)));
   flag(add, uni.x, 34.7 + uni.lift, uni.z + 3, 'saltire', 1.1); // finial top
   const backgroundPlots = [];
-  buildSaoPaulo(add, stops, pts, plot => backgroundPlots.push(plot), true, site => details.add(createMasp(site.x, RIVER_Z - 18)), site => details.add(createSe(site.x, RIVER_Z - 18)), site => { const r = estaiadaRoute(site.x, routeCurve(THREE, pts), RIVER_Z); details.add(capStripGlow(createEstaiada(site.x, RIVER_Z, r)), estaiadaDeck(site.x, RIVER_Z, r)); }, site => details.add(createCopan(site)));
+  buildSaoPaulo(add, stops, pts, plot => backgroundPlots.push(plot), true, site => details.add(createMasp(site.x, RIVER_Z - 18)), site => details.add(createSe(site.x, RIVER_Z - 18)), site => { const r = estaiadaRoute(site.x, routeCurve(THREE, pts), RIVER_Z); details.add(REALISM && fxOn('estaiada') ? createEstaiadaHD(site.x, RIVER_Z, r) : capStripGlow(createEstaiada(site.x, RIVER_Z, r)), estaiadaDeck(site.x, RIVER_Z, r)); }, site => details.add(createCopan(site)));
   const control = backgroundPlots.filter(p => p.id.startsWith('paulista-hero-'));
   if (control.length) details.add(createHeroBackground(control));
   const generic = backgroundPlots.filter(p => !p.id.startsWith('paulista-hero-'));

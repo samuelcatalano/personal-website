@@ -122,10 +122,10 @@ function buildRoad(add, stops, pts, curve) {
     for (let x = x0 + 7, k = 0; x < rEnd; x += 18, k++) {
       const z = edge + side * 3.1;
       if (FULL_CROWNS && fxOn('quay') && add.plant) { // a low stone planter: clipped hedge, then a looser shrub at alternate ends (?fx=-quay restores the two boxes)
-        const end = k % 2 ? -1 : 1, tint = [P.white, P.offWhite, P.gravel][k % 3];
-        add(x, 0.14, z, 2.7, 0.36, 0.86, P.stone); add(x, 0.5, z, 2.54, 0.03, 0.7, P.dirt);
-        for (const dx of [-0.42, 0.36]) add.plant('hedge', x - end * 0.36 + dx, 0.52, z, 0.92, 0.52, 0.66, tint, dx * 0.2);
-        add.plant('shrub', x + end * 0.92, 0.52, z, 0.72, 0.74, 0.7, tint, k * 1.7);
+        const end = k % 2 ? -1 : 1, tint = [P.white, P.offWhite, P.gravel][k % 3], px = k ? x : x - 1.9; // the first one makes room for a foot of the Ponte Estaiada
+        add(px, 0.14, z, 2.7, 0.36, 0.86, P.stone); add(px, 0.5, z, 2.54, 0.03, 0.7, P.dirt);
+        for (const dx of [-0.42, 0.36]) add.plant('hedge', px - end * 0.36 + dx, 0.52, z, 0.92, 0.52, 0.66, tint, dx * 0.2);
+        add.plant('shrub', px + end * 0.92, 0.52, z, 0.72, 0.74, 0.7, tint, k * 1.7);
         continue;
       }
       add(x, 0.02, edge + side * 3.1, 1.2, 0.42, 0.7, PATCH);

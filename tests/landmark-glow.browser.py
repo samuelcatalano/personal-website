@@ -1,4 +1,4 @@
-# Night glow and Eye finish for the Estaiada, Riverside and London Eye landmarks.
+# Night glow and Eye finish for the Riverside and London Eye landmarks (the light of the Ponte Estaiada: tests/estaiada.browser.py).
 # Run from a fresh tab on the local preview: (echo "t=new_tab('http://localhost:8000/')"; echo "activate_tab(t if isinstance(t,str) else t.get('targetId',t))"; cat tests/landmark-glow.browser.py) | browser-harness
 # Runs in the tab the runner prepared (already loaded): no reload here.
 result = js(r'''(async () => {
@@ -14,7 +14,7 @@ result = js(r'''(async () => {
   const lum = (c) => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; // BT.601 weights of the bloom high-pass
   const BLOOM = 0.95, metrics = {};
   // Night strips: emissive = glowColor * glowK * vertex brightness (sky.js). Peak luminance must stay under the bloom threshold.
-  for (const name of ['estaiada', 'riverside']) {
+  for (const name of ['riverside']) {
     const g = parts.details.getObjectByName(name + '-geometry');
     check(g, 'Missing ' + name + ' geometry');
     const strips = []; g.traverse((o) => { if (o.isMesh && o.name.endsWith('-lightsCool')) strips.push(o); });
