@@ -1,5 +1,5 @@
-# Night glow and finish of the London Eye (the light of the Ponte Estaiada and of the Riverside Museum: tests/estaiada.browser.py, tests/riverside.browser.py).
-# Run from a fresh tab on the local preview: (echo "t=new_tab('http://localhost:8000/')"; echo "activate_tab(t if isinstance(t,str) else t.get('targetId',t))"; cat tests/landmark-glow.browser.py) | browser-harness
+# Night glow and finish of the London Eye of phones (?fx=-eye on desktop; the desktop one: tests/london-eye.browser.py. Ponte Estaiada and Riverside Museum: tests/estaiada.browser.py, tests/riverside.browser.py).
+# Run from a fresh tab on the local preview: (echo "t=new_tab('http://localhost:8000/?fx=-eye')"; echo "activate_tab(t if isinstance(t,str) else t.get('targetId',t))"; cat tests/landmark-glow.browser.py) | browser-harness
 # Runs in the tab the runner prepared (already loaded): no reload here.
 result = js(r'''(async () => {
   const T = await import('three');

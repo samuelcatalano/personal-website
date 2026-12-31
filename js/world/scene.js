@@ -437,7 +437,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     circles: [...treePlacements.map(({x,z}) => ({x,z,r:.25})), ...streetProps,
       ...lampClearance.map(([x,z]) => ({x,z,r:.35})), ...kioskClearance.map(([x,z]) => ({x,z,r:.85})),
       ...furnitureClearance.map(({xz:[x,z]}) => ({x,z,r:.6}))],
-    solids: (heroRealm?.userData.obstacles ?? []).map(({rect:r}) => ({x0:r.x0+heroRealm.position.x,x1:r.x1+heroRealm.position.x,z0:r.z0,z1:r.z1})),
+    solids: [...(heroRealm?.userData.obstacles ?? []).map(({rect:r}) => ({x0:r.x0+heroRealm.position.x,x1:r.x1+heroRealm.position.x,z0:r.z0,z1:r.z1})), ...details.children.flatMap((o) => o.userData.solids ?? [])],
     walkable: [...pavement, ...(heroRealm ? [{x:heroRealm.position.x,z:0,y:0,h:.1,w:20,d:48}] : [])],
     fallback: pedestrianCorridors,
     lawns: list.filter(b => [P.grass,P.patch,P.hill,P.dirt].includes(b.color)),
@@ -512,7 +512,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
       else if (group) startupLandmarks.push(upgradeAuthoredLandmark(group, name, options).then((lod) => { if (lod) authoredLods.push(lod); wake(); }));
     }
     const eyeFrame = details.getObjectByName('eyeframe-geometry');
-    if (eyeFrame) startupLandmarks.push(upgradeLondonEye(eye, eyeFrame, options).then((lod) => { if (lod) authoredLods.push(lod); wake(); }));
+    if (eyeFrame?.userData.finish) eyeFrame.userData.finish(options);
+    else if (eyeFrame) startupLandmarks.push(upgradeLondonEye(eye, eyeFrame, options).then((lod) => { if (lod) authoredLods.push(lod); wake(); }));
   }
   if (new URLSearchParams(location.search).has('qa')) globalThis.__qaLandmarks = { se, masp, startupLandmarks };
   if (qa) globalThis.__qaView = (view) => { closeUp = view; wake(); }; // QA: move the fixed camera ({ p, t, fov } or null) and draw a frame; the flicker probe (tools/qa/flicker.py) steps it
@@ -831,7 +832,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
     const architecturePending = architecture.userData.update?.(camera); perf?.mark(architecturePending ? 'arch:build' : 'arch:idle');
     const paulistaPending = paulista?.userData.update(camera); perf?.mark(paulistaPending ? 'paulista:build' : 'paulista:idle');
     streaming = !!(architecturePending || paulistaPending);
-    eye.rotation.z = clock * 0.1; motion.uT.value = clock;
+    eye.rotation.z = clock * 0.1; eye.userData.level?.(); motion.uT.value = clock;
     updatePlane(t);
     const f = { camera, time: clock, dt, progress: p, t, active: nearestStop(p, n, marks), bus: busPos };
     people.advance(dt, camera.position, { x: busPos.x, z: busPos.z, speed: heroSpeed });

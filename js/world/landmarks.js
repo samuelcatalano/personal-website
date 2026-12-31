@@ -4,6 +4,7 @@ import { PALETTE as P } from './palette.js';
 import { createWembley, createBigBen, createMasp, createSe, createEstaiada, estaiadaDeck, estaiadaRoute, createTowerBridge, createLondonEye, createCopan, createRiverside, createUniversity, createChambers, createWellington } from './landmark-geometry.js';
 import { createEstaiadaHD } from './estaiada.js';
 import { createRiversideHD } from './riverside-museum.js';
+import { createLondonEyeHD } from './london-eye.js';
 import { buildSaoPaulo } from './saopaulo.js';
 import { createHeroBackground } from './hero-background.js';
 import { createCityRollout } from './city-rollout.js';
@@ -59,7 +60,8 @@ export function buildLandmarks(add, stops, pts, onTree) {
   details.add(createBigBen(ben.x, RIVER_Z - 16), clockFaces(ben.x + 35.15, RIVER_Z - 14.5)); // faces follow the swapped tower
   details.add(towerBridge(add, { x: towerX(stops, pts) }));
   const eyeX = at(stops, pts, 'eye').x + LONDON_EYE_X_OFFSET;
-  const { wheel, frame } = createLondonEye(eyeX, RIVER_Z + 13); finishLondonEye(wheel, { rain: visitWeather.lon.rain }); details.add(frame);
+  const { wheel, frame, stays } = REALISM && fxOn('eye') ? createLondonEyeHD(eyeX, RIVER_Z + 13, visitWeather.lon) : createLondonEye(eyeX, RIVER_Z + 13);
+  details.add(frame); if (stays) details.add(stays); else finishLondonEye(wheel, { rain: visitWeather.lon.rain });
   details.add(createWembley(at(stops, pts, 'wembley').x, RIVER_Z - 26));
   buildGlasgow(add, at(stops, pts, 'glasgow'), onTree, site => details.add(createChambers(site.x, site.z)), site => details.add(createWellington(site.x, site.z)));
   const { museum, uni } = glasgowSites(stops, pts), hill = (dx, w, d, y, h, c) => add(uni.x + dx, y, uni.z, w, h, d, c);
