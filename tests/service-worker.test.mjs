@@ -15,7 +15,7 @@ function dispatch({ path, hit, fetch, put, open, match, mode = 'cors', setTimeou
   const listeners = {};
   const cache = { match: match ?? (async () => hit), put };
   const self = { location: { origin: 'https://example.com' }, addEventListener: (name, fn) => { listeners[name] = fn; } };
-  runInNewContext(source, { self, caches: { open: open ?? (async () => cache) }, fetch, URL, setTimeout, clearTimeout });
+  runInNewContext(source, { self, caches: { open: open ?? (async () => cache) }, fetch, URL, Headers, Response, setTimeout, clearTimeout });
   const lifetime = [];
   let result;
   listeners.fetch({
@@ -126,4 +126,21 @@ test('cache open and read failures preserve successful network responses', async
     assert.equal(await event.result, fresh);
     await Promise.all(event.lifetime);
   }
+});
+
+test('a server without Cache-Control gets one, so a reload does not reuse edited modules from memory', async () => {
+  const serve = async (headers) => {
+    const file = new Response('export {}', { headers: { 'Content-Type': 'text/javascript', 'Last-Modified': 'Mon, 28 Dec 2026 09:00:00 GMT', ...headers } });
+    Object.defineProperty(file, 'type', { value: 'basic' });
+    let stored;
+    const event = dispatch({ path: 'js/world/scene.js', fetch: async () => file, put: async (_, res) => { stored = res; } });
+    return { file, stored: () => stored, result: await event.result };
+  };
+  const local = await serve({}); // python3 -m http.server
+  assert.equal(local.result.headers.get('Cache-Control'), 'no-cache');
+  assert.equal(local.result.headers.get('Content-Type'), 'text/javascript');
+  assert.equal(local.stored().headers.get('Cache-Control'), 'no-cache');
+  assert.equal(await local.result.text(), 'export {}');
+  const pages = await serve({ 'Cache-Control': 'max-age=600' }); // GitHub Pages: the answer itself, which keeps the browser's compiled copy
+  assert.equal(pages.result, pages.file);
 });

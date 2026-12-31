@@ -28,6 +28,15 @@ function staleWhileRevalidate(request, event) {
   event.waitUntil(fresh.then(() => {}));
   return hit.then((cached) => cached || fresh);
 }
+// A server that sends no Cache-Control (python3 -m http.server, the local preview) leaves the browser to guess how long a file stays fresh: a tenth of its
+// age. The tab then reuses its modules from memory on a reload, without asking this worker, and an edited file does not show for hours. Say it for them.
+// Real servers say it themselves and pass untouched: a rebuilt response loses the browser's compiled copy of the script.
+function recheck(res) {
+  if (res.type !== 'basic' || res.headers.has('Cache-Control')) return res;
+  const headers = new Headers(res.headers);
+  headers.set('Cache-Control', 'no-cache');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 async function networkFirst(request) {
   const cache = await caches.open(CACHE).catch(() => null);
   const network = fetch(request, { cache: 'no-cache' });
@@ -46,7 +55,7 @@ async function networkFirst(request) {
       }
       if (cached) return cached;
     }
-    const fresh = res || await network;
+    const fresh = recheck(res || await network);
     if (fresh.ok && cache) await cache.put(request, fresh.clone()).catch(() => {});
     return fresh;
   } finally {
