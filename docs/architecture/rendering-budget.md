@@ -1,5 +1,14 @@
 # Rendering budget
 
+## Airliner — 2026-12-31
+
+Desktop only, built in code; phones keep `a330.glb`. A/B switch: `?fx=-plane`.
+
+- **Geometry:** 28,656 triangles in one mesh, one material and one draw; the A330 had 14,608 in 12 draws.
+- **Video memory:** one sheet of 4096 x 1472 and a half-size mask, about 40 MB with mips. The A330 had no textures. Both are on the GPU before the aircraft is first seen, with its program linked.
+- **Download:** about 14 KB of modules, compressed, instead of 311 KB. It takes about 30 ms to build, once.
+- **Frame:** at the close pass (stop 6.45), 12.7 ms with it and 12.6 without, median of five alternating runs in one tab, headless, 1440x900 at ratio 1, clear day, M3 Max: within the noise. Not measured: rain, weaker machines, Safari, Firefox.
+
 ## Buses — 2026-12-31
 
 Desktop only, built in code; phones keep the GLBs. A/B switch: `?fx=-buses`.

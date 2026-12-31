@@ -1,4 +1,18 @@
-# A330 asset
+# Aircraft of the flyover
+
+## Desktop: British Airways A350-1000, in code (2026-12-31)
+
+`js/world/airliner.js` is the shape and `js/world/airliner-livery.js` the paint, both in metres of the real aircraft: `s` aft of the nose, `y` to the right, `h` over the axis of the fuselage. `?fx=-plane` shows the A330 below.
+
+How it was measured, on the photographs listed in `ASSET_SOURCES.md`:
+
+- **Side:** the Tokyo photograph is nearly a true elevation. Scaled by the length Airbus gives, 73.78 m, its body is 6.07 m high, close to the published width of 5.96 m. Outline, doors, windows, blue line, ribbon, fin and engine were read off a metre grid over it.
+- **Plan:** the photograph from below gives a camera (seven known points, 1.8 px of error). Each pair of left and right points then gives place, span and height: leading edge swept 34.7 degrees, trailing edge breaking at 10.8 m, engines at 10.5 m, tips 3 m above the end of the slats. The bend was taken a little lower than in that climb.
+- **Letters and ribbon:** from the close-up of the nose; the letters are our own drawing.
+
+The body is painted flat from each side, as in a side view, so a place read on a photograph is the place to draw. The scene keeps the length of 40 m, so the flight needed no change.
+
+## Phones and fallback: A330
 
 Original geometry, no third-party mesh or texture.
 

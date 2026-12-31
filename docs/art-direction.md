@@ -1,5 +1,14 @@
 # 3D city art direction
 
+## Airliner (from photographs, 2026-12-31)
+
+- His request: a better British Airways aircraft, looks only, with the A330 and the A350 as references. The flight stays as it was.
+- The A350-1000, the big Airbus twin that the airline flies: black mask round the cockpit, wings bent as in flight with tips that curl up, belly fairing, large blue engines with a polished lip. Gear up.
+- Paint: white over a straight midnight blue belly, ribbon round the front door, the name under the windows, the flag on the fin with its shaded folds and again on the wingtips, red tail cone.
+- Wings are satin and stay grey under the evening sun; only the body and the engines are polished.
+- Night: cabin windows lit, a few blinds down; the flag lit from the tailplane; the city lights the underside.
+- Desktop only; phones keep the A330. He approved it on 2026-12-31.
+
 ## Buses (from photographs, 2026-12-31)
 
 - His request: better buses in the three cities, ideas first. He chose to have all three rebuilt from photographs.
