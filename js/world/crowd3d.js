@@ -250,7 +250,7 @@ export async function createCrowd3d(scene, { people, pts, stops, lookTargets = [
       motion: { speed: speed[id], walk: walk[id], phase: phase[id], yaw: yaw[id], posture: now[id], wave: gesture[id] } })),
   };
   return {
-    update, pack,
+    update, pack, map,
     dispose() {
       if (globalThis.__npcDiagnostics?.crowd === crowd) delete globalThis.__npcDiagnostics;
       scene.remove(crowd.group, props.group, contact); crowd.dispose(); props.dispose(); contact.geometry.dispose(); contact.material.dispose(); contact.dispose();

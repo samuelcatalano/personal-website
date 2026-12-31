@@ -55,6 +55,7 @@ import { createPeople } from './people.js';
 import { createLeafLitter } from './leaf-litter.js';
 import { createNpc3d } from './npc3d.js';
 import { createCrowd3d } from './crowd3d.js';
+import { createStadiumCrowd } from './stadium-crowd.js';
 import { benchSeats, propSeats, sceneObstacles, stageScenes } from './crowd-scenes.js';
 import { buildFigure } from './figure.js';
 import { createLandmarkPicker } from './landmark-pick.js';
@@ -464,6 +465,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const crowd = lifelike ? await createCrowd3d(scene, { ...walkers, reducedMotion, viewHeight: () => renderer.domElement.height,
     dress: (material) => { if (lampField && fxOn('lamplight')) applyLampField(material, lampField.uniforms); } }).catch((error) => { console.warn('New pedestrians unavailable; keeping the earlier ones', error); return null; }) : null;
   const units = [crowd ?? await createNpc3d(scene, walkers)]; // finish startup NPCs before the bulk fleet can occupy the download queue
+  if (crowd && fxOn('stadium') && fxOn('concourse')) units.push(createStadiumCrowd({ renderer, stadium: details.getObjectByName('wembley-geometry'), pack: crowd.pack, map: crowd.map, reducedMotion })); // the same people behind Wembley's glass
   let disposed = false, raf = 0, landmarksReady = false, startupLandmarksCancelled = false;
   const wetReflectionHidden = [];
   initVehicleEnv(renderer);

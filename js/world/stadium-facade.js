@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { FACETS, FLOORS, RX, RZ } from './stadium-walk.js';
 // Wembley's wall on desktop. The model is three buckets of flat vertex colour; the last scene stands in front of it, so what was a band of
 // cyan panels gets what a stadium shows through its glass: lit concourses with stands, columns and people, doors at street level, stairs in the
 // corner towers and a ticker on the front board. Everything is drawn in the pane's own shader (one ray into a box, as building-room.js does for
 // the houses): no geometry, no extra draw. The build script's vertex colours tell the parts apart. ?fx=-stadium restores the plain wall.
-const RX = 20.54, RZ = 13.24, FACETS = 48; // the facade ellipse and its flat panes, tools/landmarks/wembley/build_wembley.py
 const lit = { value: 0 }, clock = { value: 0 }, board = { value: null }; // street and window lights 0..1; ticker position in texture widths; its texture
+export const folk = { on: { value: 0 }, view: { value: null }, picture: { value: null } }; // the people walking behind the glass (stadium-crowd.js): their picture, and the way into it from a point of the wall
 const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
 // "Final stop. Thanks for riding" -> what the board shows, one phrase at a time
@@ -38,7 +39,11 @@ const PARS = `${VARY} uniform float uStadium;
 float sh1(float n){ return fract(sin(n * 91.7 + 3.1) * 43758.5453); }
 float sBox(vec2 p, vec2 lo, vec2 hi, vec2 aa){ vec2 m = smoothstep(lo - aa, lo + aa, p) * (1.0 - smoothstep(hi - aa, hi + aa, p)); return m.x * m.y; }`;
 const GLASS = `${PARS}
-uniform float uTicker; uniform sampler2D tTicker;
+uniform float uTicker, uFolk; uniform sampler2D tTicker, tFolk; uniform mat4 uFolkView;
+vec4 people(){ // four taps over one pixel of the screen: the picture is twice as fine
+  vec4 p = uFolkView * vec4(vWall, 1.0); vec2 at = p.xy / p.w, a = dFdx(at) * 0.25, b = dFdy(at) * 0.25;
+  return 0.25 * (texture2D(tFolk, at + a + b) + texture2D(tFolk, at + a - b) + texture2D(tFolk, at - a + b) + texture2D(tFolk, at - a - b));
+}
 // What one ray meets behind a pane. seg: place along the wall in facets, w: width of a facet, s/q: the ray's drift along the wall and into it.
 vec3 concourse(float seg, float w, float up, float room, float s, float dy, float q, float floorId, vec2 aa){
   float deep = 2.3, back = deep / q, lid = ((dy > 0.0 ? room : 0.0) - up) / (abs(dy) < 1e-3 ? 1e-3 : dy), t = min(back, lid);
@@ -57,7 +62,8 @@ vec3 concourse(float seg, float w, float up, float room, float s, float dy, floa
     c = mix(vec3(0.40, 0.34, 0.27), vec3(1.9, 1.62, 1.22), row);
   } else c = vec3(0.34, 0.28, 0.22) * (1.15 - 0.6 * z);
   c *= 1.12 - 0.35 * z;
-  for (int i = 2; i >= 0; i--) { // people in three ranks, far to near, and a column on every facet edge
+  if (uFolk > 0.5) { vec4 them = people(); return c * (1.0 - them.a) + them.rgb * 2.0; } // columns included
+  for (int i = 2; i >= 0; i--) { // without them, still figures in three ranks, far to near, and a column on every facet edge
     float d = 0.22 + 0.62 * float(i), tt = d / q; if (tt > t) continue;
     float px = seg + s * tt / w, py = up + dy * tt, cx = px * 5.0 + float(i) * 0.37, id = floor(cx) + 61.0 * float(i) + 13.0 * floorId, k = sh1(id);
     if (i == 1) c = mix(c, vec3(0.52, 0.47, 0.41), smoothstep(0.05, 0.035, abs(fract(px + 0.5) - 0.5)) * step(0.0, py));
@@ -73,7 +79,7 @@ vec3 concourse(float seg, float w, float up, float room, float s, float dy, floa
 const wrap = (material, key, edit) => {
   material.userData.uNight = lit; // sky.js: how far the lights are on, a dusk look included
   material.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uStadium: lit, uTicker: clock, tTicker: board });
+    Object.assign(sh.uniforms, { uStadium: lit, uTicker: clock, tTicker: board, uFolk: folk.on, uFolkView: folk.view, tFolk: folk.picture });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VARY}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = transformed; vWallN = normal; vWallV = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - transformed;');
     edit(sh);
@@ -83,16 +89,16 @@ const wrap = (material, key, edit) => {
 };
 
 export function stadiumGlass(material) {
-  ticker();
+  ticker(); folk.view.value ??= new THREE.Matrix4();
   material.roughness = 0.12; material.metalness = 0;
-  return wrap(material, 'stadium-glass-1', (sh) => {
+  return wrap(material, 'stadium-glass-2', (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${GLASS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   // Which part this is, by the build script's colour: screen, lamp head, stair tower, street door, or the curtain wall.
   float isScreen = step(vColor.r, 0.03), isLamp = step(0.8, vColor.r), isTower = (1.0 - isScreen) * step(vColor.b, 0.12), isDoor = step(0.12, vColor.b) * step(vColor.b, 0.2) * step(vColor.g, 0.2);
   float isWall = (1.0 - isScreen) * (1.0 - isLamp) * (1.0 - isTower) * (1.0 - isDoor), front = step(0.35, 1.0 - abs(vWallN.y));
   float ang = atan(vWall.z / ${RZ.toFixed(2)}, vWall.x / ${RX.toFixed(2)}), wide = length(vec2(${RX.toFixed(2)} * sin(ang), ${RZ.toFixed(2)} * cos(ang))) * ${(Math.PI * 2 / FACETS).toFixed(5)};
-  float seg = ang * ${(FACETS / Math.PI / 2).toFixed(5)}, high = step(4.4, vWall.y), y0 = isDoor > 0.5 ? 0.05 : mix(2.60, 4.55, high), y1 = isDoor > 0.5 ? 2.5 : mix(4.20, 6.95, high);
+  float seg = ang * ${(FACETS / Math.PI / 2).toFixed(5)}, high = step(4.4, vWall.y), y0 = isDoor > 0.5 ? 0.05 : mix(${FLOORS[1].y.toFixed(2)}, ${FLOORS[2].y.toFixed(2)}, high), y1 = isDoor > 0.5 ? 2.5 : mix(4.20, 6.95, high);
   vec2 fw = max(fwidth(vec2(vWall.y, length(vWall.xz))), vec2(1e-4)); float px = max(fw.x, length(vec2(dFdx(vWall.x), dFdy(vWall.x))) * 0.7);
   // Steel frame: a fin at each pane edge (two panes a facet) and transoms; it takes the scene's light like any other steel.
   float cell = abs(fract(seg * 2.0) - 0.5), fin = smoothstep(0.036 + px, 0.036 - px, (0.5 - cell) * wide * 0.5);

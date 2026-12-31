@@ -97,15 +97,16 @@ outgoingLight += diffuseColor.rgb * mix(directLight.color, directionalLights[0].
   const group = new THREE.Group();
   group.name = 'crowd';
   const models = people.map((person) => {
-    const shared = {
+    const shared = person.buffers ??= { // the stadium's crowd (stadium-crowd.js) draws the same people
       position: new THREE.BufferAttribute(person.position, 4, true), normal: new THREE.BufferAttribute(person.normal, 4, true), uv: new THREE.BufferAttribute(person.uv, 2, true),
       aJoint: new THREE.BufferAttribute(person.joints, 4), aWeight: new THREE.BufferAttribute(person.weights, 4, true),
       aKind: new THREE.BufferAttribute(Uint8Array.from({ length: person.vertices }, (_, i) => person.position[4 * i + 3]), 1),
     };
-    return person.lods.map((index, level) => {
+    const indices = person.indices ??= person.lods.map((index) => new THREE.BufferAttribute(index, 1));
+    return indices.map((index, level) => {
       const geometry = new THREE.InstancedBufferGeometry();
       for (const name in shared) geometry.setAttribute(name, shared[name]);
-      geometry.setIndex(new THREE.BufferAttribute(index, 1));
+      geometry.setIndex(index);
       const rows = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute('aRow', rows);
       geometry.instanceCount = 0;
