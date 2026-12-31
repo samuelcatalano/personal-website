@@ -109,6 +109,14 @@ New road surfaces share two materials from the existing texture pipeline, merge 
 
 Quality-first owner authorization replaces the905,592-byte single4,200/1,100-triangle tree with a19,683,804-byte original five-family GLB (311,328/176,654 total unique prototype triangles). Physical LOD1 remains at far range; the1,238,105-byte silhouette atlas is not fetched. Existing planting fixture retains10,157 grass clumps, now2,925,216 triangles; hero planting/realm has203,076 triangles/five draws/four existing maps. A shared512px turf map is added. No FPS/physical-VRAM/performance-GO claim; optimization is the next phase. [Exact costs, validation and limits](../audits/2026-11-14-botanical-vegetation.md).
 
+## People in Wembley's concourses — 2026-12-31
+
+336 people walk round the stadium; those the visitor can see are drawn, about 185 at the last stop. They are the street's bodies at the far detail level, from the buffers already on the graphics card: nothing new to download. They are drawn apart into a picture of 3456 x 810 at a 2160 x 1350 canvas (about 22 MB with its depth, calculated), only while the stadium is on the screen (stops 17.5 to 19).
+
+Free-running site, headless, uncapped, 1440x900 at ratio 1.5, M3 Max, on and off in alternate windows of 1.7 s on the same page: 10.9 against 10.6 ms a frame at stop 19, 11.7 against 11.6 at 18.6. That was with some 150 drawn, before the bends at both ends were filled. Start-up time and the worst frames as the stadium comes into view did not change (two runs each, with 264 people).
+
+A trap for the next measurement: reading a pixel back after every frame showed 2.7 ms at stop 19, a fixed step that no part of the work explained. The free-running count does not have it.
+
 ## Riverside Museum on desktop — 2026-12-31
 
 The museum was the most expensive object of Glasgow: its glass used physical transmission, and the renderer drew the opaque city twice. The new one is 822 triangles in 2 meshes with an opaque pane (earlier: 3,977 in 6 meshes, and a 185 KB download that desktop no longer makes). Whole frame at 1440×900, DPR 2, switched on and off on the same page:

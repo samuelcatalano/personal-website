@@ -50,6 +50,7 @@ tools/landmarks/wellington/ measure.py: real positions from ordinary photographs
 js/world/bigben-dial.js  desktop clock faces of the Big Ben: drawing, size and place (the plain dial of landmarks.js stays for phones and the fallback)
 js/world/riverside-museum.js Riverside Museum on desktop: frame, recess, zinc and the hall drawn behind opaque glass, all in code (phones keep createRiverside and riverside.lod0.glb)
 js/world/estaiada.js       Ponte Estaiada on desktop: tower, deck, stays, concrete and night light, all in code (phones keep createEstaiada in landmark-geometry.js); measures: tools/landmarks/estaiada
+js/world/stadium-crowd.js, stadium-walk.js the people in Wembley's concourses on desktop: the street's own people, drawn from the visitor's camera into a picture that the glass shows; -walk (who walks where) is pure data
 js/world/stadium-facade.js Wembley on desktop: concourses behind the glass, lit plinth, ticker (text from content.js through world.setStadium)
 js/world/samuel.js         his body on desktop: materials, twist of the arms, sleeve, elbow and face shapes, the look; phones keep reference-npc.js
 js/world/{phone,houses}.js phone boxes and house geometry helpers

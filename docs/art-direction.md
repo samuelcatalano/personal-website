@@ -1,5 +1,12 @@
 # 3D city art direction
 
+## People in Wembley (2026-12-31)
+
+- His request: people walking inside the stadium, like those in the streets, instead of still figures.
+- The street's own 36 people on captured walks, on both floors and past the street doors. Everybody walks, both ways, almost half of them with a friend. Some wear red, blue or white tops.
+- They pass behind the steel, the screens, the towers and a row of columns, with a soft shadow at their feet. Half as many columns as before, so the people read.
+- Desktop only. Approved by the owner on 2026-12-31.
+
 ## Riverside Museum (from the owner's photographs, 2026-12-31)
 
 - His request: nothing new around it, the museum itself refined by day and at night. Same place and lot.
