@@ -3074,6 +3074,10 @@ const WALLS = /* @__PURE__ */ new Set([
 	SURFACE.stone
 ]);
 const EMBED = .04;
+const LONG = .6;
+const SHORT = .3;
+const EVEN = .45;
+const QUOIN_OUT = .046;
 const CORNICE_STONE = [
 	1.22,
 	1.19,
@@ -3224,19 +3228,20 @@ function articulateFacades({ geometries, plot, kind, recipe = {}, level = 0, exp
 	}
 	if (level) return details;
 	if (kind === "townhouse" || kind === "midrise" && !recipe.brise || kind === "shop") {
-		const course = .34;
+		const course = .34, pier = kind === "midrise" && !legacy && recipe.emphasis !== "horizontal";
 		for (const f of live) for (const end of [0, 1]) {
-			const out = proud(f, .05);
+			const out = proud(f, QUOIN_OUT);
 			if (!corner(f, end) || out < .01) continue;
 			const wraps = f.dir === "front" || f.dir === "back", edge = end ? f.hi : f.lo, inward = end ? -1 : 1;
-			const wrap = wraps ? Math.max(0, proud(faces[SIDES[f.dir][end]], .05)) : 0;
+			const wrap = wraps ? Math.max(0, proud(faces[SIDES[f.dir][end]], QUOIN_OUT)) : 0;
 			const top = Math.min(f.y1, recipe.eaves ?? 1e400, kind === "midrise" && recipe.floors ? plot.height - 1.42 : kind === "shop" ? f.y1 - .6 : 1e400) - .02;
 			const bottom = kind === "midrise" && recipe.ground ? recipe.ground + .05 : kind === "shop" ? (recipe.ground ?? 3) + .2 : f.y0 + .32;
 			for (let k = 0, y = bottom; y + course <= top; k++, y += course) {
-				const long = quoinWidth(k, wraps);
-				const outer = wraps ? edge - inward * wrap : edge + inward * .042, inner = outer + inward * (long + (wraps ? wrap : 0));
-				const a = Math.min(outer, inner), b = Math.max(outer, inner);
-				if (!isClear(a, b, y, y + course, holes[f.dir] ?? [], .06, .04)) continue;
+				const width = pier ? EVEN : quoinWidth(k, wraps);
+				const outer = wraps ? edge - inward * wrap : edge + inward * .042, inner = outer + inward * (width + wrap);
+				const run = clearRuns(Math.min(outer, inner), Math.max(outer, inner), y, y + course, holes[f.dir] ?? [], .06, .04).find((r) => r.includes(outer));
+				if (!run || run[1] - run[0] < SHORT + wrap - 1e-6) continue;
+				const [a, b] = run;
 				if (piece(f, (a + b) / 2, y + course / 2, b - a, .315, out, SURFACE.stone, QUOIN_STONE, true)) details.quoins++;
 			}
 		}
@@ -3255,9 +3260,7 @@ function articulateFacades({ geometries, plot, kind, recipe = {}, level = 0, exp
 	}
 	return details;
 }
-function quoinWidth(k, wraps) {
-	return .45;
-}
+const quoinWidth = (k, wraps) => k % 2 === 0 === wraps ? LONG : SHORT;
 function towerArticulation(glass, half, piece, details) {
 	const groups = /* @__PURE__ */ new Map();
 	for (const q of quads(glass, () => true)) {

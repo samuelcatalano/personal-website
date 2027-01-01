@@ -2,7 +2,7 @@
 # Cornice/dentils, quoins, banded base and tower fins/floor plates: counted, inside the lot envelope,
 # never in front of glazing, never on shared walls, idempotent, and the far LOD keeps only the cheap set.
 result = js(r'''(async()=>{
- const {building}=await import('./js/world/city-rollout.js'),{finishArchitecture}=await import('./js/world/building-finish.js');
+ const {building,houseGeometries}=await import('./js/world/city-rollout.js'),{loadTownhouseKit}=await import('./js/world/building-slice.js'),{finishArchitecture}=await import('./js/world/building-finish.js');
  const check=(ok,msg)=>{if(!ok)throw Error(msg)};
  const make=(kind,p0,neighbors,level=0)=>{const p={...p0,id:p0.id??`art-${kind}-${p0.x}-${p0.z}`},g=building(p,kind,neighbors?.(p)??[p],level);return {p,g,geo:g.children.map(m=>m.geometry),d:g.children[1].geometry.userData.propertyDetails??{}};};
  // Every added triangle stays inside the lot and never sits in front of a glazed pane.
@@ -29,6 +29,41 @@ result = js(r'''(async()=>{
  check(mid.geo[1].attributes.position.count===before,'Repeated finish duplicates articulation');
  const house=make('townhouse',{kind:'terrace',width:7,depth:9,height:12,x:60,z:-40});
  check(house.d.quoins>4&&!house.d.cornice,`Detached townhouse needs quoins only ${JSON.stringify(house.d)}`);audit(house,'townhouse');
+ // Quoins bond at the corner: each course has one long and one short stone, and the long one changes face from course to course.
+ const stones=({geo,d})=>{ // the quoins are the boxes laid just before the rustication
+  const a=geo[1].attributes.position,end=a.count-36*d.rustication,list=[];
+  for(let i=end-36*d.quoins;i<end;i+=36){
+   const s={x0:1e9,x1:-1e9,y0:1e9,y1:-1e9,z0:1e9,z1:-1e9};
+   for(let j=i;j<i+36;j++)for(const [k,v] of [['x',a.getX(j)],['y',a.getY(j)],['z',a.getZ(j)]]){s[k+0]=Math.min(s[k+0],v);s[k+1]=Math.max(s[k+1],v);}
+   list.push({...s,side:s.x1-s.x0<s.z1-s.z0});
+  }
+  return list;
+ };
+ const bond=b=>{ // [corner, [[width on the front or back, width on the side], ...] from the bottom up]
+  const corners={};
+  for(const s of stones(b))((corners[`${s.x0+s.x1>0?'east':'west'} ${s.z0+s.z1>0?'front':'back'}`]??={})[s.y0.toFixed(2)]??=[0,0])[+s.side]=s.side?s.z1-s.z0:s.x1-s.x0;
+  return Object.entries(corners).map(([name,c])=>[name,Object.keys(c).sort((p,q)=>p-q).map(y=>c[y])]);
+ };
+ const houseBond=bond(house);check(houseBond.length===4,`Detached townhouse quoins ${houseBond.length} corners`);
+ for(const [name,courses] of houseBond)courses.forEach(([front,side],k)=>{
+  check(Math.max(front,side)>1.5*Math.min(front,side),`${name} corner, course ${k}: stones of ${front.toFixed(2)} and ${side.toFixed(2)} m do not read as long and short`);
+  check(!k||(front>side)!==(courses[k-1][0]>courses[k-1][1]),`${name} corner, course ${k}: the long stone stays on the same face`);
+ });
+ // A pier up the corner covers the bond, and long and short stones would read as loose blocks behind it: an even strip there.
+ const pier=make('midrise',{kind:'midrise',archetype:'banded-apartment',width:14,depth:12,height:22,x:60,z:-40}),widths=stones(pier).map(s=>s.side?s.z1-s.z0:s.x1-s.x0);
+ check(widths.length>8&&Math.max(...widths)-Math.min(...widths)<.06,`Stones beside a pier go from ${Math.min(...widths).toFixed(2)} to ${Math.max(...widths).toFixed(2)} m`);
+ // A window close to the corner cuts the long stone, it never leaves a hole in the corner.
+ const narrow=make('midrise',{kind:'midrise',archetype:'stone-tenement',width:12,depth:10,height:20,x:60,z:-40});audit(narrow,'midrise with windows near its corners');
+ for(const [name,courses] of bond(narrow))check(courses.every(c=>c[0]&&c[1]),`${name} corner: ${courses.filter(c=>!c[0]||!c[1]).length} of ${courses.length} courses miss a stone beside a window`);
+ // The string course of a kit house runs across the quoins. Level with their faces, the two flicker.
+ const lot={id:'spot-infill-f32-0-0',kind:'terrace',region:'london',x:812.35,z:38,width:8.7,depth:9,height:6.4},kitGeo=houseGeometries(lot,'townhouse',[lot],lot,0,await loadTownhouseKit());
+ const kitHouse={geo:kitGeo,d:kitGeo[1].userData.propertyDetails},kitStones=stones(kitHouse).filter(s=>!s.side),at=kitGeo[1].attributes.position,facing=kitGeo[1].attributes.normal;
+ check(kitStones.length>20,`Kit house has ${kitStones.length} stones on its front and back`);
+ for(let i=0;i<kitHouse.d.articulationStart;i+=3){
+  const dir=Math.round(facing.getZ(i)),xs=[0,1,2].map(j=>at.getX(i+j)),ys=[0,1,2].map(j=>at.getY(i+j)),zs=[0,1,2].map(j=>at.getZ(i+j));if(!dir)continue;
+  for(const s of kitStones){const face=dir>0?s.z1:s.z0;
+   check(!(zs.every(z=>Math.abs(z-face)<.003)&&Math.min(s.x1,Math.max(...xs))-Math.max(s.x0,Math.min(...xs))>.005&&Math.min(s.y1,Math.max(...ys))-Math.max(s.y0,Math.min(...ys))>.005),`A quoin at ${s.y0.toFixed(2)} m is level with the trim that crosses it`);}
+ }
  const row=[-7,0,7].map(dx=>({kind:'terrace',width:7,depth:9,height:12,x:60+dx,z:-40,id:`art-row-${dx}`}));
  const inner=make('townhouse',row[1],()=>row);
  check(!inner.d.quoins,`Mid-terrace house quoins a shared corner ${JSON.stringify(inner.d)}`);
@@ -37,7 +72,7 @@ result = js(r'''(async()=>{
  check(towerFar.d.fins===tower.d.fins&&towerFar.d.floorPlates===tower.d.floorPlates,'Tower skyline articulation must survive LOD1');
  check(!tower.d.quoins&&!tower.d.cornice,'Glass tower received masonry articulation');
  audit(tower,'tower');audit(towerFar,'tower far');
- for(const b of [mid,midFar,house,inner,tower,towerFar])b.geo.forEach(g=>{for(const at of Object.values(g.attributes))check(at.count===g.attributes.position.count,'Attribute count mismatch');g.dispose();});
+ for(const b of [mid,midFar,house,inner,tower,towerFar,pier,narrow,kitHouse])b.geo.forEach(g=>{for(const at of Object.values(g.attributes))check(at.count===g.attributes.position.count,'Attribute count mismatch');g.dispose();});
  return {pass:true,mid:mid.d,midFar:midFar.d,house:house.d,tower:tower.d};
 })()''')
 assert result and result.get('pass'),result

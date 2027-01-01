@@ -9,6 +9,8 @@ const SIDES = { front: ['west', 'east'], back: ['east', 'west'], east: ['front',
 const NORMALS = { front: [0, 1], back: [0, -1], east: [1, 0], west: [-1, 0] };
 const WALLS = new Set([S.plaster, S.brick, S.stone]);
 const EMBED = .04; // every piece starts this far inside its wall/glass plane
+const LONG = .6, SHORT = .3, EVEN = .45; // m: the two faces of a quoin stone, and its width where a pier hides the bond
+const QUOIN_OUT = .046; // m proud of the wall: the string course of the kit houses crosses the stones at .05, and level faces flicker
 const CORNICE_STONE = [1.22, 1.19, 1.12], QUOIN_STONE = [1.14, 1.11, 1.04], RUSTIC_STONE = [.9, .89, .86];
 const FIN_METAL = [.88, .96, 1.10], PLATE_STONE = [.96, .97, .98];
 
@@ -115,19 +117,21 @@ export function articulateFacades({ geometries, plot, kind, recipe = {}, level =
   // Quoins: alternating long/short stones up every exposed corner of masonry and rendered walls.
   const quoinKinds = kind === 'townhouse' || kind === 'midrise' && !recipe.brise || kind === 'shop';
   if (quoinKinds) {
-    const course = .34;
+    const course = .34, pier = kind === 'midrise' && !legacy && recipe.emphasis !== 'horizontal'; // midrise-slice.js runs a pier up these corners; the bond behind it would read as loose blocks
     for (const f of live) for (const end of [0, 1]) {
-      const out = proud(f, .05);
+      const out = proud(f, QUOIN_OUT);
       if (!corner(f, end) || out < .01) continue;
       const wraps = f.dir === 'front' || f.dir === 'back', edge = end ? f.hi : f.lo, inward = end ? -1 : 1;
-      const wrap = wraps ? Math.max(0, proud(faces[SIDES[f.dir][end]], .05)) : 0;
+      const wrap = wraps ? Math.max(0, proud(faces[SIDES[f.dir][end]], QUOIN_OUT)) : 0;
       const top = Math.min(f.y1, recipe.eaves ?? Infinity, kind === 'midrise' && recipe.floors ? plot.height - 1.42 : kind === 'shop' ? f.y1 - .6 : Infinity) - .02;
       const bottom = kind === 'midrise' && recipe.ground ? recipe.ground + .05 : kind === 'shop' ? (recipe.ground ?? 3) + .2 : f.y0 + .32;
       for (let k = 0, y = bottom; y + course <= top; k++, y += course) {
-        const long = quoinWidth(k, wraps);
-        const outer = wraps ? edge - inward * wrap : edge + inward * (EMBED + .002), inner = outer + inward * (long + (wraps ? wrap : 0));
-        const a = Math.min(outer, inner), b = Math.max(outer, inner);
-        if (!isClear(a, b, y, y + course, holes[f.dir] ?? [], .06, .04)) continue;
+        const width = pier ? EVEN : quoinWidth(k, wraps);
+        const outer = wraps ? edge - inward * wrap : edge + inward * (EMBED + .002), inner = outer + inward * (width + wrap);
+        // A window near the corner cuts the long stone; with no room for a short one the wall stays bare.
+        const run = clearRuns(Math.min(outer, inner), Math.max(outer, inner), y, y + course, holes[f.dir] ?? [], .06, .04).find(r => r.includes(outer));
+        if (!run || run[1] - run[0] < SHORT + wrap - 1e-6) continue;
+        const [a, b] = run;
         // A 2.5 cm bed joint replaces the bevel so stacked stones still read separately.
         if (piece(f, (a + b) / 2, y + course / 2, b - a, course - .025, out, S.stone, QUOIN_STONE, true)) details.quoins++;
       }
@@ -151,10 +155,7 @@ export function articulateFacades({ geometries, plot, kind, recipe = {}, level =
 }
 
 // Quoin rhythm: course k's stone width along a face; corners alternate so the long stone swaps sides each course.
-function quoinWidth(k, wraps) {
-  // TODO(human)
-  return .45;
-}
+const quoinWidth = (k, wraps) => (k % 2 === 0) === wraps ? LONG : SHORT;
 
 // Glass towers: aluminium fins on the mullion joints and stone floor plates in the spandrel band, per glazed plane.
 function towerArticulation(glass, half, piece, details) {
