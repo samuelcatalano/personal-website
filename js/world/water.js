@@ -184,7 +184,7 @@ function bankMaterial(night) {
 }
 const SUNSET = new THREE.Color(0xff9a50), SUN_GLINT = new THREE.Color(0xfff0c8), MOON_GLINT = new THREE.Color(0xc8d8ff);
 export function createWater({ x0, x1, z, width, reducedMotion = false, piers = [], boats = [], reflectRoots = [], bankPlots = [], cover }) {
-  const Y = 0.1;
+  const Y = 0.09; // 1 cm under the top of the quays (city.js), which lap 10 cm over it: level with them the two flickered all along the river
   const geo = new THREE.PlaneGeometry(x1 - x0, width).rotateX(-Math.PI / 2);
   const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: true });
   rt.texture.generateMipmaps = false;

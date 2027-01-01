@@ -112,7 +112,8 @@ function townhouseGeometry(plot,recipe,level=0,storage=null,modular=false) {
     for(const side of [-1,1])box(side*(w/2-.10),recipe.eaves/2,front+.045,.065,recipe.eaves-.16,.065,S.trim,1);
     box(0,recipe.eaves-.20,front+.06,w,.09,.10,S.trim,1);
   }
-  if(level===0&&recipe.bands!==false)for(const y of [recipe.ground,recipe.ground+recipe.upper])box(0,y,0,w+.14,.12,d+.14,S.stone,1);
+  // On a two-storey house the upper band lies at the eaves, where the kit's cornice stands .07 out as well: a centimetre behind it there.
+  if(level===0&&recipe.bands!==false)for(const y of [recipe.ground,recipe.ground+recipe.upper]){const out=recipe.eaves-y<.2?.12:.14;box(0,y,0,w+out,.12,d+out,S.stone,1);}
   if(!modular)box(0,recipe.eaves-.09,0,width-.04,.18,depth-.04,S.trim);
   const half=width/2-.02,rz=(recipe.bayWindows?d:depth)/2-.02,dy=recipe.ridge-recipe.eaves,slope=Math.hypot(half,dy);
   if(recipe.roof==='side'||recipe.roof==='hip'){ // ridge parallel to the street (rollout variety); 'hip' also slopes the two ends
@@ -146,7 +147,7 @@ function townhouseGeometry(plot,recipe,level=0,storage=null,modular=false) {
   }
   if(recipe.chimney){
     const top=height-.02,base=recipe.eaves+dy*.35;
-    box(-w*.31,(top+base)/2,-d*.18,.55,top-base,.55,S.brick);
+    box(-w*.31,(top+base)/2-.01,-d*.18,.55,top-base-.02,.55,S.brick); // under its cap
     box(-w*.31,top-.08,-d*.18,.68,.16,.68,S.stone,1);
   }
   if(recipe.gardenPair){

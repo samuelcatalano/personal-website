@@ -5,7 +5,7 @@
 assert page_info()['url'].startswith(('http://localhost:', 'http://127.0.0.1:')), 'Open the local preview first'
 assert js('innerWidth') >= 768, 'Under 768 px the site uses the phone buses: widen the window'
 result = js(r'''(async () => {
-  const T = await import('three'), va = await import('./js/world/vehicle-assets.js'), { buildBus } = await import('./js/world/bus.js'), { fadeVehicle } = await import('./js/world/fade.js');
+  const T = await import('three'), va = await import('./js/world/vehicle-assets.js'), { buildBus } = await import('./js/world/bus.js');
   const check = (ok, message) => { if (!ok) throw Error(message); };
   const W = 480, H = 280, renderer = new T.WebGLRenderer(), scene = new T.Scene(), sun = new T.DirectionalLight('#fff0d8', 5);
   renderer.setSize(W, H); scene.add(sun, new T.HemisphereLight('#cfe0ef', '#8a7f70', 1.5)); va.initVehicleEnv(renderer);
@@ -34,7 +34,7 @@ result = js(r'''(async () => {
   const london = shown(bus), wheels = bus.userData.wheels;
   va.reskinBus(bus, 'glasgow'); const glasgow = shown(bus);
   check(london && glasgow && london !== glasgow && bus.userData.wheels !== wheels && bus.userData.wheels.length === 2, 'entering Glasgow must swap body and wheels');
-  fadeVehicle(bus, 0.5); va.reskinBus(bus, 'london'); fadeVehicle(bus, 1); check(shown(bus) === london && bus.userData.wheels === wheels, 'and back, also in the middle of a fade');
+  va.reskinBus(bus, 'london'); check(shown(bus) === london && bus.userData.wheels === wheels, 'and back');
   await va.upgradeBus(bus, 'sao-paulo', { hero: false, asset: 'sao-paulo' }); check(bus.userData.wheels.length === 3 && bus.userData.joint?.bone, 'the regional bus must become the articulated Caio');
   const worn = () => { const m = []; bus.traverse((o) => { if (o.isMesh && o.userData.role) m.push(o.material.uuid); }); return m.join(); }, before = worn();
   for (const livery of ['london', 'glasgow', 'sao-paulo']) va.reskinBus(bus, livery); check(worn() === before, 'a livery change must leave a Caio as it is'); // ambient.js asks for it at the region borders

@@ -328,7 +328,7 @@ export function createCityBuildings(plots,{rollout=true,kits=true}={}) {
     city.userData.dispose = () => { if (disposed) return;disposed = true;dispose?.();for (const group of slices) { if(group.userData.dispose)group.userData.dispose();else for (const mesh of group.children) mesh.geometry.dispose(); } };
   }
   const rolloutGroup=city.getObjectByName('citywide-architecture');
-  if (rolloutGroup) { const update=city.userData.update;city.userData.update=camera=>{update?.(camera);return rolloutGroup.userData.update(camera);}; }
+  if (rolloutGroup) { const update=city.userData.update;city.userData.update=(camera,send)=>{update?.(camera);return rolloutGroup.userData.update(camera,send);}; }
   city.userData.buildingCount = buildingCount;
   city.userData.sliceCount = sliceCount;
   city.userData.benchmarkCount = benchmarkCount;

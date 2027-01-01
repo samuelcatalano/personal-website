@@ -2,6 +2,15 @@
 
 This file records dated implementation decisions and validation. Its historical freeze, rollout, and approval language does not impose current policy. The current user request sets active scope; no standing visual freeze or rollout approval gate applies.
 
+## Traffic and geometry streaming — 2026-12-31
+
+Two rules of the runtime, each with a browser test:
+
+- No vehicle appears, vanishes or changes its body in the frame. The change happens off screen or under one of the three covered passages returned by `regionPassages` (`layout.js`): the São Paulo to London tunnel and the arch at each end of Scotland. There is no fade. `tests/traffic-appearance.browser.py`.
+- On desktop, geometry reaches the GPU ahead of its first draw, about 2 MB a frame (`scene.js`), city blocks first. `city-rollout.js` builds and sends the block that will be seen first, then the nearest, and a block in view keeps its simple set until the detailed one is complete on the GPU. Distances and hysteresis below are unchanged. `tests/geometry-upload.browser.py`.
+
+[Changes, validation and limits](../handoffs/2026-12-31-bug-hunt.md).
+
 ## Everyday rain refinement — 2026-11-16
 
 Owner-authorized rain refinements reuse existing rain, wet-ground and river shaders. A shared deterministic gust coordinates drops and water; the main route supplies sampled kerbs for bounded nearest-four pooling. Shelter, clear/dry state, disposal and reduced motion remain. No map, camera, content, dependency or pass changes. [Implementation, validation and limits](../plans/2026-11-16-discreet-rain.md).

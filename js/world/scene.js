@@ -74,7 +74,6 @@ import { createParticles } from './particles.js';
 import { createFireworks } from './fireworks.js';
 import { createRoadMarks } from './roadmarks.js';
 import { BUS_VARIANTS, upgradePlane, upgradeBus, upgradeMini, rollWheels, initVehicleEnv, updateVehicleEnv, setVehicleSkyEnv, setVehicleLampField, setVisualPreparer } from './vehicle-assets.js';
-import { fadeProxies } from './fade.js';
 import { RIVER_RUN } from './underwater-profile.js';
 import { createUnderpass, HX as UNDERPASS_HALF, W as UNDERPASS_WIDTH, H as UNDERPASS_HEIGHT, deckHeight, ROAD_HW, END as UNDERPASS_END } from './underpass.js';
 import { createUnderpassTraffic } from './underpass-traffic.js';
@@ -638,8 +637,35 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   }
   // three.js reads a program's logs and uniforms on its first draw: synchronous GPU round trips that stall mid-drive. Pay them ahead of that draw.
   function warmPrograms() { for (const program of renderer.info.programs) if (program.isReady()) program.getUniforms(); } // still linking: asking would block until it ends
+  // The shadow pass draws with programs of its own, one per kind of caster, which compileAsync leaves out: draw the smallest caster of each new kind once,
+  // or the first of its kind to come into the light stalls the drive (Samuel's two, near the end, took 120 to 200 ms on a first visit).
+  const linkedCasters = new Set(), casterTarget = new THREE.WebGLRenderTarget(1, 1), casterScene = new THREE.Scene();
+  const single = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()), batch = new THREE.InstancedMesh(single.geometry, single.material, 1);
+  for (const blank of [single, batch]) blank.castShadow = !(blank.frustumCulled = false);
+  casterScene.matrixWorldAutoUpdate = false;
+  function linkShadows(root) {
+    const kinds = new Map(), size = (o) => (o.geometry.index ?? o.geometry.attributes.position).count * (o.isInstancedMesh ? o.count : 1);
+    root.traverse((o) => {
+      if (!o.isMesh || !o.castShadow || !size(o)) return;
+      const m = [].concat(o.material)[0], kind = [!!o.isInstancedMesh, !!o.instanceColor, !!o.isSkinnedMesh, o.geometry.morphAttributes.position?.length ?? 0, m.side, !!m.map, !!m.alphaMap, m.alphaTest > 0, o.customDepthMaterial?.uuid].join();
+      if (!linkedCasters.has(kind) && !(size(kinds.get(kind) ?? o) < size(o))) kinds.set(kind, o);
+    });
+    if (!kinds.size) return;
+    const drawn = [...kinds.values()], was = drawn.map((o) => [o.visible, o.frustumCulled]), target = renderer.getRenderTarget(), lit = [hemi, sun, sun.target];
+    Object.assign(casterScene, { fog: scene.fog, environment: scene.environment, environmentRotation: scene.environmentRotation }); // the same fog and sky, so the picture asks for no program of its own
+    drawn.forEach((o) => { o.visible = true; o.frustumCulled = false; });
+    try {
+      renderer.setRenderTarget(casterTarget);
+      // Read-only draw lists, as in static-shadows.js: the casters keep their parents. The lights go first and alone: a program is keyed by the light counts
+      // of the scene's previous render, which are zero on its first. three.js draws every caster with one shared material and looks for its program again only
+      // when it changes between a single mesh and a batch, not on a change of side or texture: a blank of the other sort goes before each.
+      for (const list of [lit, lit.concat(drawn.flatMap((o) => [o.isInstancedMesh ? single : batch, o]))]) { casterScene.children = list; renderer.render(casterScene, camera); }
+      for (const kind of kinds.keys()) linkedCasters.add(kind);
+    }
+    finally { renderer.setRenderTarget(target); drawn.forEach((o, i) => { [o.visible, o.frustumCulled] = was[i]; }); casterScene.children = []; }
+  }
   // Link and warm a root's programs ahead of its first draw. ponytail: desktop only, phones keep linking on first draw (mobile work is paused).
-  function prepareShaders(root) { return mobile ? Promise.resolve() : linkPrograms(root).then(warmPrograms); }
+  function prepareShaders(root) { return mobile ? Promise.resolve() : linkPrograms(root).then(warmPrograms).then(() => { if (!disposed) linkShadows(root); }); }
   // Send a hidden root's textures to the GPU now rather than on its first draw. Desktop only, as above.
   // Fleet copies share buffers and textures. Distinct destination blinds still upload.
   const uploadedGeometry = new WeakSet(), uploadedTexture = new WeakSet();
@@ -654,28 +680,52 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
       }
     });
   }
-  // Same for vertex buffers: one draw of each geometry into a 1x1 target with a plain material (three.js has no initGeometry). Desktop only.
+  // Same for vertex buffers: draws of nothing into a 1x1 target with a plain material (three.js has no initGeometry), UPLOAD_RATE bytes a frame. The browser passes them
+  // on through a 16 MB buffer that holds the last four frames: a city block (up to 28 MB) sent whole on its first draw fills it, and the page stands still until the
+  // GPU has caught up (30 to 90 ms). Measured: no wait while four frames in a row stay under 13 MB.
+  const UPLOAD_RATE = 2e6, uploads = []; // { geometry, parts: attributes still to send, done }
+  let uploadRoom = 0; // bytes left for this frame; a big attribute goes whole and uses up the next frames' share too
   const uploadScene = new THREE.Scene(), uploadTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   uploadScene.overrideMaterial = new THREE.MeshBasicMaterial();
-  function uploadGeometry(root) {
+  const uploadMesh = (geometry) => { const mesh = new THREE.Mesh(geometry, uploadScene.overrideMaterial); mesh.frustumCulled = false; return mesh; };
+  const carrier = uploadMesh(new THREE.BufferGeometry()); // carries a frame's share of the attributes
+  carrier.geometry.setAttribute('position', new THREE.Float32BufferAttribute(3, 3)); carrier.geometry.setDrawRange(0, 0);
+  const uploadJob = (geometry, done) => {
+    const job = { geometry, parts: Object.values(geometry.attributes), done };
+    geometry.addEventListener('dispose', () => { job.parts.length = 0; job.geometry = null; }); // dropped on the way (a jump along the route): nothing more of it goes
+    return job;
+  };
+  // A city block shows its detail only once all of it has gone, so it passes ahead of what is merely being prepared.
+  const sendGeometry = (geometries, done) => uploads.unshift(...geometries.map((geometry, k) => uploadJob(geometry, k === geometries.length - 1 ? done : undefined)));
+  function uploadGeometry(root) { // Desktop only.
     if (mobile) return;
     root.traverse(o => {
       if (!o.isMesh || !o.visible || uploadedGeometry.has(o.geometry)) return;
       uploadedGeometry.add(o.geometry);
-      const mesh = new THREE.Mesh(o.geometry, uploadScene.overrideMaterial);
-      mesh.frustumCulled = false;
-      uploadScene.add(mesh);
+      uploads.push(uploadJob(o.geometry));
     });
-    if (!uploadScene.children.length) return;
-    const target = renderer.getRenderTarget(); renderer.setRenderTarget(uploadTarget); renderer.render(uploadScene, camera); renderer.setRenderTarget(target);
-    uploadScene.clear();
   }
-  // A vehicle model arriving mid-drive: link its programs (and the fade copies ambient traffic swaps in), then send its textures and buffers,
-  // so neither happens on the frame it first comes into view.
-  function prepareVehicle(visual, { link, fade }) {
+  function stepUploads() {
+    uploadRoom = Math.min(uploadRoom, 0) + UPLOAD_RATE;
+    if (!uploads.length || uploadRoom <= 0) return;
+    const share = { position: carrier.geometry.attributes.position }, complete = [];
+    while (uploads.length && uploadRoom > 0) {
+      const part = uploads[0].parts.pop();
+      if (part) { share[`part${uploadRoom}`] = part; uploadRoom -= (part.data ?? part).array.byteLength; }
+      else complete.push(uploads.shift()); // its own draw sends the index and makes three.js the owner of the buffers: dispose() frees them, drawn or not
+    }
+    carrier.geometry.attributes = share;
+    const own = complete.flatMap(({ geometry }) => geometry ?? []), ranges = own.map((geometry) => geometry.drawRange), target = renderer.getRenderTarget();
+    for (const geometry of own) geometry.drawRange = carrier.geometry.drawRange;
+    uploadScene.children = [carrier, ...own.map(uploadMesh)];
+    renderer.setRenderTarget(uploadTarget); renderer.render(uploadScene, camera); renderer.setRenderTarget(target);
+    own.forEach((geometry, k) => { geometry.drawRange = ranges[k]; });
+    for (const { done } of complete) done?.();
+  }
+  // A vehicle model arriving mid-drive: link its programs, then send its textures and buffers, so neither happens on the frame it first comes into view.
+  function prepareVehicle(visual, { link }) {
     if (mobile) return;
-    const fades = fade ? new THREE.Group().add(...fadeProxies(visual.parent ?? visual)) : null;
-    Promise.all([link && linkPrograms(visual), fades && linkPrograms(fades)]).then(() => {
+    Promise.resolve(link && linkPrograms(visual)).then(() => {
       if (disposed) return;
       if (link) warmPrograms();
       uploadTextures(visual); uploadGeometry(visual);
@@ -829,8 +879,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
       }
     }
     bridgeCars.update(dt);
-    const architecturePending = architecture.userData.update?.(camera); perf?.mark(architecturePending ? 'arch:build' : 'arch:idle');
-    const paulistaPending = paulista?.userData.update(camera); perf?.mark(paulistaPending ? 'paulista:build' : 'paulista:idle');
+    const send = mobile ? undefined : sendGeometry, architecturePending = architecture.userData.update?.(camera, send); perf?.mark(architecturePending ? 'arch:build' : 'arch:idle');
+    const paulistaPending = paulista?.userData.update(camera, send); perf?.mark(paulistaPending ? 'paulista:build' : 'paulista:idle');
     streaming = !!(architecturePending || paulistaPending);
     eye.rotation.z = clock * 0.1; eye.userData.level?.(); motion.uT.value = clock;
     updatePlane(t);
@@ -891,7 +941,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
       // Only the full-city diagnostic mirror includes trees. Keep every instance for it.
       trees.userData.cull(fullMirror ? null : camera, renderer.shadowMap.enabled && sun.shadow.getFrustum());
     }
-    perf?.mark('u:matrix'); perf?.gpu('water');
+    stepUploads(); perf?.mark('u:matrix'); perf?.gpu('water');
     water.reflect(renderer, scene, camera, post.tier, sky.objects); perf?.mark('water'); perf?.gpu('wet');
     wetSurfaces.reflect(renderer, camera, post.tier, wetReflectionHidden); perf?.mark('wet');
     landmarkLight.apply(dt, reducedMotion);
@@ -930,7 +980,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   // The closing character paints its textures when it loads: on desktop that happens now, behind the intro, not mid-drive. Phones keep loading it near the end.
   whenSettled().then(() => {
     if (disposed) return;
-    if (!mobile) { figure.userData.preload(); wake(); }
+    if (!mobile) { figure.userData.preload(); for (const root of scene.children) if (root !== architecture) uploadGeometry(root); wake(); } // the city's blocks go as the view nears them
     return prepareShaders(scene);
   });
   return {

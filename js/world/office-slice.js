@@ -60,7 +60,7 @@ export function createOfficeSlice(plot,recipe=officeRecipe(plot)) {
     }
     for(let i=0;i<=bays;i++){
       const u=-span/2+i*bay;
-      panel(i===0?-span/2-.12:u-.16,i===bays?span/2+.12:u+.16,.3,top,.12,recipe.emphasis==='horizontal'?S.roof:S.trim);
+      panel(i===0?-span/2-.12:u-.16,i===bays?span/2+.12:u+.16,.3,top,.135,recipe.emphasis==='horizontal'?S.roof:S.trim); // 1.5 cm proud of the floor bands (.12): on their plane the two flickered at every crossing
     }
   }
   // Depth variant (recipe.depth): fins and slab edges stand proud of the wall plane, the panes sit deeper, soffits are dark shadow bands,
@@ -108,10 +108,10 @@ export function createOfficeSlice(plot,recipe=officeRecipe(plot)) {
   box(0,.15,0,w,.3,d,S.stone);
   box(0,recipe.lobbyHeight-.08,0,w+.12,.16,d+.12,S.stone);
   // An inset mechanical crown and capped parapet keep the office silhouette inside its lot.
-  const overhang=recipe.depth?.4:0;
+  const overhang=recipe.depth?.4:.32; // over the whole thickness of the facade (its transoms stand .16 out): flush with the core it left a slot round the roof with the city showing through
   box(0,top+.06,0,w+overhang,.12,d+overhang,S.roof);
-  for(const zz of [-d/2+.10,d/2-.10])box(0,top+.36,zz,w,.60,.20,S.stone);
-  for(const xx of [-w/2+.10,w/2-.10])box(xx,top+.36,0,.20,.60,d,S.stone);
+  for(const zz of [-d/2+.10,d/2-.10])box(0,top+.39,zz,w,.54,.20,S.stone);
+  for(const xx of [-w/2+.10,w/2-.10])box(xx,top+.39,0,.20,.54,d,S.stone);
   if(recipe.depth)box(0,top+.69,0,w+.4,.06,d+.4,S.trim,1); // parapet cap overhangs the wall plane
   if(recipe.rooftop!==false){
   const y=top+.12; // every variant stays under `height` (the plot envelope)

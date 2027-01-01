@@ -2,12 +2,10 @@ import * as THREE from 'three';
 import { createBoat, estaiadaRoute } from './landmark-geometry.js';
 import { buildVehicle } from './vehicles.js';
 import { upgradeBus, reskinBus, upgradeMini, upgradeCab, loadFleetCatalog, loadVehicleAsset, regionalFleetModel, upgradeFleet, rollWheels } from './vehicle-assets.js';
-import { RIVER_Z, LANDMARKS, ukStart, stopIndex, swapAt, swapTunnelFrame, secondaryBusAssetAt, scotRange, regions } from './layout.js';
+import { RIVER_Z, LANDMARKS, ukStart, stopIndex, swapAt, swapTunnelFrame, secondaryBusAssetAt, regionPassages, borderAt, underCover, regions } from './layout.js';
 import { stopMarks, fineMarks, routeT } from '../scroll.js';
 import { addBeams, refitBeams } from './beams.js';
-import { fadeVehicle, disposeFade } from './fade.js';
-import { PORTAL, straighten } from './route-tunnel.js';
-import { firstInBand } from './hero-yield.js';
+import { TUNNEL_BACK, straighten } from './route-tunnel.js';
 import { laneSide } from './lanes.js';
 import { loadGlb } from './glb-loader.js';
 let thamesBoat;
@@ -21,65 +19,26 @@ function boat(hull = '#6b4f3a', cabin = '#f4f4f4', sx = 1, style = 'cruiser') {
   m.scale.x = sx;
   return m;
 }
-// Traffic. `relative` vehicles keep a fixed offset from the player (same lane, glued to the scroll position); the rest drive the oncoming lane on their own:
+// Traffic. `relative` vehicles keep a fixed distance from the player (same lane, glued to the scroll position); the rest drive the oncoming lane on their own:
 // a base speed by type, eased down toward a zebra crossing (and back up) by integrating acceleration each frame, a minimum gap to the vehicle ahead, yaw eased toward the road tangent.
-const FADE = 0.6; // s: a vehicle that must appear/vanish inside the camera frustum fades; outside it toggles instantly (and always under reduced motion)
-const HIDE = 110; // m from the player beyond which an ambient vehicle may appear/vanish at a region border
-const BRIDGE_FAR = 80; // m: Estaiada cars only appear/vanish beyond this from the player
+// Nothing appears, vanishes or changes its body in the frame: a change waits until the vehicle is off screen or under one of the road's covered passages (regionPassages, layout.js).
+// ponytail: off screen is a frustum test, so a vehicle behind a building still counts as seen and only waits a little longer.
 const SPEED = { london: 10, glasgow: 10, caio: 10, cab: 13, mini: 13, car: 13.5 }; // m/s
-const SP_RANGE = 0.062, MIN_SPAWN = 110; // Sao Paulo cars loop inside [route start, swap + SP_RANGE] (curve t) instead of the whole route: respawn at the east end only when >= MIN_SPAWN m from the player
 const ACC = 3, DEC = 6, GAP = 3.5, ZEBRA_AT = 9, SLOW = 24; // m/s^2 up, m/s^2 down, bumper gap (m), zebra offset past a stop (roadmarks.js), slow-down radius (m)
+const TURN = 3, TURN_UP = 6, TURN_SPEED = 5; // a turn at the ramp: m of avenue from its lanes' corner, m up the ramp from its foot (late and deep: the rear clears the end of the parapet by 0.6 m), m/s through it
 const CARS = Array.from({ length: 16 }, (_, i) => [['#151a20', '#b9bec5', '#a31d2a', '#142b4a', '#173b2d', '#e8e6df', '#5d6b78', '#7b4a2a', '#1f5560', '#b78a2a', '#6d1f3a'][(i * 3) % 11], ['mini', 'sedan', 'suv', 'mini', 'sedan', 'van', 'sedan', 'hatch', 'suv', 'sedan', 'hatch', 'suv', 'sedan', 'hatch', 'suv', 'sedan'][i]]); // metallic black, silver, red, dark blue, dark green, white, slate, bronze, teal, mustard and wine
-const REGION_FADE = 0.25;
-function updateRegionalBus(v, target, dt, isDisposed, nearPlayer = false) {
-  if (!v.modelReady) return;
-  if (v.regionSwap?.phase === 'live') return;
-  if (v.regionSwap?.phase === 'out') v.regionSwap.asset = target;
-  if (!v.regionSwap && target !== v.modelAsset && target !== v.failedAsset) {
-    if (nearPlayer) {
-      const swap = { asset: target, phase: 'live', wheelRotation: v.mesh.userData.wheels?.[0]?.rotation.z };
-      v.regionSwap = swap;
-      const variant = target === 'sao-paulo' ? 'sao-paulo' : 'london';
-      const asset = target === 'sao-paulo' ? 'sao-paulo' : 'bus';
-      upgradeBus(v.mesh, variant, { hero: false, isDisposed, asset }).then(() => {
-        if (isDisposed() || v.regionSwap !== swap) return;
-        if (v.mesh.userData.visualAsset !== asset) v.failedAsset = target;
-        else {
-          v.modelAsset = target; v.mesh.userData.regionAsset = target; v.mesh.userData.regionTransitions = (v.mesh.userData.regionTransitions ?? 0) + 1; v.len = v.mesh.userData.length;
-          if (Number.isFinite(swap.wheelRotation)) v.mesh.userData.wheels.forEach((w) => { w.rotation.z = swap.wheelRotation; });
-          v.tail = refitBeams(v.mesh);
-        }
-        v.regionSwap = null;
-      }).catch(() => { if (v.regionSwap === swap) { v.failedAsset = target; v.regionSwap = null; } });
-      return;
-    }
-    v.regionSwap = { asset: target, phase: 'out', time: 0 };
-  }
-  const swap = v.regionSwap;
-  if (!swap) return;
-  swap.time += dt;
-  if (swap.phase === 'out') {
-    v.mesh.scale.setScalar(Math.max(0.001, 1 - swap.time / REGION_FADE));
-    if (swap.time < REGION_FADE) return;
-    swap.phase = 'loading';
-    swap.wheelRotation = v.mesh.userData.wheels?.[0]?.rotation.z;
-    const variant = swap.asset === 'sao-paulo' ? 'sao-paulo' : 'london';
-    const asset = swap.asset === 'sao-paulo' ? 'sao-paulo' : 'bus';
-    v.mesh.scale.setScalar(1); v.mesh.visible = false; fadeVehicle(v.mesh, 1);
-    upgradeBus(v.mesh, variant, { hero: false, isDisposed, asset }).then(() => {
-      if (isDisposed()) return;
-      if (v.mesh.userData.visualAsset !== asset) v.failedAsset = swap.asset;
-      else {
-        v.modelAsset = swap.asset; v.mesh.userData.regionAsset = swap.asset; v.mesh.userData.regionTransitions = (v.mesh.userData.regionTransitions ?? 0) + 1; v.len = v.mesh.userData.length;
-        if (Number.isFinite(swap.wheelRotation)) v.mesh.userData.wheels.forEach((w) => { w.rotation.z = swap.wheelRotation; });
-        v.tail = refitBeams(v.mesh);
-      }
-      v.mesh.scale.setScalar(0.001); swap.phase = 'in'; swap.time = 0;
-    });
-  } else if (swap.phase === 'in') {
-    v.mesh.scale.setScalar(Math.min(1, swap.time / REGION_FADE));
-    if (swap.time >= REGION_FADE) { v.mesh.scale.setScalar(1); v.regionSwap = null; }
-  }
+// The one bus that serves both countries changes its body at the border, out of sight like everything else there.
+function updateRegionalBus(v, target, isDisposed) {
+  if (!v.modelReady || v.changing || target === v.modelAsset || target === v.failedAsset) return;
+  v.changing = true;
+  const wheelRotation = v.mesh.userData.wheels?.[0]?.rotation.z, asset = target === 'sao-paulo' ? 'sao-paulo' : 'bus';
+  upgradeBus(v.mesh, target === 'sao-paulo' ? 'sao-paulo' : 'london', { hero: false, isDisposed, asset }).then(() => {
+    if (isDisposed()) return;
+    if (v.mesh.userData.visualAsset !== asset) { v.failedAsset = target; return; }
+    v.modelAsset = target; v.mesh.userData.regionAsset = target; v.mesh.userData.regionTransitions = (v.mesh.userData.regionTransitions ?? 0) + 1; v.len = v.mesh.userData.length;
+    if (Number.isFinite(wheelRotation)) v.mesh.userData.wheels.forEach((w) => { w.rotation.z = wheelRotation; });
+    v.tail = refitBeams(v.mesh);
+  }).catch(() => { v.failedAsset = target; }).finally(() => { v.changing = false; });
 }
 export function createAmbient(scene, { curve, pts, stops, reducedMotion = false, tunnel = null, dip = null }) {
   const knots = fineMarks(stopMarks(pts), curve), len = curve.getLength(), swapFrame = swapTunnelFrame(curve, stops);
@@ -92,12 +51,12 @@ export function createAmbient(scene, { curve, pts, stops, reducedMotion = false,
   const G = (i, offset, extra) => ({ mesh: car(CARS[i][1], CARS[i][0]), body: CARS[i][0], type: 'car', offset, ...extra });
   const traffic = [
     // London: 2 buses, 4 cabs, 3 Minis, 3 generic cars
-    D('london', -0.16, { lane: 1.75, relative: true }), D('london', 0.35, { regionBus: true, uk: undefined, scot: undefined }),
-    D('cab', 0.22, { lane: 1.75, relative: true }), D('cab', 0.25), D('cab', 0.55), D('cab', 0.75),
+    D('london', -91, { lane: 1.75, relative: true }), D('london', 0.35, { regionBus: true, uk: undefined, scot: undefined }),
+    D('cab', 125, { lane: 1.75, relative: true }), D('cab', 0.25), D('cab', 0.55), D('cab', 0.75),
     D('mini', 0.08), D('mini', 0.42), D('mini', 0.64),
     G(4, 0.5, { uk: true, scot: false }), G(8, 0.83, { uk: true, scot: false }), G(6, 0.95, { uk: true, scot: false }),
     // Glasgow (only inside the Scotland range): 2 buses, 2 generic cars
-    D('glasgow', -0.12, { lane: 1.75, relative: true, scot: true }), D('glasgow', 0.4, { scot: true }),
+    D('glasgow', -68, { lane: 1.75, relative: true, scot: true }), D('glasgow', 0.4, { scot: true }),
     G(1, 0.3, { uk: true, scot: true }), G(7, 0.6, { uk: true, scot: true }),
     // Sao Paulo: generic cars (the player there is the Mini); the articulated Caio buses are appended below
     G(1, 0.17, { uk: false }), G(2, 0.33, { uk: false }), G(5, 0.06, { uk: false }), G(9, 0.27, { uk: false }),
@@ -108,28 +67,33 @@ export function createAmbient(scene, { curve, pts, stops, reducedMotion = false,
     // London: 1 bus, 3 cabs, 2 Minis, 3 generic cars
     D('london', 0.71), D('cab', 0.47), D('cab', 0.88), D('cab', 0.12), D('mini', 0.6), D('mini', 0.79),
     G(11, 0.385, { uk: true, scot: false }), G(13, 0.675, { uk: true, scot: false }), G(15, 0.99, { uk: true, scot: false }),
-  ].map((v, i) => ({ lane: -1.75, livery: v.type === 'london' || v.type === 'glasgow' ? v.type : null, ...v, modelReady: !v.regionBus, base: SPEED[v.type] * (v.type === 'car' ? 0.9 + 0.2 * ((i * 7) % 5) / 4 : 0.94 + 0.12 * ((i * 7) % 5) / 4), p: v.offset, v: 0, brake: 0, yaw: null, x: 0, z: 0, active: false, fade: 0 }));
+  ].map((v, i) => ({ lane: -1.75, livery: v.type === 'london' || v.type === 'glasgow' ? v.type : null, ...v, modelReady: !v.regionBus, base: SPEED[v.type] * (v.type === 'car' ? 0.9 + 0.2 * ((i * 7) % 5) / 4 : 0.94 + 0.12 * ((i * 7) % 5) / 4), p: v.offset, v: 0, brake: 0, yaw: null, x: 0, z: 0, active: false }));
   traffic.forEach((v) => { v.v = v.base; v.len = v.mesh.userData.length; v.tail = null; if (v.regionBus) { v.mesh.name = 'regional-bus'; v.mesh.userData.regionBus = true; } addBeams(v.mesh, v.mesh.userData.front, v.mesh.userData.beamY); v.tail = v.mesh.children[v.mesh.children.length - 1]; scene.add(v.mesh); });
   // Ponte Estaiada, two cars each way: 'in' cars take the avenue's oncoming lane, turn onto the S-ramp and cross to the far-bank ground;
-  // 'out' cars come back over the river, down the ramp and away along the avenue. Spawns/despawns only happen BRIDGE_FAR m from the player.
-  const er = estaiadaRoute(pts[stopIndex(stops, LANDMARKS.estaiada)].x, curve, RIVER_Z), uIn = er.uj + 9 / len, uOut = er.uj - 9 / len;
+  // 'out' cars come back over the river, down the ramp and away along the avenue. Both turns are right turns: they never cross the hero's lane.
+  const er = estaiadaRoute(pts[stopIndex(stops, LANDMARKS.estaiada)].x, curve, RIVER_Z), J = er.stations.at(-1);
+  const mt = curve.getPointAt(er.uj + 1e-4).distanceTo(curve.getPointAt(er.uj)) / 1e-4; // metres per curve t at the junction
+  const uIn = er.uj + (1.75 + TURN) / mt, uOut = er.uj - (1.75 + TURN) / mt; // where the turns leave and join the avenue
   const laneAt = (u, o = new THREE.Vector3()) => { const p = curve.getPointAt(Math.min(1, Math.max(0, u))), t = curve.getTangentAt(Math.min(1, Math.max(0, u))), lane = -1.75 * laneSide((u - swapFrame.t) * swapFrame.speed); return o.set(p.x + lane * t.z, p.y + 0.07, p.z - lane * t.x); }; // same regional oncoming lane for bridge cars and traffic spacing
   const side = (q, o) => new THREE.Vector3(q.x - q.tz * o, q.y + 0.12, q.z + q.tx * o); // o m right of travel far -> near, on the asphalt
+  // The two lanes meet at a right angle, so an arc joins them. A curve drawn straight through that corner spun the car round within half a metre.
+  const ramp = er.trafficStations.filter((q) => Math.hypot(q.x - J.x, q.z - J.z) >= TURN_UP), foot = ramp.at(-1), down = new THREE.Vector3(foot.tx, 0, foot.tz), up = down.clone().negate();
+  const west = (u) => curve.getTangentAt(u).negate(), far = ramp.slice().reverse().map((q) => side(q, -(q.lane ?? 1.75))), near = ramp.map((q) => side(q, q.lane ?? 1.75));
+  const pull = (p, dir, m) => p.clone().addScaledVector(dir, m), inAt = laneAt(uIn), outAt = laneAt(uOut);
+  const turnIn = new THREE.CubicBezierCurve3(inAt, pull(inAt, west(uIn), 3.5), pull(far[0], up, -5), far[0]), turnOut = new THREE.CubicBezierCurve3(near.at(-1), pull(near.at(-1), down, 5), pull(outAt, west(uOut), -3.5), outAt);
   const paths = {
-    in: new THREE.CatmullRomCurve3([3, 2, 1].map((k) => laneAt(er.uj + k * 3 / len)).concat(er.trafficStations.slice().reverse().map((q) => side(q, -(q.lane??1.75))))),
-    out: new THREE.CatmullRomCurve3(er.trafficStations.map((q) => side(q, q.lane??1.75)).concat([1, 2, 3].map((k) => laneAt(er.uj - k * 3 / len)))),
+    in: new THREE.CatmullRomCurve3(turnIn.getSpacedPoints(10).concat(far.slice(1))),
+    out: new THREE.CatmullRomCurve3(near.slice(0, -1).concat(turnOut.getSpacedPoints(10))),
   };
+  paths.in.turn = turnIn.getLength(); paths.out.turn = turnOut.getLength();
   for (const c of Object.values(paths)) c.plen = c.getLength();
+  const easeIn = (d) => Math.sqrt(TURN_SPEED ** 2 + 5 * Math.max(0, d)); // the speed that still brakes gently to TURN_SPEED within d metres
   const atJ = (c, q) => { let best = 0; for (let k = 1; k <= 400; k++) if (c.getPointAt(k / 400).distanceTo(q) < c.getPointAt(best / 400).distanceTo(q)) best = k; return best / 400 * c.plen; };
-  const sIn = atJ(paths.in, side(er.stations.at(-1), -1.75)), sOut = atJ(paths.out, side(er.stations.at(-1), 1.75)); // path distance where each lane meets the kerb line
-  // The hero (scroll-driven, cannot brake) drives the lane at -1.75 m from the centre line (right-hand traffic); the ramp is on the +nb side, so the turns no longer cross it and the band below stays empty. Kept as a guard.
-  // ponytail: a car already inside the band when the hero arrives is not undone, and the hero zone is a fixed radius (HERO_CLEAR) round the junction, not the hero's real length; per-vehicle sweep tests if that is not enough.
-  const cj = curve.getPointAt(er.uj), tj = curve.getTangentAt(er.uj), HERO_CLEAR = 7, HERO_YIELD_M = 12, HERO_BAND = [-3.6, 0.1]; // m: hero within this of the junction blocks it; lateral band (hero lane +- half a car)
-  const heroLine = Object.fromEntries(Object.entries(paths).map(([k, c]) => [k, firstInBand(Array.from({ length: 401 }, (_, i) => { const q = c.getPointAt(i / 400); return (q.x - cj.x) * tj.z - (q.z - cj.z) * tj.x; }), ...HERO_BAND) * c.plen])); // path distance where each lane first enters the hero's band (-plen if never)
+  const sIn = atJ(paths.in, side(J, -1.75)), sOut = atJ(paths.out, side(J, 1.75)); // path distance where each lane meets the kerb line
   const bridge = [[3, 'in', 'road', 25], [7, 'in', 'path', 0.55], [2, 'out', 'path', 0.2], [9, 'out', 'path', 0.75]].map(([c, kind, phase, at], k) => {
     const mesh = car(CARS[c][1], CARS[c][0]); addBeams(mesh, mesh.userData.front, mesh.userData.beamY); mesh.rotation.order = 'YZX'; scene.add(mesh);
     const tail = mesh.children[mesh.children.length - 1], base = kind === 'in' ? 11.5 : 12.5;
-    return { mesh, kind, phase, p: 0, t0: uIn + at / len, s: at * paths[kind].plen, body: CARS[c][0], slot: 4 + k, tail, base, v: base, brake: 0, x: 0, z: 0, len: mesh.userData.length };
+    return { mesh, kind, phase, p: 0, t0: uIn + at / mt, s: at * paths[kind].plen, body: CARS[c][0], slot: 4 + k, tail, base, v: base, brake: 0, x: 0, z: 0, len: mesh.userData.length };
   });
   const shadowGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const shadowMaterial = new THREE.MeshBasicMaterial({ color: '#181a1b', transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
@@ -195,52 +159,59 @@ export function createAmbient(scene, { curve, pts, stops, reducedMotion = false,
   });
   const invP = (t) => { let a = 0, b = 1; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (routeT(m, pts.length, knots) < t) a = m; else b = m; } return (a + b) / 2; }; // route progress for a curve t
   bridge.forEach((b) => { if (b.phase === 'road') b.p = invP(b.t0); });
-  const rangeP = invP(swapAt(stops) + SP_RANGE); // route progress of the Sao Paulo loop's east end
-  traffic.forEach((v) => { if (v.uk === false) { v.range = [0, rangeP]; v.p *= rangeP / 0.43; } });
-  const rangeBus = invP(swapAt(stops) - 20 / len); // Caio buses never cross the border (unlike the cars, which may drive a little way into London): past the swap every bus is the double-decker
-  traffic.forEach((v) => { if (v.type === 'caio') { v.range = [0, rangeBus]; v.p = v.offset * rangeBus / 0.43; } });
+  // Sao Paulo loops on its own short stretch: cars come out of the tunnel to London and leave down the route-start tunnel. The Caios are longer than the cover,
+  // so they never cross the border and start just before it, off screen.
+  const passages = regionPassages(curve, stops), [toLondon] = passages, exits = [0, 1].map((past) => invP(borderAt(toLondon, past) - 0.3 / toLondon.speed)); // by the player's side of the tunnel
+  const rangeP = invP(swapAt(stops) + 0.062), rangeBus = invP(swapAt(stops) - 20 / len); // where the hand-set offsets above end; the cars laid out past the border drive in through the tunnel
+  traffic.forEach((v) => { if (v.uk === false) v.p *= (v.type === 'caio' ? rangeBus : rangeP) / 0.43; });
   const lanePos = (p, tn, lane) => ({ x: p.x + tn.z * lane, z: p.z - tn.x * lane }); // same side convention as the frame loop
   const tOf = (v) => routeT(v.p, pts.length, knots);
   const lat = (t, v) => v.lane * laneSide((t - swapFrame.t) * swapFrame.speed); // lateral offset: the lane's travel direction (sign of v.lane) is fixed, its side flips: right-hand in Sao Paulo, left-hand in the UK
   let lastRoute = null;
   const M0 = curve.getPointAt(1e-4).distanceTo(curve.getPointAt(0)) / 1e-4; // metres per curve t at the route start (tunnel cars' spacing order)
   traffic.forEach((v) => { v.mesh.rotation.order = 'YZX'; }); // yaw, then ramp pitch (route-start tunnel, SP -> London dip)
-  const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), ball = new THREE.Sphere(), SEEN_MARGIN = 4, tmp = new THREE.Vector3(), here = new THREE.Vector3(), nrm = new THREE.Vector3(), swap = swapAt(stops), [scotIn, scotOut] = scotRange(stops), wrap = (p) => ((p % 1) + 1) % 1;
+  const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), ball = new THREE.Sphere(), SEEN_MARGIN = 4, tmp = new THREE.Vector3(), nrm = new THREE.Vector3();
+  const turnTo = (v, yaw, dt) => { v.yaw = v.yaw == null || !dt ? yaw : v.yaw + (((yaw - v.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 8); return v.yaw; }; // ease around bends
+  // Room for `v` at x, z in the oncoming lane: `gap` m to every other vehicle there
+  const roomAt = (x, z, v, gap) => auto.concat(bridge).every((o) => o === v || !(o.active ?? !o.hold) || Math.hypot(o.x - x, o.z - z) >= (v.len + o.len) / 2 + gap);
   return {
     boatsReady,
     ready: Promise.all([ready, bridgeReady, boatsReady]),
-    dispose() { disposed = true; traffic.forEach((v) => disposeFade(v.mesh)); scene.remove(contacts); contacts.dispose(); shadowGeometry.dispose(); shadowMaterial.dispose(); },
-    update({ time, t: route, dt = 0, camera }) {
-      let seen = () => false; // ponytail: no camera (tests) = nothing is on screen
+    dispose() { disposed = true; scene.remove(contacts); contacts.dispose(); shadowGeometry.dispose(); shadowMaterial.dispose(); },
+    update({ time, t: route, progress, dt = 0, camera }) {
+      const here = curve.getPointAt(Math.min(1, Math.max(0, route)));
+      let seen = (x, z) => Math.hypot(x - here.x, z - here.z) < 110; // ponytail: no camera (tests) = everything near the player is on screen
       if (camera) { camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); seen = (x, z, len) => frustum.intersectsSphere(ball.set(tmp.set(x, 1.5, z), len / 2 + SEEN_MARGIN)); }
       const move = !reducedMotion && dt > 0;
+      const borders = [false, true].map((own) => passages.map((c) => borderAt(c, route, own))); // where the regions meet for this player, by lane: always out of sight
+      const exit = exits[+(route >= toLondon.t)];
       if (move) {
-        const road = bridge.filter((b) => b.phase === 'road'); // bridge cars on the avenue share the oncoming lane: same speed profile and spacing
+        const road = bridge.filter((b) => b.phase === 'road' && !b.hold); // bridge cars on the avenue share the oncoming lane: same speed profile and spacing
         for (const v of auto.concat(road)) { // speed profile: ease toward the target, slower near a zebra crossing
           let near = SLOW; for (const z of zebras) near = Math.min(near, Math.hypot(v.x - z.x, v.z - z.z));
-          const target = v.base * (0.3 + 0.7 * Math.min(1, Math.max(0, (near - 3) / (SLOW - 3))) ** 2), prev = v.v;
+          let target = v.base * (0.3 + 0.7 * Math.min(1, Math.max(0, (near - 3) / (SLOW - 3))) ** 2);
+          if (v.kind === 'in') target = Math.min(target, easeIn((tOf(v) - uIn) * mt)); // brakes for the turn onto the ramp
+          const prev = v.v;
           v.v += Math.max(-DEC * dt, Math.min(ACC * dt, target - v.v));
           v.brake += (Math.min(1, Math.max(0, (prev - v.v) / dt / 2)) - v.brake) * Math.min(1, dt * 8);
-          if (v.tun != null) { // in the route-start tunnel: drive on until out of sight, then hold for the east-end respawn
+          if (v.tun != null) { // in the route-start tunnel: drive on until out of sight, then hold for the next start
             v.tun += v.v * dt;
-            if (v.tun - v.len / 2 > PORTAL + 1) Object.assign(v, { tun: null, hold: true, active: false, fade: 0 });
+            if (v.tun - v.len / 2 > TUNNEL_BACK + 0.3) Object.assign(v, { tun: null, hold: true, active: false });
             continue;
           }
           const np = v.p - v.v * dt / len; // oncoming: against the route
-          const rg = v.range ?? [0, 1]; // ambient cars loop over their range (SP: its short loop; the rest: the whole route); bridge cars (kind) wrap
-          const enteredHold = !v.kind && !v.hold && np < rg[0];
-          if (enteredHold && tunnel && rg[0] === 0 && v.fade === 1) { v.tun = 0; v.p = 0; continue; } // fully shown at the route start: down the ramp, not gone
-          if (enteredHold) v.hold = true; // left the west end: vanish, respawn at the east end
-          if (v.hold) { // ponytail: waits (invisible) until the east end is >= MIN_SPAWN m from the player and 20 m clear of other cars
-            const q = curve.getPointAt(routeT(rg[1], pts.length, knots));
-            if (!enteredHold && !v.fade && (q.distanceTo(here) > MIN_SPAWN || (v.type === 'caio' && q.distanceTo(here) > 40 && !seen(q.x, q.z, v.len))) && !auto.some((o) => o !== v && (o.active || o.fade > 0) && Math.hypot(o.x - q.x, o.z - q.z) < 20)) { v.hold = false; v.p = rg[1]; v.v = v.base; v.active = true; v.x = q.x; v.z = q.z; } // active now: the next held car sees it
-          } else v.p = v.kind ? wrap(np) : np;
+          if (v.hold) { // ponytail: waits (hidden) until its start is out of sight and 20 m clear of other cars. Sao Paulo cars start under the tunnel cover, always out of sight
+            const at = v.uk !== false ? 1 : v.type === 'caio' ? rangeBus : exit, q = laneAt(routeT(at, pts.length, knots), tmp), { x, z } = q;
+            if ((at === exit || !seen(x, z, v.len)) && roomAt(x, z, v, 20 - v.len)) Object.assign(v, { hold: false, p: at, v: v.base, active: true, x, z, yaw: null }); // active now: the next held car sees it
+          } else if (np >= 0) v.p = np;
+          else if (tunnel && (v.active || v.kind)) { v.tun = 0; v.p = 0; } // at the route start: down the ramp, not gone
+          else v.hold = true;
         }
         // still in (or already back in) the lane while turning: fixed leaders for the spacing, so nobody drives through them
         const turning = bridge.filter((b) => b.phase === 'path' && (b.kind === 'in' ? b.s < sIn : b.s > sOut))
-          .map((b) => ({ tt: b.kind === 'in' ? uIn - b.s / len : uOut + (paths.out.plen - b.s) / len, at: b.mesh.position, len: b.len, v: b.v, fixed: true }));
+          .map((b) => ({ tt: b.kind === 'in' ? uIn - b.s / mt : uOut + (paths.out.plen - b.s) / mt, at: b.mesh.position, len: b.len, v: b.v, fixed: true }));
         // spacing on real distance: curve t (getPointAt) is only roughly arc length (coarse three.js table: 12 'm' of t can be 6 m), progress p even less
-        const act = auto.filter((v) => v.active || v.fade > 0).concat(road).map((v) => Object.assign(v, v.tun != null ? { tt: -v.tun / M0, at: v.mesh.position } : { tt: tOf(v), at: null })).concat(turning).sort((a, b) => a.tt - b.tt);
+        const act = auto.filter((v) => v.active).concat(road.filter((b) => !b.hold)).map((v) => Object.assign(v, v.tun != null ? { tt: -v.tun / M0, at: v.mesh.position } : { tt: tOf(v), at: null })).concat(turning).sort((a, b) => a.tt - b.tt);
         // Both spacing passes share each lane sample until a correction moves the car.
         const where = (v) => v.at ??= laneAt(v.tt, v.lanePoint ??= new THREE.Vector3());
         for (let pass = 0; pass < 2; pass++) act.forEach((v, i) => {
@@ -249,100 +220,74 @@ export function createAmbient(scene, { curve, pts, stops, reducedMotion = false,
           if (d < min) { v.tt = Math.min(v.tt + 1.5 / len, lead.tt + (v.tt - lead.tt) * min / Math.max(d, 0.1) + (d < 0.1 ? min / len : 0)); if (v.tun != null) v.tun = Math.max(0, -v.tt * M0); else { v.p = invP(Math.min(1, v.tt)); v.at = null; } v.v = Math.min(v.v, lead.v); } // at most ~1.5 m back per pass (two passes)
         });
       }
-      here.copy(curve.getPointAt(Math.min(1, Math.max(0, route))));
-      const first = lastRoute === null, jump = first || Math.abs(route - lastRoute) > 0.02; lastRoute = route; // first frame or a nav jump: settle every vehicle at once
-      if (jump) for (const v of auto) {
-        const t = routeT(v.p, pts.length, knots), nearby = t >= 0 && t <= 1 && curve.getPointAt(t).distanceTo(here) <= HIDE;
-        if (nearby) continue;
-        v.active = false; if (!first) v.fade = 0; if (v.tun != null) Object.assign(v, { tun: null, hold: true });
-      } // re-place distant vehicles one by one; cars already near the player stay visible through a nav jump
+      const first = lastRoute === null, jump = first || Math.abs(route - lastRoute) > 0.02; lastRoute = route; // first frame or a nav jump: the picture changes, so traffic may be there at once
       for (const v of traffic) {
-        const t = v.relative ? route + v.offset : routeT(v.p, pts.length, knots);
-        const sameRegion = (route < swap) === (t < swap), regionBus = v.regionBus || v.type === 'london' || v.type === 'glasgow', inside = t >= 0 && t <= 1;
-        const point = inside ? curve.getPointAt(t) : null;
-        const nearPlayer = inside && point.distanceTo(here) <= HIDE, keepNearby = nearPlayer && (v.active || v.fade > 0);
-        const inRegion = (!regionBus || sameRegion) && (v.range || v.uk === undefined || (t >= swap) === v.uk) && (v.scot === undefined || (t >= scotIn && t < scotOut) === v.scot);
-        const want = inside && !v.hold && (inRegion || keepNearby);
-        // Region borders can share a frame. An active vehicle stays through the swap while near the player, then fades once it has driven out of range.
-        let tan, candidate;
-        if (v.tun == null && (jump || !inside || v.relative || v.hold || regionBus || (!v.active && want) || !nearPlayer)) { // tunnel cars stay on: their t is pinned at the route start, so this lane check would see the entrance, not them
-          // Clearance retries wanted inactive cars until a lane opens; it never hides an already active nearby vehicle.
-          if (!want || v.relative || keepNearby) v.active = want;
-          else {
-            tan = curve.getTangentAt(t);
-            candidate = lanePos(point, tan, lat(t, v));
-            v.active = !traffic.some((o) => o !== v && (o.active || o.fade > 0) && o.lane === v.lane && Math.hypot(o.x - candidate.x, o.z - candidate.z) < (v.len + o.len) / 2 + GAP) && !bridge.some((b) => Math.hypot(b.x - candidate.x, b.z - candidate.z) < (v.len + b.len) / 2 + GAP);
+        const p = v.relative ? (progress ?? invP(route)) + v.offset / len : v.p, inside = p >= 0 && p <= 1, t = routeT(p, pts.length, knots);
+        const own = !!v.relative, [swap, scotIn, scotOut] = borders[+own], sameRegion = (route < swap) === (t < swap), regionBus = v.regionBus || v.type === 'london' || v.type === 'glasgow';
+        const inRegion = (!regionBus || sameRegion) && (v.uk === undefined || (t >= swap) === v.uk) && (v.scot === undefined || (t >= scotIn && t < scotOut) === v.scot);
+        const want = inside && !v.hold && inRegion;
+        let point = null, tan = null;
+        if (want !== v.active) {
+          point = curve.getPointAt(t); tan = curve.getTangentAt(t);
+          const at = lanePos(point, tan, lat(t, v));
+          const covered = !(v.regionBus && v.active) && passages.some((c) => underCover(c, t, route, own)); // the regional bus drives on through, in its other body
+          if (first || (jump && want) || !inside || v.hold || covered || !seen(at.x, at.z, v.len)) {
+            v.active = want && (own || roomAt(at.x, at.z, v, GAP));
+            if (first && want && !v.active) v.hold = true; // no room where it was laid out: it joins the road later, from its start
           }
         }
-        if (v.fade !== +v.active) { // toggle instantly while off screen (its new place if appearing, its last place otherwise); fade only if it is in view
-          let lp = v;
-          if (!v.fade && v.active) {
-            tan ??= curve.getTangentAt(t);
-            lp = candidate ?? lanePos(point, tan, lat(t, v));
-          }
-          v.fade = first || reducedMotion || !dt || !inside || !seen(lp.x, lp.z, v.len) ? +v.active : v.active ? Math.min(1, v.fade + dt / FADE) : Math.max(0, v.fade - dt / FADE);
-        }
-        v.mesh.visible = v.fade > 0; fadeVehicle(v.mesh, v.fade);
-        if (v.regionBus) updateRegionalBus(v, secondaryBusAssetAt(t, swap), dt, isDisposed, nearPlayer);
-        if (!v.active && !v.fade) continue; // a fading-out car keeps driving (spawn checks still see it); off the route ends (hold) it just vanishes
+        v.mesh.visible = v.active;
+        if (v.regionBus) updateRegionalBus(v, secondaryBusAssetAt(t, swap), isDisposed);
+        if (!v.active) continue;
         if (v.livery) { const livery = v.regionBus && t < swap ? 'sao-paulo' : t >= scotIn && t < scotOut ? 'glasgow' : 'london'; if (livery !== v.livery && v.mesh.userData.wheels) { reskinBus(v.mesh, livery); v.livery = livery; } } // buses wear the livery of the region they are in, also after a respawn or past a region border
-        const p = point ?? curve.getPointAt(t);
-        tan ??= curve.getTangentAt(t);
+        point ??= curve.getPointAt(t); tan ??= curve.getTangentAt(t);
         nrm.set(tan.z, 0, -tan.x).normalize();
-        v.mesh.position.copy(p).addScaledVector(nrm, lat(t, v)).setY(0.07);
+        v.mesh.position.copy(point).addScaledVector(nrm, lat(t, v)).setY(0.07);
         straighten(v.mesh); tunnel?.place(v.mesh, v.tun); dip?.place(v.mesh);
         const ds = (v.mesh.position.x - v.x) * Math.cos(v.mesh.rotation.y) - (v.mesh.position.z - v.z) * Math.sin(v.mesh.rotation.y); // signed travel along the heading
-        if (Math.abs(ds) < 5 && !(v.regionBus && v.regionSwap?.phase === 'loading')) rollWheels(v.mesh.userData.wheels ?? [], ds); // wheels roll; skip respawn jumps and the hidden model load
+        if (Math.abs(ds) < 5) rollWheels(v.mesh.userData.wheels ?? [], ds); // wheels roll; skip respawn jumps
         v.x = v.mesh.position.x; v.z = v.mesh.position.z;
-        const yaw = Math.atan2(-tan.z, tan.x) + (v.lane < 0 ? Math.PI : 0);
-        v.yaw = v.yaw === null || !move ? yaw : v.yaw + (((yaw - v.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 8); // ease around bends
-        v.mesh.rotation.y = v.yaw;
+        v.mesh.rotation.y = turnTo(v, Math.atan2(-tan.z, tan.x) + (v.lane < 0 ? Math.PI : 0), move && dt);
         v.tail.userData.swell?.(1 + 1.4 * v.brake); // brake lights: the tail glow pool (night only) swells while slowing
       }
-      const heroNear = here.distanceTo(cj) < HERO_CLEAR;
-      const lane = auto.filter((v) => v.active || v.fade > 0).concat(bridge.filter((b) => b.phase === 'road')), merge = [uOut - 8 / len, er.uj + 35 / len];
+      const lane = auto.filter((v) => v.active).concat(bridge.filter((b) => b.phase === 'road' && !b.hold)), merge = [uOut - 4 / mt, er.uj + 18 / mt];
       for (const kind of ['in', 'out']) { // ramp/deck: same-direction cars keep their gap (a car held at the junction queues the next)
         const onPath = bridge.filter((b) => b.kind === kind && b.phase === 'path').sort((a, b) => b.s - a.s);
         onPath.forEach((b, i) => {
           if (!move) return;
-          b.v += Math.max(-DEC * dt, Math.min(ACC * dt, b.base - b.v));
+          const corner = kind === 'in' ? (b.s < paths.in.turn ? 0 : Infinity) : paths.out.plen - paths.out.turn - b.s; // m to the turn at the avenue; behind an 'in' car once it has made it
+          b.v += Math.max(-DEC * dt, Math.min(ACC * dt, Math.min(b.base, easeIn(corner)) - b.v));
           let s1 = b.s + b.v * dt;
-          if (heroNear && heroLine[kind] >= 0 && b.s <= heroLine[kind] - b.len / 2 - 0.5 && s1 > heroLine[kind] - b.len / 2 - 0.5) { s1 = b.s; b.v = 0; } // give way to the hero: wait at the band's edge until it has passed
           if (kind === 'out' && b.s <= sOut - b.len / 2 - 0.5 && s1 > sOut - b.len / 2 - 0.5 && (lane.some((v) => { const t = tOf(v); return t > merge[0] && t < merge[1]; }) || bridge.some((o) => o.kind === 'in' && o.phase === 'path' && o.s < sIn + 6))) { s1 = b.s; b.v = 0; } // give way to the avenue (and to a car turning in) before pulling out
           const at = paths[kind].getPointAt(Math.min(1, Math.max(0, s1 / paths[kind].plen))), clear = (v) => at.distanceTo(v.mesh.position) >= (v.len + b.len) / 2 + GAP; // real distance: path s shortens nothing on the bend
           if (i) { const lead = onPath[i - 1]; if (lead.s - s1 < (lead.len + b.len) / 2 + GAP || !clear(lead)) { s1 = b.s; b.v = Math.min(b.v, lead.v); } }
-          const inLane = kind === 'in' ? s1 < sIn : s1 > sOut - b.len / 2, t1 = kind === 'in' ? uIn - s1 / len : uOut + (paths.out.plen - s1) / len;
+          const inLane = kind === 'in' ? s1 < sIn : s1 > sOut - b.len / 2, t1 = kind === 'in' ? uIn - s1 / mt : uOut + (paths.out.plen - s1) / mt;
           if (kind === 'in' && s1 < sIn && bridge.some((o) => o.kind === 'out' && o.phase === 'path' && o.s > sOut - o.len / 2 - 0.3)) { s1 = b.s; b.v = 0; } // a car already pulling out (not one waiting at the line) has the junction: wait before turning in
           if (inLane) for (const v of lane) if (tOf(v) < t1 && !clear(v)) { s1 = b.s; b.v = Math.min(b.v, v.v); } // in the lane: also queue behind the avenue car ahead (incl. the bridge car that just merged)
           b.s = s1;
         });
       }
+      const farBank = (b) => bridge.every((o) => o === b || o.kind !== 'out' || o.phase !== 'path' || o.s > o.len + GAP + b.len);
       for (const b of bridge) {
         const path = paths[b.kind];
         if (b.phase === 'road') {
           const t = tOf(b);
-          if (b.kind === 'in' && t <= uIn) { b.phase = 'path'; b.s = (uIn - t) * len; }
-          else if (b.kind === 'out' && t < uOut - 10 / len && laneAt(t, tmp).distanceTo(here) > BRIDGE_FAR && bridge.every((o) => o === b || o.kind !== 'out' || o.phase !== 'path' || o.s > o.len + GAP + b.len)) { b.phase = 'path'; b.s = 0; b.v = b.base; } // respawn on the far bank (always > BRIDGE_FAR away)
-        } else if (b.s >= path.plen) {
-          b.phase = 'road';
-          if (b.kind === 'out') b.p = invP(uOut - (b.s - path.plen) / len);
-          else { let D = 25; const busy = (t) => { laneAt(t, tmp); return lane.some((v) => v !== b && tmp.distanceTo(v.mesh.position) < (v.len + b.len) / 2 + GAP + 4); }; while (D < 400 && (curve.getPointAt(Math.min(1, uIn + D / len)).distanceTo(here) < BRIDGE_FAR || busy(uIn + D / len))) D += 5; b.p = invP(uIn + D / len); b.v = b.base; } // next 'in' car starts out of sight, in a free gap
-        }
-        if (b.phase === 'road') { // the avenue car runs through the hero's lane at the junction and cannot be stopped in time: it drives off (fades out) while the hero is just ahead of it, and fades back in once the hero has passed
-          const headOn = (here.x - b.x) * tj.x + (here.z - b.z) * tj.z < 0 && Math.hypot(here.x - b.x, here.z - b.z) < HERO_YIELD_M;
-          const yielding = here.distanceTo(cj) < HERO_CLEAR && headOn;
-          b.fade = reducedMotion || !dt ? +!yielding : Math.min(1, Math.max(0, (b.fade ?? 1) + (yielding ? -dt : dt) / FADE));
-          b.mesh.visible = b.fade > 0; fadeVehicle(b.mesh, b.fade);
+          if (b.kind === 'in' && t <= uIn) { b.phase = 'path'; b.s = (uIn - t) * mt; }
+          else if (b.kind === 'out' && (b.hold || t < uOut - 5 / mt && b.tun == null && !seen(b.x, b.z, b.len)) && farBank(b)) Object.assign(b, { phase: 'path', s: 0, v: b.base, hold: false, yaw: null }); // back over the river from the far bank, once nobody sees it leave the avenue
+        } else if (b.s >= path.plen) { // the end of the street beyond the river is behind the buildings: an 'in' car waits there for room under the tunnel cover
+          if (b.kind === 'out') Object.assign(b, { phase: 'road', p: invP(uOut - (b.s - path.plen) / mt) });
+          else { const q = laneAt(routeT(exit, pts.length, knots), tmp); if (roomAt(q.x, q.z, b, 20 - b.len)) Object.assign(b, { phase: 'road', p: exit, v: b.base, yaw: null }); else b.s = path.plen; }
         }
         const m = b.mesh, x0 = m.position.x, z0 = m.position.z;
-        if (b.phase === 'road') { const t = tOf(b), tg = curve.getTangentAt(Math.min(1, Math.max(0, t))); laneAt(t, m.position); m.rotation.set(0, Math.atan2(-tg.z, tg.x) + Math.PI, 0); dip?.place(m); }
-        else { const k = Math.min(1, Math.max(0, b.s / path.plen)), tg = path.getTangentAt(k); m.position.copy(path.getPointAt(k)); m.rotation.set(0, Math.atan2(-tg.z, tg.x), Math.atan2(tg.y, Math.hypot(tg.x, tg.z))); } // pitch with the ramp
+        m.visible = !b.hold;
+        if (b.phase === 'road') { const t = tOf(b), tg = curve.getTangentAt(Math.min(1, Math.max(0, t))); laneAt(t, m.position); m.rotation.set(0, turnTo(b, Math.atan2(-tg.z, tg.x) + Math.PI, move && dt), 0); tunnel?.place(m, b.tun); dip?.place(m); }
+        else { const k = Math.min(1, Math.max(0, b.s / path.plen)), tg = path.getTangentAt(k); m.position.copy(path.getPointAt(k)); m.rotation.set(0, turnTo(b, Math.atan2(-tg.z, tg.x), move && dt), Math.atan2(tg.y, Math.hypot(tg.x, tg.z))); } // pitch with the ramp
         const ds = Math.hypot(m.position.x - x0, m.position.z - z0); b.x = m.position.x; b.z = m.position.z;
         if (move && ds < 5) rollWheels(m.userData.wheels ?? [], ds); // skip respawn jumps
         b.tail.userData.swell?.(1 + 1.4 * b.brake);
       }
       [...traffic, ...bridge].forEach((v, i) => {
-        const m = v.mesh, scale = m.visible ? (v.fade ?? 1) : 0;
+        const m = v.mesh, scale = +m.visible;
         contactTransform.position.copy(m.position); contactTransform.position.y += 0.012;
         contactTransform.rotation.copy(m.rotation); contactTransform.scale.set(v.len * 0.9 * scale, 1, 1.7 * scale);
         contactTransform.updateMatrix(); contacts.setMatrixAt(i, contactTransform.matrix);

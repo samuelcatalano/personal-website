@@ -79,7 +79,7 @@ export function createMidriseSlice(plot,recipe=midriseRecipe(plot)) {
     if(recipe.brise&&front)for(let f=1;f<recipe.floors;f++)box(0,recipe.ground+f*upper-.08,d/2,w+.08,.14,.32,S.stone,1);
     // Continuous piers establish a vertical order distinct from the terrace rhythm.
     if(!back&&recipe.emphasis!=='horizontal')for(let i=0;i<=bays;i++){
-      const u=-span/2+.14+i*(span-.28)/bays,y=(recipe.ground+roofY)/2,h=roofY-recipe.ground;
+      const u=-span/2+.14+i*(span-.28)/bays,h=roofY-.19-recipe.ground,y=recipe.ground+h/2; // up into the cornice, not through to its top
       if(front)box(u,y,d/2+.045,.16,h,.12,S.trim,0);
       else box(side*(w/2+.045),y,u,.12,h,.16,S.trim,0);
     }
@@ -87,9 +87,9 @@ export function createMidriseSlice(plot,recipe=midriseRecipe(plot)) {
   facade('front',w,recipe.bays);facade('east',d,3);facade('west',d,3);
   if(recipe.exposedBack!==false)facade('back',w,Math.max(2,recipe.bays-1));
   else quad([[-w/2,0,-d/2],[w/2,0,-d/2],[w/2,roofY,-d/2],[-w/2,roofY,-d/2]],[0,0,-1],S.plaster);
-  if(!recipe.simplified)for(let f=0;f<recipe.floors;f++)box(0,recipe.ground+f*upper-.055,0,w+.16,.11,d+.16,S.trim,1);
+  if(!recipe.simplified)for(let f=0;f<recipe.floors-1;f++)box(0,recipe.ground+f*upper-.055,0,w+.16,.11,d+.16,S.trim,1); // the last floor's band would be inside the cornice
   box(0,roofY-.10,0,w+.22,.20,d+.22,S.stone);
-  box(0,roofY+.025,0,w,.05,d,S.roof);
+  box(0,roofY+.025,0,w-.04,.05,d-.04,S.roof); // inside the parapet: flush with it, its edge flickered on the wall
   for(const zz of [-d/2+.09,d/2-.09])box(0,roofY+.32,zz,w,.64,.18,S.plaster);
   for(const xx of [-w/2+.09,w/2-.09])box(xx,roofY+.32,0,.18,.64,d,S.plaster);
   for(const zz of [-d/2+.09,d/2-.09])box(0,roofY+.66,zz,w+.08,.06,.24,S.stone,1);
@@ -110,7 +110,7 @@ export function createMidriseSlice(plot,recipe=midriseRecipe(plot)) {
   }
   if(recipe.steppedRoof){
     const base=roofY+.36,z=d/2-.18,span=w/3;
-    for(let i=0;i<3;i++){const h=i===1?.56:.28,x=(i-1)*span;box(x,base+h/2,z,span,h,.30,S.brick);box(x,base+h-.035,z,span,.07,.34,S.stone,1);}
+    for(let i=0;i<3;i++){const h=i===1?.56:.28,x=(i-1)*span;box(x,base+h/2,z,span,h,.30,S.brick);box(x,base+h-.02,z,span,.07,.34,S.stone,1);}
   }
   if(recipe.gardenRoof){
     for(const x of [-w*.34,w*.34])box(x,roofY+.48,-d*.12,.82,.34,.72,S.stone);

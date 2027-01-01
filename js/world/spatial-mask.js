@@ -141,5 +141,16 @@ export function createPedestrianSpace({ solids = [], boxes = [], circles = [], w
     }
     return null;
   };
-  return {reason,allows:(x,z,radius)=>reason(x,z,radius)===null};
+  // Walkers keep asking about the same open ground. A patch that is free for the widest body standing anywhere on it answers at once; near an edge the exact check decides.
+  const PATCH = .25, WIDEST = .34, patches = new Map();
+  const allows = (x,z,radius) => {
+    if(radius<=WIDEST){
+      const i=Math.floor(x/PATCH),j=Math.floor(z/PATCH),key=cellKey(i,j);
+      let free=patches.get(key);
+      if(free===undefined)patches.set(key,free=reason((i+.5)*PATCH,(j+.5)*PATCH,PATCH/2+WIDEST)===null);
+      if(free)return true;
+    }
+    return reason(x,z,radius)===null;
+  };
+  return {reason,allows};
 }

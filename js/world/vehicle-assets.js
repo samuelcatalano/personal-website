@@ -6,7 +6,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { fixed, paint } from './vehicles.js';
 import { destMat } from './buses.js';
-import { updateFadedVehicle } from './fade.js';
 import { lacquer } from './lacquer.js';
 import { applyLampField } from './lamp-field.js';
 import { fxOn } from './fx.js';
@@ -57,21 +56,19 @@ const buildPlane = async () => {
 };
 // Swap a procedural vehicle's body for the GLB, keeping its behaviour children (nav lights, beams...) named in `keep`.
 export function adoptVisual(vehicle, visual, keep) {
-  updateFadedVehicle(vehicle, () => {
-    for (const c of [...vehicle.children]) if (!keep.includes(c.name)) vehicle.remove(c);
-    visual.name = vehicle.name + '-glb';
-    vehicle.add(visual);
-  });
+  for (const c of [...vehicle.children]) if (!keep.includes(c.name)) vehicle.remove(c);
+  visual.name = vehicle.name + '-glb';
+  vehicle.add(visual);
 }
 // The scene prepares a new model's shaders when it arrives, not on its first draw: on a real link the fleet lands after the startup pass.
-// Programs once per model and variant, since paint colour does not change a program; ambient models also get their fade copies linked.
+// Programs once per model and variant, since paint colour does not change a program.
 let prepareVisual = null;
 const preparedVariants = new Set();
 let unprepared = []; // models that landed before the scene could prepare them (its startup pass links programs only)
-const prepareModel = (glb, variant, hero) => {
-  if (!prepareVisual) { unprepared.push([glb, variant, hero]); return; }
+const prepareModel = (glb, variant) => {
+  if (!prepareVisual) { unprepared.push([glb, variant]); return; }
   const link = !preparedVariants.has(variant); preparedVariants.add(variant);
-  prepareVisual(glb, { link, fade: link && !hero }); // every copy: its own textures (London vs Glasgow destination blinds)
+  prepareVisual(glb, { link }); // every copy: its own textures (London vs Glasgow destination blinds)
 };
 export function setVisualPreparer(prepare) {
   prepareVisual = prepare; preparedVariants.clear();
@@ -132,7 +129,7 @@ const phys = (key, make) => physCache.get(key) ?? physCache.set(key, (() => {
   if (lampLight && /paint|body/i.test(key)) applyLampField(m, lampLight, 0.5);
   return m;
 })()).get(key);
-// Shader tweaks chained onto a material (fade.js chains its dither after them). Underbody: darkens paint toward the ground (sills,
+// Shader tweaks chained onto a material. Underbody: darkens paint toward the ground (sills,
 // arches, shadowed lower body) from the model-space height. Fresnel: glass turns opaque/mirror-like at grazing angles.
 const tweak = (m, key, vert, frag) => {
   const prev = m.onBeforeCompile;
@@ -409,7 +406,7 @@ function upgrade(vehicle, key, v, hero, isDisposed = () => false, axles, other) 
     } else delete vehicle.userData.bodies;
     adoptVisual(vehicle, glb, ['beam']);
     const variant = `${key}:${!!v.parked}:${hero}`;
-    prepareModel(glb, variant, hero);
+    prepareModel(glb, variant);
     vehicle.userData.visualAsset = key === 'glasgow-bus' ? 'bus' : key;
     vehicle.userData.wheels = hero ? WHEELS.map((n) => glb.getObjectByName(n)).filter(Boolean) : wheels;
     const box = new THREE.Box3().setFromObject(glb.clone()), size = box.getSize(new THREE.Vector3()), lampY = box.min.y + size.y * 0.55, lampZ = size.z * 0.34;
@@ -480,16 +477,16 @@ export async function upgradePlane(plane, isDisposed = () => false) {
   if (!visual || isDisposed()) return;
   adoptVisual(plane, visual, ['nav', 'strobe']);
   for (const [lamp, geometry] of Object.entries(visual.userData.lights ?? {})) plane.userData[lamp].geometry = geometry;
-  prepareModel(visual, 'a330', true);
+  prepareModel(visual, 'a330');
 }
 // Re-livery an upgraded bus in place (shared cached materials, no allocation): ambient buses wear the livery of the region they are driving in.
-export const reskinBus = (vehicle, variant) => updateFadedVehicle(vehicle, () => {
+export const reskinBus = (vehicle, variant) => {
   const bodies = vehicle.userData.bodies;
   if (!bodies) return BUILT.bus && vehicle.userData.visualAsset === 'sao-paulo' ? undefined : repaint(vehicle, variant); // a built Caio has one livery; at the border its body is replaced
   if (!bodies[variant]) return; // about to be replaced by the Caio
   for (const k in bodies) bodies[k].glb.visible = k === variant;
   vehicle.userData.wheels = bodies[variant].wheels;
-});
+};
 const repaint = (vehicle, variant) => vehicle.traverse((o) => { if (o.isMesh && o.userData.role) o.material = ROLES[o.userData.role]?.(BUS_VARIANTS[variant], o.material) ?? o.material; });
 export async function upgradeBus(vehicle, variant, { hero = true, isDisposed, asset = 'bus' } = {}) {
   const isSaoPaulo = asset.startsWith('sao-paulo'), body = (k) => ({ key: BUILT.bus && k === 'glasgow' ? 'glasgow-bus' : asset, v: BUS_VARIANTS[k] });

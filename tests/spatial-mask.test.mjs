@@ -81,3 +81,20 @@ test('adjacent rotated paving slabs jointly support the whole body footprint',()
   const space=createPedestrianSpace({lawns:[{x:0,z:0,w:3,d:3,y:0,h:.07}],walkable:[-.4,.4].map(d=>({x:d*c,z:-d*s,w:.9,d:2,y:0,h:.1,ry:angle}))});
   for(const r of [.2,.25,.3,.35,.4])assert.ok(space.allows(0,0,r),`joined rotated paving must cover radius ${r}`);
 });
+
+test('the quick answer for open ground is the exact one, at every point and radius',()=>{
+  const space=createPedestrianSpace({
+    solids:[{x0:2,x1:3,z0:-1,z1:1}],circles:[{x:-3,z:.5,r:.35}],
+    lawns:[{x:0,z:0,w:12,d:10,y:0,h:.07}],
+    walkable:[{x:0,z:0,w:10,d:4,y:0,h:.1},{x:-4,z:3,w:3,d:4,y:0,h:.12,ry:.3}],
+    fallback:[{x0:5,x1:9,z0:-2,z1:2}],
+  });
+  let free=0;
+  for(let i=0;i<40000;i++){
+    const x=(i*.7548776662%1)*18-8,z=(i*.5698402909%1)*12-5,r=[.12,.2,.25,.3,.33,.6][i%6];
+    const exact=space.reason(x,z,r)===null;
+    if(exact)free++;
+    assert.equal(space.allows(x,z,r),exact,`(${x}, ${z}) radius ${r}`);
+  }
+  assert.ok(free>5000&&free<35000,'the area has open and blocked ground');
+});

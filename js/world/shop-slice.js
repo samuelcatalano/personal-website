@@ -119,7 +119,7 @@ export function createShopSlice(plot,neighbors=[],recipe=shopRecipe(plot,neighbo
   }
   box(0,recipe.ground+.04,0,w+.13,.13,d+.13,S.stone,1);
   box(0,roofY-.10,0,w+.18,recipe.cornice==='slim'?.08:.18,d+.18,S.trim);
-  box(0,roofY+.025,0,w,.05,d,S.roof);
+  box(0,roofY+.025,0,w-.04,.05,d-.04,S.roof); // inside the parapet, as in midrise-slice.js
   const parapet=recipe.parapet??.40;
   for(const zz of [-front+.08,front-.08])box(0,roofY+.03+parapet/2,zz,w,parapet,.16,recipe.upperSurface??S.plaster);
   for(const xx of [-w/2+.08,w/2-.08])box(xx,roofY+.03+parapet/2,0,.16,parapet,d,recipe.upperSurface??S.plaster);

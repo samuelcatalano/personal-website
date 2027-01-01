@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE as P } from './palette.js';
 import { blockMaterial } from './textures.js';
 import { cutHole } from './holes.js';
+import { ROAD } from './layout.js';
 // Cut-and-cover tunnel behind the route start (Sao Paulo): the whole road dips down one open ramp into a concrete portal under the hero plaza, so ambient
 // cars drive out of the scene instead of vanishing on the paving. Nothing but the ramp and the portal: the ramp's edges are flush asphalt, no walls,
 // no median. The ramp starts just behind where the Mini starts (it stays put on the level road).
@@ -11,14 +12,15 @@ const U0 = 3, L = 21.5, IN = 10; // ramp start (clear of the Mini's tail, u ~ 2)
 const W0 = -4.1, W1 = 4.1, TOP = 1.4, LID = -0.05; // ramp edges across, portal top above the road, soffit (just under the plaza paving)
 // The mouth opens MOUTH m above the street: the lintel rides higher than the plaza and a dark plate MOUTH_D m behind it drops back to the soffit, so the
 // portal reads tall while the tunnel itself stays under the paving.
-const MOUTH = 0.8, STEP = L + 0.55, PLAZA_U = 17.5; // PLAZA_U: the hero plaza's paving starts here along the ramp
-const FRONT = L - 0.2, PARAPET_BASE = -0.4;
+const MOUTH = 0.8, STEP = L + 0.5, PLAZA_U = 17.5; // PLAZA_U: the hero plaza's paving starts here along the ramp
+const FRONT = L - 0.2, PARAPET_BASE = -0.4, TUCK = 0.03;
 const SINK = 0.3; // m a middle axle may dip into the crest of the ramp (place())
 // An 8 m crest curve (was 3) into a 26% grade (was ~33%) over a ramp 4.7 m longer: the 16.8 m articulated Caio pitches in gradually instead of
 // kinking over the crest, and its roof still clears the soffit behind the mouth by 0.2 m (tests/caio-ramp.browser.py).
 const R = 8, K = 0.26, D = K * (L - U0 - R / 2); // ramp depth at the portal
 export const TUNNEL_HEADROOM = D + MOUTH; // open mouth above the ramp floor at the portal face
-export const PORTAL = L; // metres past the route start of the portal face: a vehicle hides once its tail is past it
+export const PORTAL = L; // metres past the route start of the portal face
+export const TUNNEL_BACK = L + IN; // and of the opaque back wall: a vehicle drives on through it and hides once its tail is past. At the portal it was still in plain view
 export const soffit = (u) => u < STEP ? MOUTH : LID; // ceiling height over the road at u, from the lintel face inwards
 // Ramp depth (m below the road) at u metres past the route start: a vertical curve, R m of parabola (grade 0 -> K) easing into a constant grade K
 // that reaches D at the portal. Levels off at the back of the interior.
@@ -31,19 +33,28 @@ export function soup() { // as underpass.js: wound so the face normal agrees wit
   const tri = (a, b, c, out) => { const n = b.clone().sub(a).cross(c.clone().sub(a)); (n.dot(out) < 0 ? [a, c, b] : [a, b, c]).forEach((v) => p.push(v.x, v.y, v.z)); };
   return { quad(a, b, c, d, out) { tri(a, b, c, out); tri(a, c, d, out); }, geo() { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g; } };
 }
-function parts() {
+function parts(street) { // street: where the asphalt beside the ramp gives way to the lower paving, m along the ramp, on the W0 and the W1 side
   const road = soup(), dark = soup(), e = L + IN, y = (u) => 0.06 - depth(u);
-  const us = [...Array.from({ length: Math.ceil((L - U0) / 0.5) }, (_, k) => U0 + k * 0.5), FRONT, ...Array.from({ length: IN + 1 }, (_, k) => L + k)];
+  const us = [...Array.from({ length: Math.ceil((L - U0) / 0.5) }, (_, k) => U0 + k * 0.5), ...street, FRONT, ...Array.from({ length: IN + 1 }, (_, k) => L + k)].sort((a, b) => a - b);
+  // Beside the asphalt the ramp's edge starts as a step of a few centimetres. Lit as a wall it is a dotted line of sun on the road, so its light turns from the road's to a wall's as it grows.
+  const kerb = [], lit = [], kerbLight = (u, o) => { const k = Math.min(1, depth(u) / 0.35); return new THREE.Vector3(0, 1 - k, o * k).normalize(); };
   for (let i = 0; i < us.length - 1; i++) {
     const a = us[i], b = us[i + 1], g = a >= L ? dark : road; // asphalt in the open, dark inside
     road.quad(V(a, y(a), W0), V(b, y(b), W0), V(b, y(b), W1), V(a, y(a), W1), V(0, 1, 0));
     // The stone parapets continue the inner face of the cut from their base up.
-    const edgeTop = a >= L ? LID : a >= PLAZA_U && b <= FRONT ? PARAPET_BASE : 0.06;
-    for (const [z, o] of [[W0, 1], [W1, -1]]) g.quad(V(a, y(a) - 0.1, z), V(b, y(b) - 0.1, z), V(b, edgeTop, z), V(a, edgeTop, z), V(0, 0, o));
+    for (const [z, o, end] of [[W0, 1, street[0]], [W1, -1, street[1]]]) {
+      if (b <= end) { for (const [u, h] of o > 0 ? [[a, 0], [b, 0], [b, 1], [a, 0], [b, 1], [a, 1]] : [[a, 0], [b, 1], [b, 0], [a, 0], [a, 1], [b, 1]]) { kerb.push(u, h ? 0.06 : y(u) - 0.1, z); lit.push(...kerbLight(u, o).toArray()); } continue; }
+      const edgeTop = a >= L ? LID : a >= PLAZA_U && b <= FRONT ? PARAPET_BASE : 0; // level with the paving beside it
+      g.quad(V(a, y(a) - 0.1, z), V(b, y(b) - 0.1, z), V(b, edgeTop, z), V(a, edgeTop, z), V(0, 0, o));
+    }
   }
   // lip under the seam, straddling U0 just below both the cut road (0.06) and the ramp's first metres: the clip test and the floor's edge rasterise
   // differently, so pixels on the line would otherwise show the void
   road.quad(V(U0 - 0.3, 0.045, W0), V(U0 + 0.4, 0.045, W0), V(U0 + 0.4, 0.045, W1), V(U0 - 0.3, 0.045, W1), V(0, 1, 0));
+  // The same along both sides, outside the hole: asphalt under the street, paving a little under the lower ground beside it.
+  const beside = soup(), lip = (g, z, u0, u1, y) => g.quad(V(u0, y, z), V(u1, y, z), V(u1, y, z + 0.3), V(u0, y, z + 0.3), V(0, 1, 0));
+  for (const [z, end] of [[W0 - 0.3, street[0]], [W1, street[1]]]) { lip(road, z, U0 - 0.3, end, 0.045); lip(beside, z, end, PLAZA_U, -0.015); }
+  const edge = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(kerb, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(lit, 3));
   dark.quad(V(STEP, LID, W0), V(e, LID, W0), V(e, LID, W1), V(STEP, LID, W1), V(0, -1, 0)); // ceiling
   dark.quad(V(e, y(e), W0), V(e, y(e), W1), V(e, LID, W1), V(e, LID, W0), V(-1, 0, 0)); // back wall
   const paint = soup(); // double yellow centre line (roadmarks.js: +-0.11 m, 0.1 m wide) carried on from the route start down the ramp and inside
@@ -59,10 +70,11 @@ function parts() {
     // Coping and a narrow plinth articulate the existing lintel; all detail stays outside the opening.
     box(L-.24,L+.64,TOP,TOP+.10,W0-.54,W1+.54),
     box(L-.24,L-.201,MOUTH,MOUTH+.12,W0-.5,W1+.5), // soffit band along the raised lintel
-    // Where the ramp crosses the hero plaza it gets parapets (the street stretch before it stays flush): down below the paving so no seam shows.
-    box(PLAZA_U, FRONT, PARAPET_BASE, 0.95, W1, W1 + 0.25), box(PLAZA_U, FRONT, PARAPET_BASE, 0.95, W0 - 0.25, W0),
+    // Where the ramp crosses the hero plaza it gets parapets (the street stretch before it stays flush): down below the paving so no seam shows,
+    // and TUCK m over the edge of the hole. A pixel on that edge draws the paving or drops it whole, so flush with a face it leaves a dotted line on it.
+    box(PLAZA_U, FRONT, PARAPET_BASE, 0.95, W1 - TUCK, W1 + 0.25), box(PLAZA_U, FRONT, PARAPET_BASE, 0.95, W0 - 0.25, W0 + TUCK),
   ];
-  return { road: [road.geo()], dark: [dark.geo()], wall: portal, paint: [paint.geo()] };
+  return { road: [road.geo(), edge], dark: [dark.geo()], wall: [...portal, beside.geo()], paint: [paint.geo()] };
 }
 // Axle offsets along a vehicle's own x (forward +) from its wheel nodes, cached on `src` per wheel list (the GLB upgrade swaps the procedural wheels).
 // `src` is the model carrying the wheels; `mesh` the object that is moved (the hero group moves, its visible candidate carries the wheels).
@@ -121,7 +133,8 @@ export function createRouteTunnel(curve) {
   group.position.copy(p0); group.rotation.y = Math.atan2(tan.z, -tan.x);
   const mats = { road: blockMaterial(P.road), wall: blockMaterial(P.paverWarm), dark: blockMaterial(P.iron),
     paint: new THREE.MeshStandardMaterial({ color: '#e9b93a', roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) }, geos = []; // paint as roadmarks.js
-  const pr = parts();
+  // The street's last piece of asphalt is a square on the world's axes (city.js): it ends at a different point on either side of the ramp.
+  const pr = parts([W0, W1].map((z) => (ROAD.half + z * across.x) / tan.x));
   for (const k in pr) {
     const geo = mergeGeometries(pr[k].map((x) => { if (!x.attributes.normal) x.computeVertexNormals(); return x; }));
     geos.push(geo);
@@ -131,8 +144,8 @@ export function createRouteTunnel(curve) {
   return {
     group,
     cut(scene) { // hole in the street over the ramp (holes.js); the lip and the ramp floor fill it
-      const uc = (U0 + STEP) / 2; // through the paving under the raised lintel too
-      return cutHole(scene, { cx: p0.x + back.x * uc, cz: p0.z + back.z * uc, ax: back.x, az: back.z, hl: (STEP - U0) / 2, hw: W1 }, group.children);
+      const end = STEP + TUCK, uc = (U0 + end) / 2; // through the paving under the raised lintel too, as far as inside the plate behind it
+      return cutHole(scene, { cx: p0.x + back.x * uc, cz: p0.z + back.z * uc, ax: back.x, az: back.z, hl: (end - U0) / 2, hw: W1 }, group.children);
     },
     // Drop a vehicle on the ramp: `tun` metres past the route start (null = still on the road, already placed on its lane), then height and pitch from the
     // ramp if it is over it. Needs rotation.order 'YZX' (yaw, then pitch about the car's own z).

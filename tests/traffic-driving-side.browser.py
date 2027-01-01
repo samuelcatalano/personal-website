@@ -32,7 +32,8 @@ print(js(r'''(async () => {
         if (left * Math.sign(s) < 1.4) throw Error(`Bridge car drives on the wrong side in ${s > 0 ? 'UK' : 'Brazil'}: ${left.toFixed(2)} m`);
       }
     }
-    if (!ukSamples || !brSamples) throw Error('Must exercise bridge cars on both sides of the regional crossover');
+    if (!brSamples) throw Error('Must exercise the bridge cars on the avenue');
+    if (ukSamples) throw Error('The bridge cars are Brazilian: they start under the tunnel to London, never beyond it');
     return { pass: true, ukSamples, brSamples };
   } finally { ambient.dispose(); }
 })()'''))

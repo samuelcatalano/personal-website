@@ -132,7 +132,7 @@ test('surveyed infill preserves baseline lots/props except the six approved brid
   // re-pinned 2026-11-16: the same park move (59 boxes out, 44 in) plus the 24 m carriageway run-out past the last stop (city.js ROAD_RUNOUT)
   // re-pinned again 2026-11-16: square paving tiles (parks.js) are 0.055 high instead of 0.06, so their top (0.075) sits under the urban road surface (0.08) instead of z-fighting with it
   // re-pinned 2026-11-23: owner-authorised background pass; parks.js squares add a small flower planter in slots whose planned item did not fit
-  assert.equal(hash(priorBoxes), 'c0b37aced76732531b0317430767efb8276879c9768f1eb31902badde346604d');
+  assert.equal(hash(priorBoxes), '3b2b2a065975c199ebd14798b55f435cc21d3e27b7f12698b729005a66e408a1'); // 2026-12-31: every other kerb and pavement slab of the main road stands 2 mm higher (overlapping paving flickered); nothing else moved
   const fallback = [];
   const backdrop = [];
   buildUrbanInfill((...b) => fallback.push(b));

@@ -1,5 +1,20 @@
 # Rendering budget
 
+## Smoothness and flicker — 2026-12-31
+
+Headless Chrome, M3 Max, 1440x900 at ratio 2, clear weather, against the previous commit. Not measured: weaker machines, Safari, Firefox.
+
+- **Why the ride stalled:** Chrome passes vertex data to the GPU through a 16 MB buffer that holds the last four frames. A detailed city block has up to 28 MB and went whole on its first draw, so the page stood still for 30 to 90 ms. There was no wait while four frames in a row stayed under 13 MB.
+- **What changed:** geometry goes ahead of its first draw at 2 MB a frame on average (`stepUploads`, `scene.js`). Blocks are built and sent in the order they will be seen, from the motion of the camera (`city-rollout.js`). Most in four frames: 10 to 12 MB, was 22.7 (`tests/geometry-upload.browser.py`).
+- **Whole trip in 17 s:** by day 11 frames over 34 ms before, none now (one in an earlier run), and the longest went from 83 to 33 ms; at night none over 34 now. **London, stops 8 to 11 in 8 s**, two alternating runs each: longest 83 to 34 ms, rate unchanged within the noise (44 and 40 fps before, 47 and 40 now). **São Paulo** holds 60 fps.
+- **Detail is not traded for it:** no block in view within 111 m is on its simple set, before or after, and the changes of detail are the same 35, all at 109 to 111 m. After a jump from the menu the detail is complete in 1.0 to 1.8 s, was 1.7 to 2.1. Right after loading, the first view has all its detail after 1.5 s, was 2.4 to 2.7: a city block passes ahead of the rest of the queue, or it would take 4 s.
+- **Shadow programs:** `compileAsync` leaves them out, and five were linked on the way (Samuel's took 120 to 200 ms on a first visit). `linkShadows` links them behind the loading screen: none on the way now, same loading time.
+- **Pedestrians:** 1.99 to 1.35 ms a frame. The memory of open ground gave the same answer as the exact check in 3.9 million real questions.
+- **Memory:** GPU buffers stay level over two round trips, at 784 MB against 727.
+- **Flicker:** the camera stays and only its near plane moves a little, so every pixel that changes belongs to surfaces fighting for depth. Colour change added up over 20 stops: 12.07 to 0.81 million by day, 6.62 to 0.51 at night. The piers and bands of the offices were 83% of it by day.
+- **Measured and dropped:** sharing vertices through an index (0.1 to 0.4 ms of 27), skipping the matrices of still objects (0.2 ms for the whole scene), culling what is off screen (0.9 of 10.5 million triangles).
+- **What limits the rate now:** the GPU, about 19 ms in London; the page's own work is about 9.5 ms.
+
 ## London Eye on desktop — 2026-12-31
 
 Built in code; phones keep `london-eye.lod0.glb`. A/B switch: `?fx=-eye`.

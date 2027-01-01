@@ -4211,7 +4211,10 @@ function townhouseGeometry(plot, recipe, level = 0, storage = null, modular = fa
 		for (const side of [-1, 1]) box(side * (w / 2 - .1), recipe.eaves / 2, front + .045, .065, recipe.eaves - .16, .065, SURFACE.trim, 1);
 		box(0, recipe.eaves - .2, front + .06, w, .09, .1, SURFACE.trim, 1);
 	}
-	if (level === 0 && recipe.bands !== false) for (const y of [recipe.ground, recipe.ground + recipe.upper]) box(0, y, 0, w + .14, .12, d + .14, SURFACE.stone, 1);
+	if (level === 0 && recipe.bands !== false) for (const y of [recipe.ground, recipe.ground + recipe.upper]) {
+		const out = recipe.eaves - y < .2 ? .12 : .14;
+		box(0, y, 0, w + out, .12, d + out, SURFACE.stone, 1);
+	}
 	if (!modular) box(0, recipe.eaves - .09, 0, width - .04, .18, depth - .04, SURFACE.trim);
 	const half = width / 2 - .02, rz = (recipe.bayWindows ? d : depth) / 2 - .02, dy = recipe.ridge - recipe.eaves, slope = Math.hypot(half, dy);
 	if (recipe.roof === "side" || recipe.roof === "hip") {
@@ -4495,7 +4498,7 @@ function townhouseGeometry(plot, recipe, level = 0, storage = null, modular = fa
 	}
 	if (recipe.chimney) {
 		const top = height - .02, base = recipe.eaves + dy * .35;
-		box(-w * .31, (top + base) / 2, -d * .18, .55, top - base, .55, SURFACE.brick);
+		box(-w * .31, (top + base) / 2 - .01, -d * .18, .55, top - base - .02, .55, SURFACE.brick);
 		box(-w * .31, top - .08, -d * .18, .68, .16, .68, SURFACE.stone, 1);
 	}
 	if (recipe.gardenPair) {
@@ -5062,7 +5065,7 @@ function createMidriseSlice(plot, recipe = midriseRecipe(plot)) {
 		}
 		if (recipe.brise && front) for (let f = 1; f < recipe.floors; f++) box(0, recipe.ground + f * upper - .08, d / 2, w + .08, .14, .32, SURFACE.stone, 1);
 		if (!back && recipe.emphasis !== "horizontal") for (let i = 0; i <= bays; i++) {
-			const u = -span / 2 + .14 + i * (span - .28) / bays, y = (recipe.ground + roofY) / 2, h = roofY - recipe.ground;
+			const u = -span / 2 + .14 + i * (span - .28) / bays, h = roofY - .19 - recipe.ground, y = recipe.ground + h / 2;
 			if (front) box(u, y, d / 2 + .045, .16, h, .12, SURFACE.trim, 0);
 			else box(side * (w / 2 + .045), y, u, .12, h, .16, SURFACE.trim, 0);
 		}
@@ -5097,9 +5100,9 @@ function createMidriseSlice(plot, recipe = midriseRecipe(plot)) {
 		0,
 		-1
 	], SURFACE.plaster);
-	if (!recipe.simplified) for (let f = 0; f < recipe.floors; f++) box(0, recipe.ground + f * upper - .055, 0, w + .16, .11, d + .16, SURFACE.trim, 1);
+	if (!recipe.simplified) for (let f = 0; f < recipe.floors - 1; f++) box(0, recipe.ground + f * upper - .055, 0, w + .16, .11, d + .16, SURFACE.trim, 1);
 	box(0, roofY - .1, 0, w + .22, .2, d + .22, SURFACE.stone);
-	box(0, roofY + .025, 0, w, .05, d, SURFACE.roof);
+	box(0, roofY + .025, 0, w - .04, .05, d - .04, SURFACE.roof);
 	for (const zz of [-d / 2 + .09, d / 2 - .09]) box(0, roofY + .32, zz, w, .64, .18, SURFACE.plaster);
 	for (const xx of [-w / 2 + .09, w / 2 - .09]) box(xx, roofY + .32, 0, .18, .64, d, SURFACE.plaster);
 	for (const zz of [-d / 2 + .09, d / 2 - .09]) box(0, roofY + .66, zz, w + .08, .06, .24, SURFACE.stone, 1);
@@ -5152,7 +5155,7 @@ function createMidriseSlice(plot, recipe = midriseRecipe(plot)) {
 		for (let i = 0; i < 3; i++) {
 			const h = i === 1 ? .56 : .28, x = (i - 1) * span;
 			box(x, base + h / 2, z, span, h, .3, SURFACE.brick);
-			box(x, base + h - .035, z, span, .07, .34, SURFACE.stone, 1);
+			box(x, base + h - .02, z, span, .07, .34, SURFACE.stone, 1);
 		}
 	}
 	if (recipe.gardenRoof) {
@@ -5448,7 +5451,7 @@ function createOfficeSlice(plot, recipe = officeRecipe(plot)) {
 		}
 		for (let i = 0; i <= bays; i++) {
 			const u = -span / 2 + i * bay;
-			panel(i === 0 ? -span / 2 - .12 : u - .16, i === bays ? span / 2 + .12 : u + .16, .3, top, .12, recipe.emphasis === "horizontal" ? SURFACE.roof : SURFACE.trim);
+			panel(i === 0 ? -span / 2 - .12 : u - .16, i === bays ? span / 2 + .12 : u + .16, .3, top, .135, recipe.emphasis === "horizontal" ? SURFACE.roof : SURFACE.trim);
 		}
 	}
 	function depthFacade(face, span, bays) {
@@ -5583,10 +5586,10 @@ function createOfficeSlice(plot, recipe = officeRecipe(plot)) {
 	facadeFor("west", d, sideBays);
 	box(0, .15, 0, w, .3, d, SURFACE.stone);
 	box(0, recipe.lobbyHeight - .08, 0, w + .12, .16, d + .12, SURFACE.stone);
-	const overhang = recipe.depth ? .4 : 0;
+	const overhang = recipe.depth ? .4 : .32;
 	box(0, top + .06, 0, w + overhang, .12, d + overhang, SURFACE.roof);
-	for (const zz of [-d / 2 + .1, d / 2 - .1]) box(0, top + .36, zz, w, .6, .2, SURFACE.stone);
-	for (const xx of [-w / 2 + .1, w / 2 - .1]) box(xx, top + .36, 0, .2, .6, d, SURFACE.stone);
+	for (const zz of [-d / 2 + .1, d / 2 - .1]) box(0, top + .39, zz, w, .54, .2, SURFACE.stone);
+	for (const xx of [-w / 2 + .1, w / 2 - .1]) box(xx, top + .39, 0, .2, .54, d, SURFACE.stone);
 	if (recipe.depth) box(0, top + .69, 0, w + .4, .06, d + .4, SURFACE.trim, 1);
 	if (recipe.rooftop !== false) {
 		const y = top + .12;
@@ -6622,7 +6625,7 @@ function createShopSlice(plot, neighbors = [], recipe = shopRecipe(plot, neighbo
 	}
 	box(0, recipe.ground + .04, 0, w + .13, .13, d + .13, SURFACE.stone, 1);
 	box(0, roofY - .1, 0, w + .18, recipe.cornice === "slim" ? .08 : .18, d + .18, SURFACE.trim);
-	box(0, roofY + .025, 0, w, .05, d, SURFACE.roof);
+	box(0, roofY + .025, 0, w - .04, .05, d - .04, SURFACE.roof);
 	const parapet = recipe.parapet ?? .4;
 	for (const zz of [-front + .08, front - .08]) box(0, roofY + .03 + parapet / 2, zz, w, parapet, .16, recipe.upperSurface ?? SURFACE.plaster);
 	for (const xx of [-w / 2 + .08, w / 2 - .08]) box(xx, roofY + .03 + parapet / 2, 0, .16, parapet, d, recipe.upperSurface ?? SURFACE.plaster);
@@ -7110,7 +7113,7 @@ function rolloutRecipe(p, kind, neighbors = [p]) {
 		][Math.floor(seed / 17) % 3],
 		crown: silhouette === "straight" ? 0 : silhouette === "stepped" ? 1 : 2,
 		...silhouette === "finned" ? {
-			finDepth: .2,
+			finDepth: .19,
 			finWidth: .18
 		} : {}
 	};

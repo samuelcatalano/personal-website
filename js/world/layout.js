@@ -119,6 +119,19 @@ export const swapTunnelFrame = (curve, stops) => {
   const c = curve.getPointAt(t), tan = curve.getTangentAt(t);
   return { t, speed, x: c.x, z: c.z, tx: tan.x, tz: tan.z, reach: SWAP_TUNNEL.half + SWAP_TUNNEL.ramp };
 };
+// Ambient traffic crosses the region borders out of sight: under the cover of the Sao Paulo -> London tunnel, and under the arch at each end of Scotland.
+// The camera only ever looks at a passage from the player's side, so the spot nothing shows from depends on where the player is: the centre for a player who
+// has not reached it, `back` metres before it for one already past, `own` for the player's own lane, nearer the camera (measured by drawing a car and a bus
+// in place at 1440x900 from every view of each passage: 0 px, at worst a 50 px corner of a bus).
+export function regionPassages(curve, stops) {
+  const swap = swapTunnelFrame(curve, stops), e = 1e-4;
+  return [{ t: swap.t, speed: swap.speed, back: 4, own: 4 }, ...underpassFrames(curve, stops).map((u) => {
+    const q = curve.getPointAt(u.tc + e);
+    return { t: u.tc, speed: Math.hypot(q.x - u.x, q.z - u.z) / e, back: 6.5, own: 13 };
+  })];
+}
+export const borderAt = (c, route, own = false) => c.t - (route < c.t ? 0 : own ? c.own : c.back) / c.speed;
+export const underCover = (c, t, route, own = false) => Math.abs(t - borderAt(c, route, own)) * c.speed < (own ? 4 : 1.5); // metres a vehicle has to make its change in; the player's lane moves with the scroll, far faster
 export function heroVehicleAt(t, swap, archIn, archOut, vehicles) {
   if (t < swap) return vehicles.mini;
   return t >= archIn && t < archOut ? vehicles.glasgow : vehicles.london;

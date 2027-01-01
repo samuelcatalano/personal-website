@@ -4,7 +4,7 @@ import { PALETTE as P } from './palette.js';
 import { blockMaterial } from './textures.js';
 
 const CHUNK = 160;
-const LEVEL = Object.freeze({ road: 0.08, sidewalk: 0.12, access: 0.12 });
+const LEVEL = Object.freeze({ road: 0.08, sidewalk: 0.118, access: 0.118 }); // 2 mm under the park paths and bridge streets they cross (0.12)
 
 export const inscribedAnchorWidth = (roadWidth, tx, tz) => roadWidth / (Math.abs(tx) + Math.abs(tz));
 

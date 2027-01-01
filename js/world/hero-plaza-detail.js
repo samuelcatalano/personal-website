@@ -114,8 +114,8 @@ function furniture({ add, obstacle, S, tints }) {
     pools.push([x, z, .6, .08]);
   };
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (sx < 0 || sz > 0) lampPost(sx * 6.6, sz * 2.2); // not the south-east one: the tunnel parapet is there
-  // Waste bins beside the seats.
-  for (const [x, z] of [[-6.9, 5.5], [6.9, 5.5], [-6.9, -5.9], [6.9, -5.9]]) {
+  // Waste bins beside the seats: none south-east either, where one stood in the air inside the tunnel mouth.
+  for (const [x, z] of [[-6.9, 5.5], [6.9, 5.5], [-6.9, -5.9]]) {
     add(new THREE.CylinderGeometry(.21, .19, .8, 12), x, .45, z, S.roof, [.18, .24, .22]);
     add(new THREE.CylinderGeometry(.23, .23, .05, 12), x, .87, z, S.roof, iron);
     obstacle('bin', x, z, .5, .5);
