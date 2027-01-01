@@ -139,6 +139,6 @@ export function createHeroRealm(){
   const plantingMaterial=createPlantMaterial(),planting=new THREE.Mesh(plantingGeometry,plantingMaterial);
   planting.name='hero-planting';planting.castShadow=planting.receiveShadow=true;group.add(planting);
   const water=createPlazaWater();group.add(water);
-  let disposed=false;group.userData={obstacles,seats,newLights:0,lampPools:[...[-8.7,8.7].flatMap(x=>[-14,14].map(z=>[-283+x,z,.6])),...extra.pools.map(([x,z,k,y])=>[-283+x,z,k,y])],dispose(){if(disposed)return;disposed=true;group.children.filter(m=>m!==water).forEach(m=>m.geometry.dispose());water.userData.dispose();plantingMaterial.dispose();}};
+  let disposed=false;group.userData={obstacles,seats,newLights:0,lampPools:[...[-8.7,8.7].flatMap(x=>[-14,14].map(z=>[-283+x,z,.6])),...extra.pools.map(([x,z,k])=>[-283+x,z,k])],dispose(){if(disposed)return;disposed=true;group.children.filter(m=>m!==water).forEach(m=>m.geometry.dispose());water.userData.dispose();plantingMaterial.dispose();}};
   return group;
 }

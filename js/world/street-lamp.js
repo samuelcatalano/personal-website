@@ -6,6 +6,7 @@ import { east } from './layout.js';
 export function lampPost(lx, z, yaw = 0, style = 'uk') { const x = east(lx); spots.push([x, z, yaw, style]); every.push([x, z]); }
 // A light pool only, on the real route (x already real), `scale` x the usual size: the lantern on the fingerpost over the SP -> London tunnel (city.js)
 export function lampPoolAt(x, z, scale = 1) { every.push([x, z, scale]); }
+export const POOL_Y = 0.18; // m: the light pools (lamps.js) lie above every pavement and kerb (0.17), so that the light lands on all of them
 export const allLampSpots = () => every.map(([x, z, s = 1]) => [x, z, s]);
 export const lampSpots = () => spots.map(([x, z]) => [x, z]); // read-only copy for street-props.js clearance
 export async function buildLampPosts() {

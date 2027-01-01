@@ -111,7 +111,7 @@ function furniture({ add, obstacle, S, tints }) {
     add(new THREE.ConeGeometry(.3, .26, 6), x, 3.93, z, S.roof, iron);
     add(new THREE.SphereGeometry(.05, 8, 6), x, 4.1, z, S.roof, iron);
     obstacle('lamp', x, z, .6, .6);
-    pools.push([x, z, .6, .08]);
+    pools.push([x, z, .6]);
   };
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (sx < 0 || sz > 0) lampPost(sx * 6.6, sz * 2.2); // not the south-east one: the tunnel parapet is there
   // Waste bins beside the seats: none south-east either, where one stood in the air inside the tunnel mouth.
@@ -129,16 +129,16 @@ function furniture({ add, obstacle, S, tints }) {
   }
   // Night: in-ground uplights around the fountain basin, soft pools around it, and warm light at the terraces and stall.
   for (let i = 0; i < 12; i++) glass(new THREE.CylinderGeometry(.09, .09, .02, 8), Math.cos(i * Math.PI / 6) * 3.5, .102, Math.sin(i * Math.PI / 6) * 3.5, [1, .86, .6]);
-  for (const [x, z] of [[0, 4.6], [0, -4.6], [4.6, 0], [-4.6, 0]]) pools.push([x, z, .5, .09]);
+  for (const [x, z] of [[0, 4.6], [0, -4.6], [4.6, 0], [-4.6, 0]]) pools.push([x, z, .5]);
   for (const sx of [-1, 1]) for (const ax of [3.7, 5.95, 8.2]) {
     const x = sx * ax, z = 21.75;
     glass(new THREE.CylinderGeometry(.045, .045, .1, 8), x, .81, z);
-    pools.push([x, z, .34, .075]);
+    pools.push([x, z, .34]);
     if (ax === 5.95) continue; // the middle table has no umbrella
     for (let i = 0; i < 10; i++) glass(new THREE.SphereGeometry(.04, 6, 4), x + Math.cos(i * Math.PI / 5) * 1.2, 2.3, z + Math.sin(i * Math.PI / 5) * 1.2);
   }
   for (let i = 0; i < 5; i++) glass(new THREE.SphereGeometry(.045, 6, 4), -5.8 - 1.2 + i * .6, 2.45, -21.4);
-  pools.push([-5.8, -20.8, .42, .075]);
+  pools.push([-5.8, -20.8, .42]);
   return pools;
 }
 

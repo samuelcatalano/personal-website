@@ -11,7 +11,7 @@ Headless Chrome, M3 Max, 1440x900 at ratio 2, clear weather, against the previou
 - **Shadow programs:** `compileAsync` leaves them out, and five were linked on the way (Samuel's took 120 to 200 ms on a first visit). `linkShadows` links them behind the loading screen: none on the way now, same loading time.
 - **Pedestrians:** 1.99 to 1.35 ms a frame. The memory of open ground gave the same answer as the exact check in 3.9 million real questions.
 - **Memory:** GPU buffers stay level over two round trips, at 784 MB against 727.
-- **Flicker:** the camera stays and only its near plane moves a little, so every pixel that changes belongs to surfaces fighting for depth. Colour change added up over 20 stops: 12.07 to 0.81 million by day, 6.62 to 0.51 at night. The piers and bands of the offices were 83% of it by day.
+- **Flicker:** the camera stays and only its near plane moves a little, so every pixel that changes belongs to surfaces fighting for depth. Colour change added up over 20 stops: 12.07 to 0.81 million by day, 6.62 to 0.51 at night, and to 0.31 once the lamp light was raised above the pavements (2027-01-01). The piers and bands of the offices were 83% of it by day.
 - **Measured and dropped:** sharing vertices through an index (0.1 to 0.4 ms of 27), skipping the matrices of still objects (0.2 ms for the whole scene), culling what is off screen (0.9 of 10.5 million triangles).
 - **What limits the rate now:** the GPU, about 19 ms in London; the page's own work is about 9.5 ms.
 

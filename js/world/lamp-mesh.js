@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { REALISM } from './textures.js';
 import { fxOn } from './fx.js';
 
-// Two lamp families sharing two materials (metal + glowing glass), one InstancedMesh per family per material.
+// Two lamp families sharing two materials (metal + glowing glass), one InstancedMesh per family per material, and one for the feet.
 // uk: black cast-iron post (fluted base, tapered shaft, collar) with an octagonal tapered lantern, ~4 m.
 // br: galvanised tapered pole with a curved outreach arm and a flat LED head over local +x (the road), ~5 m.
 const part = (g, color, x = 0, y = 0, z = 0) => {
@@ -22,7 +22,7 @@ function ukParts() {
   glass.push(cyl(0.14, 0.21, 0.42, 3.6, '#ffe2a6', 8)); // tapered octagonal lantern
   for (let k = 0; k < 4; k++) metal.push(part(new THREE.BoxGeometry(0.025, 0.44, 0.025), IRON, 0.155, 3.81, 0.155).rotateY(k * Math.PI / 2)); // corner glazing bars
   metal.push(cyl(0.24, 0.05, 0.22, 4.02, IRON, 8), part(new THREE.SphereGeometry(0.05, 6, 4), IRON, 0, 4.27, 0)); // octagonal cap + finial
-  return [mergeGeometries(metal), mergeGeometries(glass)];
+  return [mergeGeometries(metal), mergeGeometries(glass), mergeGeometries(metal.slice(0, 2))];
 }
 function brParts() {
   const STEEL = '#8d949a', metal = [], glass = [];
@@ -31,7 +31,7 @@ function brParts() {
   metal.push(part(new THREE.TubeGeometry(arm, 8, 0.04, 6), STEEL));
   metal.push(part(new THREE.BoxGeometry(0.62, 0.1, 0.26), '#5d6368', 1.55, 5.2, 0)); // luminaire housing
   glass.push(part(new THREE.BoxGeometry(0.5, 0.03, 0.2), '#fff1d6', 1.57, 5.135, 0)); // LED lens underneath
-  return [mergeGeometries(metal), mergeGeometries(glass)];
+  return [mergeGeometries(metal), mergeGeometries(glass), metal[0].clone()];
 }
 
 // Spots: [x, z, yaw, style, baseY = 0, scale = 1]; elevated low posts reuse the same lamp geometry.
@@ -39,6 +39,7 @@ export function buildLamps(spots) {
   const group = new THREE.Group(), o = new THREE.Object3D(); group.name = 'street-lamps';
   const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.55 });
   const glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, emissive: '#000000' });
+  const foot = Object.assign(metal.clone(), { transparent: true, visible: false }); // drawn once more after the light pools (lamps.js): they lie above it and would make the dark metal glow
   glass.userData.glow = true; glass.userData.glowK = REALISM && fxOn('hdr') ? 8 : 1.6; // HDR: far above display white, see post.js
   glass.userData.glowColor = new THREE.Color('#ffd28a');
   const geoms = [];
@@ -47,7 +48,7 @@ export function buildLamps(spots) {
     if (!list.length) continue;
     make().forEach((g, j) => {
       geoms.push(g);
-      const m = new THREE.InstancedMesh(g, j ? glass : metal, list.length); m.name = `lamp-${style}-${j ? 'glass' : 'post'}`;
+      const m = new THREE.InstancedMesh(g, [metal, glass, foot][j], list.length); m.name = `lamp-${style}-${['post', 'glass', 'foot'][j]}`; if (j === 2) m.renderOrder = 3;
       list.forEach(([x, z, yaw, , y = 0, scale = 1], i) => { o.position.set(x, y, z); o.scale.setScalar(scale); o.rotation.y = yaw; o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
       m.castShadow = !j; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m);
     });
@@ -64,7 +65,7 @@ export function buildLamps(spots) {
     fragmentShader: `uniform float uNight; varying float vA; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - r), 2.2) * 0.55 * uNight * vA; gl_FragColor = vec4(vec3(1.0, 0.72, 0.4) * a, a); }`,
   });
   const halo = new THREE.Points(hg, hm); halo.name = 'lamp-halos'; halo.frustumCulled = false; halo.renderOrder = 6; group.add(halo);
-  group.userData.setNight = (n) => { glass.emissive.copy(glass.userData.glowColor).multiplyScalar(n * glass.userData.glowK); hm.uniforms.uNight.value = n; hm.uniforms.uPx.value = innerHeight * Math.min(devicePixelRatio || 1, 1.5) * 0.5; halo.visible = n > 0.02; };
-  group.userData.dispose = () => { geoms.forEach((g) => g.dispose()); metal.dispose(); glass.dispose(); hg.dispose(); hm.dispose(); };
+  group.userData.setNight = (n) => { glass.emissive.copy(glass.userData.glowColor).multiplyScalar(n * glass.userData.glowK); hm.uniforms.uNight.value = n; hm.uniforms.uPx.value = innerHeight * Math.min(devicePixelRatio || 1, 1.5) * 0.5; halo.visible = n > 0.02; foot.visible = n > 0.01; };
+  group.userData.dispose = () => { geoms.forEach((g) => g.dispose()); metal.dispose(); glass.dispose(); foot.dispose(); hg.dispose(); hm.dispose(); };
   return group;
 }
