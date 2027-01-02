@@ -180,6 +180,14 @@ export function finishArchitecture(geometries, plot, kind, recipe = {}, level = 
         profile(gable?side*dist:0,y,gable?0:side*dist,span,.045,.035,S.roof,[.97,.98,1],basis);
       }
     }
+    if(recipe.roof==='hip'){ // the two sloping ends: same rows at the same heights, so the courses meet along the hips
+      const apex=Math.max(0,half-rz),reach=half-apex;
+      for(const side of [-1,1]){
+        const slopeNormal=new THREE.Vector3(side*rise,reach,0).normalize(),down=new THREE.Vector3().crossVectors(slopeNormal,new THREE.Vector3(0,0,side)).normalize();
+        const basis=new THREE.Matrix3().set(0,down.x,slopeNormal.x,0,down.y,slopeNormal.y,side,down.z,slopeNormal.z);
+        for(let row=1;row<rows;row++){const f=row/rows;profile(side*(apex+reach*f),recipe.ridge-rise*f+.025,0,2*rz*f,.045,.035,S.roof,[.97,.98,1],basis);}
+      }
+    }
   }
   // Far LODs get only the articulation that reads at distance; near-only finish above is skipped for them.
   details.articulationStart=base.attributes.position.count+out.position.length/3;
@@ -241,6 +249,6 @@ export function finishLegacyBuilding(source,plot,neighbors=[]) {
   finishArchitecture(geometries,plot,plot.kind==='terrace'?'townhouse':plot.kind,{},0,neighbors);
   addRoomCoordinates(geometries[2],plot.x,plot.z);
   const group=new THREE.Group(),materials=townhouseMaterials();group.name=source.name;group.position.copy(source.position);
-  geometries.forEach((geometry,k)=>{geometry.computeBoundingBox();geometry.computeBoundingSphere();const mesh=new THREE.Mesh(geometry,k===2?roomGlassMaterial():materials.architecture);mesh.castShadow=k===0;mesh.receiveShadow=true;group.add(mesh);});
+  geometries.forEach((geometry,k)=>{geometry.computeBoundingBox();geometry.computeBoundingSphere();const mesh=new THREE.Mesh(geometry,k===2?roomGlassMaterial():materials.architecture);mesh.castShadow=k!==1;mesh.receiveShadow=true;group.add(mesh);});
   group.userData={...source.userData,archetype:'ordinary-legacy-finish'};return group;
 }

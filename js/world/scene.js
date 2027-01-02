@@ -9,12 +9,13 @@ import { createBoxes, buildMeshes } from './voxel.js';
 import { buildMotion } from './motion.js';
 import { buildCity, tree } from './city.js';
 import { buildRealCity } from './real-city.js';
+import { TOWERS, loadLondonTowers } from './london-towers.js';
 import { createHeroRealm } from './hero-realm.js';
 import { createTrees, growTrees } from './trees.js';
 import { buildPhoneBoxes, kioskSpots } from './phone.js';
 import { buildLampPosts, lampSpots } from './street-lamp.js';
 import { placeStreetProps, buildStreetProps } from './street-props.js';
-import { buildBackdrop, hazeTone, capRise } from './backdrop.js';
+import { buildBackdrop, hazeTone, capRise, NIGHT_PANE } from './backdrop.js';
 import { REALISM, preparePaving } from './textures.js';
 import { createSkyline } from './skyline.js';
 import { buildLandmarks } from './landmarks.js';
@@ -90,10 +91,9 @@ import { planUrbanRoads } from './urban-roads.js';
 import { createUrbanRoadMeshes, roadCoverageBoxes, roadGrassPlots, sampleRoadAnchors, inscribedAnchorWidth, subtractRect, URBAN_ROAD_LEVELS } from './urban-road-mesh.js';
 if (fxOn('specaa')) installSpecularAA(); // before any program links: every PBR material widens roughness by its normal's pixel footprint
 const BUS_LANE = 1.75, SCROLL_SMOOTH = 0.18, ARC = 10;
-// ?native=1: desktop draws at the screen's own resolution. The cap of 1.5 stretches the picture by a third on a Retina screen. Off by default because
-// Glasgow paid for it (23.7 -> 30.4 ms a frame on an M3 Max, 2026-12-29), mostly because the glass of the Riverside Museum drew the city twice: 20.3 ms
-// without that pass. The glass is gone from desktop (riverside-museum.js, 2026-12-31) and native was not measured again. Above 8.3 million pixels (a full-screen 4K) it stops growing, but never goes under 1.5.
-const NATIVE = new URLSearchParams(location.search).get('native') === '1';
+// Desktop draws at the screen's own resolution since 2027-01-01 (owner's choice; about 5 ms a frame more on an M3 Max, London and Glasgow alike). The old
+// cap of 1.5 stretched the picture by a third on a Retina screen: ?native=0 brings it back. Above 8.3 million pixels (a full-screen 4K) it stops growing, but never goes under 1.5.
+const NATIVE = new URLSearchParams(location.search).get('native') !== '0';
 const desktopRatio = (dpr) => Math.max(Math.min(dpr, 1.5), NATIVE ? Math.min(dpr, 2, Math.sqrt(3840 * 2160 / Math.max(1, innerWidth * innerHeight))) : 0);
 const LANDMARK_STARTUP_TIMEOUT = 5000; // ponytail: slower landmark GLBs use procedural geometry for this visit
 export const createHeroGroup = (candidates) => new THREE.Group().add(...candidates);
@@ -194,7 +194,8 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   const backdropCells = new Map();
   for (const b of distant.list) { const k = Math.floor(b.x / 160); (backdropCells.get(k) ?? backdropCells.set(k, []).get(k)).push(b); }
   for (const cell of backdropCells.values()) {
-    const part = buildMeshes(cell, { backdrop: true });
+    const part = buildMeshes(cell, { backdrop: true, glow: REALISM ? [NIGHT_PANE] : [], glowK: { [NIGHT_PANE]: 0.62 } }); // somebody is home out there too
+    part.traverse((o) => { if (o.material?.userData.glow) o.material.userData.glowColor = new THREE.Color('#ffb869'); });
     part.traverse((o) => { if (o.isInstancedMesh) o.computeBoundingSphere(); }); // explicit sphere per cell: frustum test needs it before the first render
     backdrop.add(part);
   }
@@ -494,6 +495,7 @@ export async function createWorld(canvas, stops, { reducedMotion = false, onProg
   let bigBenLod = null; // authored Big Ben LOD0/LOD1 (tools/landmarks/bigben); the procedural group stays hidden underneath as fallback
   const bigben = details.getObjectByName('bigben-geometry');
   if (bigben && !bigBenForced()) upgradeBigBen(bigben, { isDisposed: () => disposed, track: (m) => sky.track(m), env: landmarkEnv, faces: details.getObjectByName('bigben-four-clock-faces') }).then((l) => { bigBenLod = l; wake(); });
+  if (TOWERS) loadLondonTowers({ isDisposed: () => disposed, track: (m) => sky.track(m), env: landmarkEnv }).then((towers) => { if (towers) { scene.add(towers); wake(); } });
   let seLod = null; // authored Catedral da Se (tools/landmarks/se), same fallback rule
   const se = details.getObjectByName('se-geometry');
   if (se && !seForced()) startupLandmarks.push(upgradeSe(se, { isDisposed: () => disposed || startupLandmarksCancelled, track: (m) => sky.track(m), env: landmarkEnv }).then((l) => { seLod = l; wake(); }));

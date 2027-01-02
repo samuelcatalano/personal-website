@@ -25,7 +25,7 @@ export function townhouseRecipe(plot,neighbors=[]) {
 function townhouseGeometry(plot,recipe,level=0,storage=null,modular=false) {
   const {x,z,width,depth,height}=plot;
   if (![x,z,width,depth,height].every(Number.isFinite)||width<4.8||depth<5.5||height<recipe.ridge+.08-1e-6) throw new TypeError('Townhouse recipe does not fit plot');
-  const w=width-.3,d=depth-(recipe.bayWindows?.5:.3),front=d/2,openings=[];
+  const w=width-.3,d=depth-(recipe.bayWindows?.5:.3),front=d/2,openings=[],upperWall=recipe.upperWall??S.plaster; // each city's own walls: city-rollout.js cityHouse
   const buckets=storage?storage.map(b=>{b.count=0;return b}):Array.from({length:3},()=>({position:[],normal:[],uv:[],surface:[],color:[]}));
   function quad(points,normal,surface,bucket=0,uv) {
     points=points.map(p=>new THREE.Vector3(...p));
@@ -60,12 +60,12 @@ function townhouseGeometry(plot,recipe,level=0,storage=null,modular=false) {
       const [px,py,pz]=pt(u,y,v);
       return alongZ?box(px,py,pz,wu,h,t,surface,bucket):box(px,py,pz,t,h,wu,surface,bucket);
     };
-    const ys=[...new Set([0,.35,recipe.ground,recipe.eaves,...holes.flatMap(o=>[o.y-o.h/2,o.y+o.h/2])])].sort((a,b)=>a-b);
+    const ys=[...new Set([0,recipe.plinth??.35,recipe.ground,recipe.eaves,...holes.flatMap(o=>[o.y-o.h/2,o.y+o.h/2])])].sort((a,b)=>a-b);
     // Emit only the wall spans between openings in this row; a global X/Y grid over-tessellates blank wall.
     for(let j=1;j<ys.length;j++){
       const y=(ys[j-1]+ys[j])/2,active=holes.filter(o=>Math.abs(y-o.y)<o.h/2).sort((a,b)=>a.u-b.u);
       let left=-span/2;
-      const wallTo=right=>{if(right>left+1e-6)quad([pt(left,ys[j-1]),pt(right,ys[j-1]),pt(right,ys[j]),pt(left,ys[j])],normal,y<.35?S.stone:y<recipe.ground?S.brick:S.plaster);};
+      const wallTo=right=>{if(right>left+1e-6)quad([pt(left,ys[j-1]),pt(right,ys[j-1]),pt(right,ys[j]),pt(left,ys[j])],normal,y<(recipe.plinth??.35)?S.stone:y<recipe.ground?recipe.groundWall??S.brick:upperWall);};
       for(const o of active){wallTo(o.u-o.w/2);left=Math.max(left,o.u+o.w/2);}
       wallTo(span/2);
     }
@@ -84,6 +84,7 @@ function townhouseGeometry(plot,recipe,level=0,storage=null,modular=false) {
       }else if(o.type!=='door'){
         if(level===0&&!useModules)piece(o.u,lo-f/2,.06,o.w+.22,.10,.15,S.stone);
         if(recipe.bayWindows&&frontFace&&o.y>recipe.ground){box(o.u,o.y,front+.12,o.w+.28,o.h+.22,.24,S.stone,1);box(o.u,o.y,front+.12,o.w,o.h,.18,S.glass,2);}
+        if(recipe.shutters&&frontFace&&level===0&&o.y>recipe.ground)for(const s of [-1,1])for(const k of [0,1])piece(o.u+s*(o.w/2+f+.24),o.y+(k-.5)*(o.h/2+.01),.05,.42,o.h/2-.03,.06,S.door);
         if(useModules)return;
         quad([pt(o.u-.0275,lo,-recipe.reveal+.045),pt(o.u+.0275,lo,-recipe.reveal+.045),pt(o.u+.0275,hi,-recipe.reveal+.045),pt(o.u-.0275,hi,-recipe.reveal+.045)],normal,S.trim,1);
         quad([pt(a,o.y+.09,-recipe.reveal+.05),pt(b,o.y+.09,-recipe.reveal+.05),pt(b,o.y+.145,-recipe.reveal+.05),pt(a,o.y+.145,-recipe.reveal+.05)],normal,S.trim,1);
@@ -96,17 +97,17 @@ function townhouseGeometry(plot,recipe,level=0,storage=null,modular=false) {
   const upper=Array.from({length:recipe.floors-1},(_,i)=>recipe.ground+recipe.upper*(i+.52));
   const bayPositions=recipe.bays===2?[-w*recipe.bayOffset,w*recipe.bayOffset]:Array.from({length:recipe.bays},(_,i)=>(i-(recipe.bays-1)/2)*w/recipe.bays);
   const frontHoles=upper.flatMap(y=>bayPositions.map(u=>({u,y,w:recipe.windowWidth,h:recipe.windowHeight,type:'window'})));
-  if(recipe.bays===2)frontHoles.push({u:-recipe.entrySide*w*.24,y:1.65,w:1.2,h:1.5,type:'window'},{u:recipe.entrySide*w*.24,y:.12+2.2/2,w:.95,h:2.2,type:'door'});
+  if(recipe.bays===2)frontHoles.push(recipe.garage?{u:-recipe.entrySide*w*.22,y:.06+2.1/2,w:Math.min(2.5,w*.38),h:2.1,type:'door'}:{u:-recipe.entrySide*w*.24,y:1.65,w:1.2,h:1.5,type:'window'},{u:recipe.entrySide*w*.24,y:.12+2.2/2,w:.95,h:2.2,type:'door'});
   else bayPositions.forEach((u,i)=>{const door=i===(recipe.entrySide>0?recipe.bays-1:0);frontHoles.push({u,y:door?.12+2.2/2:1.65,w:door?.95:1.2,h:door?2.2:1.5,type:door?'door':'window'});});
   const sideHoles=upper.flatMap(y=>[-d*.29,d*.19].map(u=>({u,y,w:1.0,h:Math.min(1.45,recipe.windowHeight),type:'window'})));
   sideHoles.unshift({u:d*.19,y:1.65,w:1.0,h:1.35,type:'window'});
   facade('front',w,frontHoles);
   if(recipe.exposedWest)facade('west',d,sideHoles);
-  else quad([[-w/2,0,-d/2],[-w/2,0,d/2],[-w/2,recipe.eaves,d/2],[-w/2,recipe.eaves,-d/2]],[-1,0,0],S.plaster);
+  else quad([[-w/2,0,-d/2],[-w/2,0,d/2],[-w/2,recipe.eaves,d/2],[-w/2,recipe.eaves,-d/2]],[-1,0,0],upperWall);
   if(recipe.exposedBack!==false)facade('back',w,frontHoles.filter(o=>o.type==='window'));
-  else quad([[-w/2,0,-d/2],[w/2,0,-d/2],[w/2,recipe.eaves,-d/2],[-w/2,recipe.eaves,-d/2]],[0,0,-1],S.plaster);
+  else quad([[-w/2,0,-d/2],[w/2,0,-d/2],[w/2,recipe.eaves,-d/2],[-w/2,recipe.eaves,-d/2]],[0,0,-1],upperWall);
   if(recipe.exposedEast!==false)facade('east',d,sideHoles);
-  else quad([[w/2,0,-d/2],[w/2,0,d/2],[w/2,recipe.eaves,d/2],[w/2,recipe.eaves,-d/2]],[1,0,0],S.plaster);
+  else quad([[w/2,0,-d/2],[w/2,0,d/2],[w/2,recipe.eaves,d/2],[w/2,recipe.eaves,-d/2]],[1,0,0],upperWall);
   if(level===0){
     // Painted drainage belongs to trim; the roof surface receives dark commercial-spandrel shading.
     for(const side of [-1,1])box(side*(w/2-.10),recipe.eaves/2,front+.045,.065,recipe.eaves-.16,.065,S.trim,1);
@@ -201,7 +202,7 @@ export function roofDetail(plot,recipe,variety=false) {
 export function modularGeometry(plot,recipe,modules,variety=false) {
   const sp=variety&&plot.x<0;
   const {geometries,metadata}=townhouseGeometry(plot,recipe,0,null,true),extra=[[],[],[]],w=plot.width-.3,d=plot.depth-.3,front=metadata.front;
-  const moduleGeometry=(category,index,position,rotation,scale,surfaceByRole)=>{
+  const moduleGeometry=(category,index,position,rotation,scale,surfaceByRole,tone)=>{
     const name=moduleNames[category][index%moduleNames[category].length],module=modules.get(name);
     const anchor={window:'center of sill line on facade plane',door:'center of threshold on facade plane',cornice:'center of wall run at underside datum',roof:'center of roof contact footprint'}[category];
     if(!module||module.category!==category||module.anchor!==anchor)throw new Error(`Townhouse kit contract mismatch for ${name}`);
@@ -211,7 +212,7 @@ export function modularGeometry(plot,recipe,modules,variety=false) {
       geometry.applyMatrix4(matrix);
       const surface=surfaceByRole[role];
       geometry.setAttribute('aSurface',new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(surface),1));
-      const tint=palette[surface]||[1,1,1],colors=new Float32Array(geometry.attributes.position.count*3);
+      const tint=tone??palette[surface]??[1,1,1],colors=new Float32Array(geometry.attributes.position.count*3);
       for(let i=0;i<colors.length;i+=3)colors.set(tint,i);
       geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
       if(!geometry.attributes.normal)geometry.computeVertexNormals();
@@ -232,7 +233,7 @@ export function modularGeometry(plot,recipe,modules,variety=false) {
       const lit=((faceIndex*5+(face?1:0)+recipe.windowSeed)%7)<3;
       moduleGeometry('window',wi,new THREE.Vector3(x, o.y-o.h/2, face?z-.06:z),rotation,scale,{mass:S.stone,trim:S.trim,glass:lit?S.litGlass:S.glass});
     }else{
-      const doorIndex=sp?SP.door[(hash>>>5)%5]:variety?(hash>>>5)%4:(recipe.windowSeed+(recipe.structural==='B'?3:0))%6,dims=[[1.02,2.24],[1.02,2.32],[1.34,2.35],[1.48,2.42],[2.05,2.62],[2.32,2.72],[1.02,2.3],[1.02,2.3]][doorIndex];
+      const doorIndex=o.w>1.6?7:sp?SP.door[(hash>>>5)%5]:variety?(hash>>>5)%4:(recipe.windowSeed+(recipe.structural==='B'?3:0))%6,dims=[[1.02,2.24],[1.02,2.32],[1.34,2.35],[1.48,2.42],[2.05,2.62],[2.32,2.72],[1.02,2.3],[1.02,2.3]][doorIndex];
       scale.set(o.w/dims[0],o.h/dims[1],1);
       moduleGeometry('door',doorIndex,new THREE.Vector3(x,.09,z-.06),rotation,scale,{mass:S.door,trim:S.trim,glass:S.glass});
     }
@@ -240,7 +241,7 @@ export function modularGeometry(plot,recipe,modules,variety=false) {
   const corniceY=recipe.eaves-.3;
   moduleGeometry('cornice',sp?SP.cornice[(hash>>>7)%5]:variety?(hash>>>7)%5:(recipe.palette+recipe.windowSeed)%5,new THREE.Vector3(0, corniceY, front-.12),new THREE.Quaternion(),new THREE.Vector3(w/5.08,1,1),{mass:S.stone,trim:S.trim,glass:S.glass});
   const roof=roofDetail(plot,recipe,variety);
-  moduleGeometry('roof',roof.index,new THREE.Vector3(roof.x,roof.y,0),new THREE.Quaternion(),new THREE.Vector3(1,1,1),{mass:S.roof,trim:S.roof,glass:S.glass});
+  moduleGeometry('roof',roof.index,new THREE.Vector3(roof.x,roof.y,0),new THREE.Quaternion(),new THREE.Vector3(1,1,1),roof.index===5?{mass:S.trim,trim:S.trim,glass:S.glass}:{mass:S.roof,trim:S.roof,glass:S.glass},roof.index===5?[.20,.42,.74]:undefined); // 5: the blue water tank of a Brazilian roof, not a terracotta drum
   const result=geometries.map((base,i)=>{
     const merged=mergeGeometries([base,...extra[i]],false);
     base.dispose();extra[i].forEach(g=>g.dispose());

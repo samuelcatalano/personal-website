@@ -17,6 +17,7 @@ export function createMood(stops, { weather = visitWeather, reducedMotion = fals
     const amount = Math.max(climate.rain > 0 ? climate.cover : 0, Math.max(0, (climate.cover - .5) / .5)), palette = { ...base }, rainy = base.rainy ?? RP[region]; // a look can bring its own rain palette
     for (const k of COLS) if (rainy[k]) palette[k] = base[k].map((v, i) => v + (rainy[k][i] - v) * amount);
     palette.sun = base.sun + ((rainy.sun ?? base.sun * 0.28) - base.sun) * amount;
+    if (region === 'sp') palette.shadow = base.shadow * (1 - 0.62 * amount); // under a closed sky the sun has no edge; London and Glasgow keep the gold and the dusk they were approved with
     palette.hemi = base.hemi + ((rainy.hemi ?? base.hemi + 0.25) - base.hemi) * amount;
     // Mild veil under overcast (art direction 2026-11-16): 0.48 cut the fog distances to ~0.58 at full cover, so far rows merged into one grey band.
     palette.fogNear = base.fogNear * (1 - 0.30 * amount); palette.fogFar = base.fogFar * (1 - 0.30 * amount);

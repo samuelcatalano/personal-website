@@ -130,7 +130,7 @@ export function createOfficeSlice(plot,recipe=officeRecipe(plot)) {
     const geometry=new THREE.BufferGeometry();
     for(const [key,size]of [['position',3],['normal',3],['uv',2],['aSurface',1],['color',3]])geometry.setAttribute(key,new THREE.Float32BufferAttribute(data[key],size));
     geometry.computeBoundingBox();geometry.computeBoundingSphere();
-    const mesh=new THREE.Mesh(geometry,k===2?materials.glass:materials.architecture);mesh.name=['office-mass','office-trim','office-glass'][k];mesh.castShadow=k===0;mesh.receiveShadow=true;g.add(mesh);
+    const mesh=new THREE.Mesh(geometry,k===2?materials.glass:materials.architecture);mesh.name=['office-mass','office-trim','office-glass'][k];mesh.castShadow=k!==1;mesh.receiveShadow=true;g.add(mesh);
   });
   g.userData={archetype:'office-slice',plotId:plot.id,recipe};return g;
 }

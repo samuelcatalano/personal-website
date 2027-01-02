@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { loadGlb } from './glb-loader.js';
+import { REALISM } from './textures.js';
+import { MASP_FINISH } from './landmark-finish.js';
 // Authored MASP (tools/landmarks/masp): LOD0 mesh with one atlas material (KTX2 baseColor + ORM + emissive), same local frame as
 // createMasp (origin = footprint centre at ground level, x along the long side). Same pattern as bigben-asset.js; the procedural group stays
 // as the fallback: it is hidden, never removed, so a failed load changes nothing.
@@ -23,9 +25,9 @@ export const loadMaspAsset = () => pending ??= Promise.all(URLS.map((u) => loadG
   float maspRed = smoothstep(0.30, 0.55, diffuseColor.r - max(diffuseColor.g, diffuseColor.b));
   float maspDrift = maspN(vec2(vMaspP.x * 0.09 + vMaspP.z * 0.05, vMaspP.y * 0.12)) * 2.0 - 1.0;
   float maspStreak = maspN(vec2((vMaspP.x + vMaspP.z) * 0.8, 3.0)) * 2.0 - 1.0;
-  diffuseColor.rgb *= 1.0 + maspRed * (0.09 * maspDrift + 0.04 * maspStreak - 0.16 * (1.0 - smoothstep(0.0, 7.0, vMaspP.y)));`);
+  diffuseColor.rgb *= 1.0 + maspRed * (0.09 * maspDrift + 0.04 * maspStreak - 0.16 * (1.0 - smoothstep(0.0, 7.0, vMaspP.y)));${REALISM ? MASP_FINISH : ''}`);
       };
-      m.customProgramCacheKey = () => 'masp-red-variation-1'; } });
+      m.customProgramCacheKey = () => 'masp-red-variation-3' + REALISM; } });
     return lods;
   }).catch(() => null);
 // Adds authored LOD0 under the procedural group, hides the fallback and returns the scene updater.

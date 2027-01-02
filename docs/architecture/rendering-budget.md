@@ -1,5 +1,14 @@
 # Rendering budget
 
+## Twenty visual points and native resolution — 2027-01-01
+
+Headless Chrome without a frame cap, M3 Max, 1440x900 at ratio 2, clear weather, one run of 3 s per case, so approximate. Not measured: weaker machines, Safari, Firefox.
+
+- **The new geometry and shaders are within the noise:** at the old cap of 1.5 London (stop 9.5) ran at 54.7 fps before and 54.2 after, Glasgow (stop 12) at 52 and 52.7. That includes glass in the shadow pass (about 104,000 triangles), the beds, the far windows and the five towers.
+- **Native resolution is the default now, at the owner's request:** 42.1 fps in London and 40.7 in Glasgow, about 5 ms a frame more. `?native=0` brings the old cap back.
+- **The five towers, rebuilt in Blender the same day:** 31,274 triangles and 2.9 MB in five files, one draw each, no shadows cast. They load after the city and nothing waits for them. Against the five generic towers they replaced (`?fx=-towers`): 23.5 ms a frame and 23.2 at stop 16, 23.3 and 22.9 at stop 18 (M3 Max, headless and uncapped, 1440x900 at 2x, one run each).
+- **Switches:** `?fx=-towers` for the skyline of London. The rest has none.
+
 ## Smoothness and flicker — 2026-12-31
 
 Headless Chrome, M3 Max, 1440x900 at ratio 2, clear weather, against the previous commit. Not measured: weaker machines, Safari, Firefox.
@@ -95,7 +104,7 @@ Approved by the owner. Desktop only; phones are unchanged. No new asset, module 
 
 Frame time on an M3 Max, headless, uncapped, 1440×900, ratio 1.5: Glasgow (stop 12) 22.7 to 23.8 ms against 22.5 to 23.4 before; night street (stop 15) about 13.9 against 13.5. Not checked: flicker in motion.
 
-`?native=1` draws at the screen's own resolution and is off: Glasgow goes from 23.7 to 30.4 ms, because the Riverside Museum's transmissive glass draws the opaque city twice. Without that second pass native costs 20.3 ms.
+(Superseded on 2027-01-01: native is the default.) `?native=1` drew at the screen's own resolution and was off: Glasgow goes from 23.7 to 30.4 ms, because the Riverside Museum's transmissive glass draws the opaque city twice. Without that second pass native costs 20.3 ms.
 
 Tried and rejected by the owner the same day: seats, passengers and handrails inside the double-decker at night.
 

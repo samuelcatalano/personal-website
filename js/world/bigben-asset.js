@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadGlb } from './glb-loader.js';
 import { REALISM } from './textures.js';
 import { hangDials } from './bigben-dial.js';
+import { WESTMINSTER_STONE, finishLocal, westminsterSkyline } from './landmark-finish.js';
 // Authored Big Ben + Westminster river front (tools/landmarks/bigben): one mesh / one atlas material (KTX2 baseColor + ORM + emissive).
 // The procedural group from landmark-geometry.js stays as the fallback: it is hidden, never removed, so a failed load changes nothing.
 const HD = REALISM, GLB_V = HD ? '4' : '9'; // desktop: the tower measured on the owner's photographs, with its own dials (tools/landmarks/bigben/tower.py); phones keep the earlier bake. Bump when the processed GLBs are regenerated (static hosts cache GLBs aggressively)
@@ -18,8 +19,9 @@ export const loadBigBenAsset = () => pending ??= Promise.all(URLS.map((u) => loa
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFloodY;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFloodY = (modelMatrix * vec4(transformed, 1.0)).y;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFloodY;')
           .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive * (1.0 + 0.30 * (1.0 - smoothstep(0.0, 16.0, vFloodY)) - 0.22 * smoothstep(14.0, 32.0, vFloodY));');
+        if (HD) { finishLocal(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFin; varying vec3 vFinN;').replace('#include <color_fragment>', '#include <color_fragment>\n' + WESTMINSTER_STONE); } // blind tracery on the river front
       };
-      m.customProgramCacheKey = () => 'bigben-flood-gradient-1'; } });
+      m.customProgramCacheKey = () => 'bigben-flood-gradient-2' + HD; } });
     return lods;
   }).catch(() => null);
 // Adds the LOD meshes under the procedural group (same local frame), hides the procedural meshes, returns { update() } (kept for the scene loop; nothing to swap).
@@ -33,6 +35,7 @@ export async function upgradeBigBen(group, { isDisposed, track, env, faces }) {
   });
   for (const c of [...group.children]) c.visible = false;
   group.add(...meshes);
+  if (HD) { const crown = westminsterSkyline(); track?.(crown.material); env?.register(crown.material, { k: 0.85, metal: 0 }); group.add(crown); }
   if (HD && faces) hangDials(faces, group.position); // the photographed clock hangs lower and is smaller than the fallback's
   return { update() {} };
 }

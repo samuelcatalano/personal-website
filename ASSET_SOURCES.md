@@ -1,5 +1,9 @@
 # Asset sources
 
+## Reference photographs only — 2027-01-01
+
+MASP, the Gilbert Scott Building, the Palace of Westminster and the five towers of the London skyline were made after the photographs that Wikimedia Commons returns for their names, looked at in the browser. No photograph, texture or model was copied or ships with the site: the work is geometry and shader code (`js/world/landmark-finish.js`, `js/world/plaza-kit.js`) and original Blender models (`assets/processed/landmarks/london/*.glb`, built by `tools/landmarks/london-towers`, whose README lists the measures and where they come from).
+
 ## Pedestrians: Microsoft Rocketbox — 2026-12-29
 
 | Asset | Path | Source | Author | Licence | Use |

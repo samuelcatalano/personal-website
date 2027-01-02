@@ -1022,8 +1022,12 @@ body.ui-hidden #toast { bottom: 76px; }
 /* Desktop finish: one corner scale, quiet chrome and flush sticky bands. It sits last because the base rules above follow the first desktop block and win on order. */
 @media (min-width: 768px) {
   /* a sticky child stops at the panel's 24px padding, so copy showed in the gap outside it: both bands run edge to edge instead */
-  .panel .scroll-hint { top: -24px; margin: -24px -24px 16px; padding: 12px 24px; }
-  #panel[data-section="contact"] ul.contact { bottom: -24px; margin-inline: -24px; padding: 12px 24px; }
+  .panel .scroll-hint { top: -24px; margin: -24px -24px 16px; padding: 12px 24px; background: linear-gradient(var(--card) 0 0), var(--card); } /* the card colour twice, as in .now: one 97% layer let the title ghost through */
+  #panel[data-section="contact"] ul.contact { bottom: -24px; margin-inline: -24px; padding: 12px 24px; background: linear-gradient(var(--card) 0 0), var(--card); }
+  .detail::after { left: 6px; } /* astride the edge, the ticket's own mask cut the dot in half */
+  .stops .mono-move { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  .stops .mono-move svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .stops .mono-move + .name { font-weight: 600; }
   .panel .recap-reset { margin: 16px 0 0; } /* .panel p outranks these two and left them touching the card above */
   .panel .next-final { margin: 12px 0 0; }
   /* corners: 8px surfaces, 4px controls */
@@ -1068,4 +1072,11 @@ body.ui-hidden #toast { bottom: 76px; }
 @media (min-width: 1024px) and (min-height: 680px) {
   .now { position: sticky; top: 35px; z-index: 2; margin: 0 -24px; padding: 12px 24px; background: linear-gradient(var(--card) 0 0), var(--card); border-bottom: 1px solid var(--line); } /* the card colour twice: one 97% layer lets the rows ghost through */
   .now > .detail.current-stop { margin-top: 0; }
+}
+
+/* Portuguese runs a line longer than English: on a 900 px window the first panel cut its last row ("Mais") at the edge */
+@media (min-width: 1024px) and (max-height: 940px) {
+  .panel:lang(pt) :is(.led.board, .profile-head) { margin-bottom: 10px; }
+  .panel:lang(pt) :is(.fact-sheet, .hero-links, .profile-status, .profile-more) { margin-top: 9px; }
+  .panel:lang(pt) .proof { margin-top: 11px; padding-top: 10px; }
 }

@@ -8,7 +8,7 @@ import { i18n } from './content.js';
 export const FILM = { seconds: 9, settled: 5.3, landed: 8.5, fade: 0.5, still: 3.5, skip: 0.4, wait: 4, stall: 1.5, ratio: 1.6, fov: 40 };
 const language = () => (document.documentElement.lang.startsWith('pt') ? 'pt' : 'en');
 export const cardText = (ui) => ui.opening.card.join(' ');
-export const filmFiles = (lang) => ({ film: `assets/opening/clock-${lang}.mp4?v=5`, still: `assets/opening/clock-${lang}.webp?v=4` }); // the still is used by css/cinema.css and css/entrance.css
+export const filmFiles = (lang) => ({ film: `assets/opening/clock-${lang}.mp4?v=7`, still: `assets/opening/clock-${lang}.webp?v=6` }); // the still is used by css/cinema.css and css/entrance.css
 // It comes down in São Paulo, at sunrise. A visit that starts further along the route (a link to a stop, a reload) or with the night theme leaves from the clock instead.
 export const filmEnd = (progress, night = false) => (progress < 0.01 && !night ? FILM.landed : FILM.settled);
 // The film covers the window like a background picture. This much zoom gives the live camera the same framing in a window of any shape.

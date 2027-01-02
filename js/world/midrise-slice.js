@@ -126,7 +126,7 @@ export function createMidriseSlice(plot,recipe=midriseRecipe(plot)) {
     const geometry=new THREE.BufferGeometry();
     for(const [key,size]of [['position',3],['normal',3],['uv',2],['aSurface',1],['color',3]])geometry.setAttribute(key,new THREE.Float32BufferAttribute(data[key],size));
     geometry.computeBoundingBox();geometry.computeBoundingSphere();
-    const mesh=new THREE.Mesh(geometry,k===2?materials.glass:materials.architecture);mesh.name=['midrise-mass','midrise-trim','midrise-glass'][k];mesh.castShadow=k===0;mesh.receiveShadow=true;g.add(mesh);
+    const mesh=new THREE.Mesh(geometry,k===2?materials.glass:materials.architecture);mesh.name=['midrise-mass','midrise-trim','midrise-glass'][k];mesh.castShadow=k!==1;mesh.receiveShadow=true;g.add(mesh);
   });
   g.userData={archetype:'midrise-slice',plotId:plot.id,recipe,openings};return g;
 }
@@ -145,7 +145,7 @@ export function createMidriseReplication(plots) {
     if(!geometry)throw new Error('Unable to merge midrise bucket');
     geometry.computeBoundingBox();geometry.computeBoundingSphere();
     const mesh=new THREE.Mesh(geometry,houses[0].children[k].material);
-    mesh.name=houses[0].children[k].name;mesh.castShadow=k===0;mesh.receiveShadow=true;
+    mesh.name=houses[0].children[k].name;mesh.castShadow=k!==1;mesh.receiveShadow=true;
     group.add(mesh);
   }
   group.userData={archetype:'midrise-slice',plotIds:plots.map(p=>p.id),recipes:houses.map(h=>h.userData.recipe)};

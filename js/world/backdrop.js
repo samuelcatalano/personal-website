@@ -1,5 +1,6 @@
 import { glasgowSites, rng } from './layout.js';
 import { PALETTE as P } from './palette.js';
+import { DESKTOP, fxOn } from './fx.js';
 
 // Aerial perspective for far boxes: keep value, scale chroma by k (1 = unchanged, 0 = warm stone grey).
 export function hazeTone(hex, k) {
@@ -7,6 +8,8 @@ export function hazeTone(hex, k) {
   const stone = [l * 1.015, l, l * 0.97]; // London stone, not blue-grey
   return '#' + c.map((v, i) => Math.round(Math.min(255, Math.max(0, stone[i] + (v - stone[i]) * k))).toString(16).padStart(2, '0')).join('');
 }
+export const NIGHT_PANE = '#9cb4c1'; // far panes with somebody in: by day a pane like the others, at night it glows (scene.js)
+const inHand = (a, b, c) => { const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return s - Math.floor(s); };
 // Extra roof-cap height (0-1.4 m) from position, so far rows do not share one flat roofline.
 export function capRise(x, z) { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return (s - Math.floor(s)) * 1.4; }
 
@@ -32,13 +35,15 @@ export function buildBackdrop(add, stops, pts, addSky = add) {
           ? add(alongPos, yPos, facePos, aw, ah, ad, color)
           : add(facePos, yPos, alongPos, ad, ah, aw, color);
         const paneW = bw - 0.12, paneH = bh - 0.12;
+        const glass = inHand(along, by, surface) < 0.36 ? NIGHT_PANE : window;
+        if (far) { pane(along, by, surface + outward * 0.03, paneW, paneH, 0.05, glass); continue; } // the rails would share the wall's colour out here: one box instead of six pays for the extra windows
         pane(along, by, surface + outward * 0.015, paneW, paneH, 0.04, recess);
         // Four narrow rails frame a recessed pane without covering its face.
         pane(along - paneW / 2 + 0.035, by, surface + outward * 0.075, 0.07, bh, 0.08, frame);
         pane(along + paneW / 2 - 0.035, by, surface + outward * 0.075, 0.07, bh, 0.08, frame);
         pane(along, by - paneH / 2 + 0.035, surface + outward * 0.075, paneW, 0.07, 0.08, frame);
         pane(along, by + paneH / 2 - 0.035, surface + outward * 0.075, paneW, 0.07, 0.08, frame);
-        pane(along, by, surface + outward * 0.043, paneW - 0.1, paneH - 0.1, 0.03, window);
+        pane(along, by, surface + outward * 0.043, paneW - 0.1, paneH - 0.1, 0.03, glass);
         if(near){
           pane(along,by,surface+outward*.075,.045,paneH,.04,frame);
           pane(along,by+paneH*.5-.04,surface+outward*.09,paneW+.14,.08,.12,frame);
@@ -77,13 +82,17 @@ export function buildBackdrop(add, stops, pts, addSky = add) {
         // Five low-cost mass profiles; existing RNG/positions and fog remain the source of depth.
         const family=(Math.abs(Math.round(xc*17))+row)%5;
         let topX=xc,topW=w;
-        const coverage = row < 2 ? .78 : row < 4 ? .42 : .22;
+        const coverage = row < 2 ? .78 : row < 4 ? .74 : .6;
         if(family===0)body(xc,0,z,w,h,depth,wall,(Math.round(xc*91)^row*761)|0,row<2,coverage);
         else if(family===1){body(xc,0,z,w,h*.62,depth,wall,(Math.round(xc*91)^row*761)|0,row<2,coverage);topX=xc+w*.12;topW=w*.70;body(topX,h*.62,z,topW,h*.38,depth*.82,wall,(Math.round(xc*97)^row*787)|0,row<2,coverage);}
         else if(family===2){body(xc-w*.25,0,z,w*.5,h*.78,depth,wall,(Math.round(xc*101)^row*809)|0,row<2,coverage);add(xc-w*.25,h*.78,z,w*.5+.1,.25,depth+.2,roof);topX=xc+w*.25;topW=w*.5;body(topX,0,z,topW,h,depth,wall,(Math.round(xc*103)^row*811)|0,row<2,coverage);}
         else if(family===3) {body(xc,0,z,w,h*.85,depth,wall,(Math.round(xc*107)^row*821)|0,row<2,coverage);topW=w*.34;body(xc,h*.85,z,topW,h*.15,depth*.65,roof,(Math.round(xc*109)^row*823)|0,false,coverage);}
         else {topX=xc-w*.21;topW=w*.43;body(xc,0,z,w,h*.78,depth,wall,(Math.round(xc*113)^row*827)|0,row<2,coverage);body(topX,h*.78,z,topW,h*.22,depth*.72,wall,(Math.round(xc*127)^row*829)|0,false,coverage);}
         {const o=z>-145?1:0; add(topX,h,z,topW+.3*o,.35,depth*(family===1?.82:family===3?.65:family===4?.72:1)+.4*o,z>-145?roof:wall);} // ponytail: far caps share the wall colour and have no overhang, so no slab floats over the box
+        if (row > 0 && !rearFill) { const k = inHand(xc, z, row); // roofs of the far rows: a stair core, a plant room, a mast
+          if (k < .34) add(topX + topW * .18, h + .35, z, topW * .3, 1.5 + k * 3, depth * .3, wall);
+          else if (k < .52) { add(topX - topW * .16, h + .35, z - 1, topW * .42, 1.2, depth * .4, wall); add(topX + topW * .24, h + .35, z + 1, topW * .16, 2.3, topW * .16, wall); }
+          else if (k > .9) add(topX, h + .35, z, .24, 4 + k * 4, .24, P.steel); }
         if (row === 0 && !rearFill) {
           if(family===0)add(xc, h + 0.35, z, w * 0.62, 0.75, depth * 0.62, roof);
           if (nearBuildings++ % 3 === 0 && family===0) add(xc, h + 1.1, z, w * 0.38, 0.28, depth * 0.45, roof);
@@ -103,7 +112,7 @@ export function buildBackdrop(add, stops, pts, addSky = add) {
     for (let x = x0 - 160; x < x0 - 14;) {
       const w = 9 + wc() * 4, gap = 2 + wc() * 2, xc = x + w / 2, z = z0 + (wc() - 0.5) * 10, floors = 2 + (wc() * (row < 2 ? 3 : 6) | 0), h = floors * 2.8;
       const wall = (row < 2 ? colors : distantColors)[wc() * (row < 2 ? colors : distantColors).length | 0];
-      const cov = row < 2 ? .78 : .42, seed = (Math.round(xc * 91) ^ row * 761) | 0, kind = wc();
+      const cov = row < 2 ? .78 : .74, seed = (Math.round(xc * 91) ^ row * 761) | 0, kind = wc();
       if (kind < .3) { body(xc, 0, z, w, h * .65, 11, wall, seed, row < 2, cov); body(xc + w * .1, h * .65, z, w * .7, h * .35, 9, wall, seed ^ 7, false, cov); } // setback
       else if (kind < .5) { body(xc - w * .25, 0, z, w * .5, h, 11, wall, seed, row < 2, cov); body(xc + w * .25, 0, z, w * .5, h * .7, 11, wall, seed ^ 9, false, cov); } // twin heights
       else body(xc, 0, z, w, h, 11, wall, seed, row < 2, cov);
@@ -180,7 +189,9 @@ export function buildBackdrop(add, stops, pts, addSky = add) {
   // ponytail: stepped boxes, not lathe or cone shapes; the Gherkin's curve is only hinted. Add a lathe if it needs to read as a bulge.
   // Each base gets the same foundation slab the rows use, so the ground test sees it.
   const stackSky = (cx, tiers) => { let y = 0; tiers.forEach(([w, h], i) => { if (i === 0) add(cx, -0.1, -720, w, 0.08, 18, P.concreteMid); addSky(cx, y, -720, w, h, 18, i === tiers.length - 1 ? 'sky0t' : 'sky0b'); y += h; }); };
+  if (!(DESKTOP && fxOn('towers'))) { // desktop has the real ones (london-towers.js), and these stacks of boxes stood taller than them on the way back
   stackSky(pts[9].x + 46, [[18, 40], [14, 32], [10, 24], [7, 18], [3, 12]]); // the Shard: tapered spire, stood a little taller so it clears the wheel
   stackSky(pts[9].x - 30, [[10, 8], [15, 9], [17, 10], [15, 9], [10, 8], [6, 6]]); // the Gherkin: bulge
+  }
   stackSky(pts[9].x + 124, [[26, 16], [15, 10], [10, 7], [6, 4], [1.6, 4]]); // St Paul's: drum and stepped dome
 }

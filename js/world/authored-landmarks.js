@@ -3,6 +3,7 @@ import { PALETTE as P } from './palette.js';
 import { loadGlb } from './glb-loader.js';
 import { REALISM, stoneRelief } from './textures.js';
 import { fxOn } from './fx.js';
+import { universityWindows } from './landmark-finish.js';
 import { runTicker, stadiumGlass, stadiumMass, stadiumTrim } from './stadium-facade.js';
 
 const VERSION = '18';
@@ -54,6 +55,7 @@ function prepare(root, name, { track, env }) {
         m.userData.glow = true;
         m.userData.glowColor = new THREE.Color(name === 'london-eye' ? P.eyePod : '#ffe1b5');
         m.userData.glowK = name === 'london-eye' ? 0.3 : 0.7;
+        if (REALISM && name === 'university') { universityWindows(o); m.userData.glowK = 1.1; }
       } else if (name === 'wembley' && m.name === 'Glass') {
         m.userData.glow = true;
         // Glow takes each panel's own hue (vertex colour normalised to its brightest channel):

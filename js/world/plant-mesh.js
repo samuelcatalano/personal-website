@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { GROUND_MACRO, REALISM } from './textures.js';
+import { KIT } from './plaza-kit.js';
+import { KIT_SIZE } from './parks.js';
 
 const random = (i, k) => { const n=Math.sin(i*127.1+k*311.7)*43758.5453;return n-Math.floor(n); };
 const UP=new THREE.Vector3(0,1,0);
 
 // Shared by garden beds, the hero plaza and tree understory; dimensions stay normalized.
 export function createPlantGeometry(kind) {
+  if(KIT[kind]){const g=KIT[kind](),[w,h,d]=KIT_SIZE[kind.split('-')[0]];g.scale(1/w,1/h,1/d);g.normalizeNormals();g.computeBoundingBox();g.computeBoundingSphere();return g;}
   const positions=[],normals=[],colors=[];
   const vertex=(p,n,c)=>{positions.push(p.x,p.y,p.z);normals.push(n.x,n.y,n.z);colors.push(c.r,c.g,c.b);};
   const triangle=(a,b,c)=>{for(const v of [a,b,c])vertex(v.p,v.n,v.c);};

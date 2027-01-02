@@ -106,6 +106,7 @@ const reflection = `
 if (wetMask > 0.001 && (wetPuddle > 0.001 || wetRoad > 0.001)) {
   vec3 wetView = normalize(vViewPosition);
   vec3 wetRay = inverseTransformDirection(reflect(-wetView, normal), viewMatrix);
+  outgoingLight -= max(reflectedLight.directSpecular - vec3(0.22), vec3(0.0)) * wetPuddle; // the bare sun mirrored in a pool burnt out to a white blot
   float wetFresnel = pow(1.0 - clamp(dot(normal, wetView), 0.0, 1.0), 3.0);
   vec3 wetSky = mix(uWetHorizon, uWetSky, smoothstep(0.0, 0.7, wetRay.y));
   vec4 wetCoord = uWetProjection * vec4(vWetWorld, 1.0);

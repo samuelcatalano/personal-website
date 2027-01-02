@@ -42,12 +42,20 @@ function facadeStyle(p,kind){
   if(regional?.[0]===kind)return {archetype:p.archetype,region,variant:regional[1],explicit:true};
   return {archetype:styles[variant],region,variant,explicit:false};
 }
+// What tells the three cities' houses apart: Sao Paulo is rendered and painted from a stone skirting up, with shutters and a garage; Glasgow is ashlar
+// with bay windows; a third of London is brick to the eaves. Corner stones belong to London and the country only.
+function cityHouse(region,id){
+  const h=hash(id);
+  if(region==='paulista')return {groundWall:S.plaster,plinth:.85,plainCorners:true,shutters:h%4!==0,garage:(h>>>3)%2===0};
+  if(region==='glasgow')return {groundWall:S.stone,upperWall:S.stone,plainCorners:true,bayWindows:(h>>>4)%3!==0};
+  return region==='london'&&(h>>>5)%3===0?{upperWall:S.brick}:{};
+}
 function fittedTownhouse(p,neighbors,style) {
   const recipe=townhouseRecipe(p,neighbors),roof=Math.min(2.1,p.width*.32,p.height*(.15+(hash(p.id)%4)*.03));
   const floors=p.height<8.6?2:p.height>13.4?4:3,eaves=p.height-roof;
   const ground=Math.min(3.2,eaves/floors),upper=(eaves-ground)/(floors-1);
   const archetype=style.archetype;
-  return {...recipe,archetype,region:style.region,roof:archetype==='country-garden-pair'?'side':archetype==='country-slate-cottage'?'hip':['gable','side','hip'][style.variant],bays:(style.variant===2||archetype==='country-garden-pair')&&p.width>=8?3:2,bands:style.variant!==1,palette:(hash(p.id)+REGION_SALT[style.region])%3,floors,ground,upper,eaves,ridge:p.height-.08,windowHeight:Math.min(1.6,upper*.56),bayWindows:archetype==='london-bay-terrace',entryGable:archetype==='glasgow-sandstone-gabled-row',chimney:archetype==='country-slate-cottage',gardenPair:archetype==='country-garden-pair'};
+  return {...recipe,archetype,region:style.region,roof:archetype==='country-garden-pair'?'side':archetype==='country-slate-cottage'?'hip':['gable','side','hip'][style.variant],bays:(style.variant===2||archetype==='country-garden-pair')&&p.width>=8?3:2,bands:style.variant!==1,palette:(hash(p.id)+REGION_SALT[style.region])%3,floors,ground,upper,eaves,ridge:p.height-.08,windowHeight:Math.min(1.6,upper*.56),bayWindows:archetype==='london-bay-terrace',entryGable:archetype==='glasgow-sandstone-gabled-row',chimney:archetype==='country-slate-cottage',gardenPair:archetype==='country-garden-pair',...cityHouse(style.region,p.id)};
 }
 function towerFamily(p,neighbors){
   const selected=neighbors.filter(p=>['office','tower','midrise'].includes(p.kind)&&p.height>=40&&p.width>=9.8&&p.depth>=9.8).slice().sort((a,b)=>a.x-b.x||a.z-b.z||a.id.localeCompare(b.id)),assigned=[];
@@ -62,7 +70,7 @@ function towerFamily(p,neighbors){
 export function rolloutRecipe(p,kind,neighbors=[p]){
   const style=facadeStyle(p,kind),seed=hash(p.id)+REGION_SALT[style.region];
   if(kind==='townhouse')return fittedTownhouse(p,neighbors,style);
-  if(kind==='shop'){const r=heroShopRecipe(p,neighbors,style.variant===0?0:3);return {...r,archetype:style.archetype,region:style.region,ground:Math.min(3.4,p.height*(.40+(seed%3)*.04)),canopy:style.variant===0?false:true,baseSurface:style.variant===0?S.stone:S.brick,arcade:style.archetype==='paulista-arcade-shop',cornerPub:style.archetype==='london-corner-pub'};}
+  if(kind==='shop'){const r=heroShopRecipe(p,neighbors,style.variant===0?0:3);return {...r,plainCorners:style.region==='paulista'||style.region==='glasgow',archetype:style.archetype,region:style.region,ground:Math.min(3.4,p.height*(.40+(seed%3)*.04)),canopy:style.variant===0?false:true,baseSurface:style.variant===0?S.stone:S.brick,arcade:style.archetype==='paulista-arcade-shop',cornerPub:style.archetype==='london-corner-pub'};}
   if(kind==='midrise'){
     const r=midriseRecipe(p),compact=p.height<12,floors=compact?Math.max(2,Math.round(p.height/3.3)):r.floors,ground=compact?Math.min(3.2,p.height*.45):3.4+(seed%3)*.1;
     const archetype=style.archetype,mansion=archetype==='london-mansion-block',steppedRoof=archetype==='glasgow-red-stepped-tenement',gardenRoof=archetype==='country-garden-flat';
@@ -115,7 +123,7 @@ export function createCityRollout(plots,neighbors=plots) {
   for(const cell of cells.values()){
     const chunk=new THREE.Group();chunk.name=`architecture-cell-${cell.x}-${cell.z}`;chunk.position.set(cell.x,0,cell.z);
     const far=mergeCell(cell,neighbors,1,null),lods=[far,far];
-    far.forEach((geometry,k)=>{const mesh=new THREE.Mesh(geometry,k===2?glass:architecture);mesh.name=['city-mass','city-trim','city-glass'][k];mesh.castShadow=k===0;mesh.receiveShadow=true;chunk.add(mesh);});
+    far.forEach((geometry,k)=>{const mesh=new THREE.Mesh(geometry,k===2?glass:architecture);mesh.name=['city-mass','city-trim','city-glass'][k];mesh.castShadow=k!==1;mesh.receiveShadow=true;chunk.add(mesh);});
     const bounds=new THREE.Box3();far.forEach(g=>bounds.union(g.boundingBox));bounds.translate(chunk.position);
     const n=cell.plots.filter(({p,kind})=>kitLot(p,kind)).length;kitLots+=n;
     chunk.userData={plotIds:cell.plots.map(({p})=>p.id),lods,bounds,level:null,cell,near:null,nearFactory:null,builtFactory:null,builtKit:null,...(n?{kitCell:cell,kit:null}:{})};group.add(chunk);

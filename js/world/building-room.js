@@ -39,10 +39,14 @@ export const ROOM_INTERIOR = `
     vec3 floorColor=illumination*vec3(.58,.47,.36)*mix(1.0,boards,boardAA);
     float rug=roomRect(roomHit.xz,vec2(.18,.16),vec2(.82,depth*.78));
     roomColor=mix(roomColor,mix(floorColor,floorColor*vec3(.65,.90,1.15),rug*.7),floorHit);
-    float picture=roomRect(roomHit.xy,vec2(.20,.46),vec2(.58,.73))*rear;
-    float art=roomRect(roomHit.xy,vec2(.225,.485),vec2(.555,.705))*rear;
+    // Every room hangs its own picture, or none: place, size and colours come from the room's seed (one fixed frame repeated across whole offices).
+    vec4 hang=fract(roomSeed*vec4(17.31,41.7,7.77,53.9)+vRoom.xyxy*vec2(3.1,5.7).xyxy);
+    vec2 artAt=vec2(mix(.26,.74,hang.x),mix(.55,.67,hang.y)),artHalf=vec2(mix(.06,.20,hang.z),mix(.07,.14,fract(hang.z*9.7)));
+    float hung=step(.36,hang.w);
+    float picture=roomRect(roomHit.xy,artAt-artHalf,artAt+artHalf)*rear*hung;
+    float art=roomRect(roomHit.xy,artAt-artHalf+.022,artAt+artHalf-.022)*rear*hung;
     roomColor=mix(roomColor,illumination*vec3(.24,.22,.19),picture);
-    roomColor=mix(roomColor,illumination*mix(vec3(.62,.45,.30),vec3(.32,.49,.57),roomSeed),art);
+    roomColor=mix(roomColor,illumination*(hang.w>.82?vec3(.80,.80,.76):mix(hang.x>.5?vec3(.62,.45,.30):vec3(.66,.60,.42),vec3(.32,.49,.57),hang.y)),art);
     // One depth layer catches parallax before the rear wall, clipped by the room box.
     float layerDepth=depth*(.48+.15*roomSeed), layerT=layerDepth/ray.z;
     vec2 furniture=entry+ray.xy*layerT;

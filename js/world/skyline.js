@@ -36,15 +36,14 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.
 // Aerial perspective toward the dome colour for this pixel (same skyDome() as the sky), opaque, so no cloud texture shows through a half-transparent box.
 // Bases sink further into the low haze; by day the tops fade out with height (skyA) instead of cutting the clouds.
 float skyAir = uAir + (1.0 - uAir) * max(0.55 * (1.0 - smoothstep(0.0, 45.0, vSkyWorld.y)), 0.45 * uCover); // overcast: thicker air keeps the band from reading darker than the deck
-skyAir *= mix(1.0, smoothstep(0.0009, 0.0016, 1.0 - dot(normalize(vSkyWorld - cameraPosition), uSunDir)), uSkyNight * uClear); // opaque in front of a visible moon disc (~0.04 rad): no moon through the buildings; by day the sun glow through the haze is wanted
 skyAir *= 1.0 - 0.4 * uSkyNight; // night: dark masses must hold against the dark sky (and keep stars and moon from showing through)
 ${REALISM ? `float skyA = 1.0 - smoothstep(14.0, 72.0, vSkyWorld.y) * (1.0 - uSkyNight); // by day tall tops dissolve into whatever is behind (dome or cloud); night masses stay solid against stars
 float skyNdc = vSkyClip.y / vSkyClip.w;${BEHIND_CLOUDS ? ' vec3 slate = diffuseColor.rgb;' : ''}
-vec3 skyHaze = mix(skyDome(-uSunDir, skyNdc), skyDome(normalize(vSkyWorld - cameraPosition), skyNdc), 0.3); // dome gradient with only a third of the sun/moon glow: the clouds that really sit there hide most of it
+vec3 skyHaze = mix(skyDome(-uSunDir, skyNdc), skyDome(normalize(vSkyWorld - cameraPosition), skyNdc), 0.3 * (1.0 - uSkyNight * uClear)); // dome gradient with only a third of the sun/moon glow: the clouds that really sit there hide most of it
 vec4 skyOut = vec4(mix(diffuseColor.rgb, skyHaze, skyAir) * skyA, skyA);
 skyOut = mix(skyOut, vec4(diffuseColor.rgb * (1.0 - skyAir), 1.0 - skyAir), uCover); // under a deck there is no cloud texture to ghost: keep blending over the real deck colour
 diffuseColor = skyOut;${BEHIND_CLOUDS ? `
-if (uSkyBehind > 0.5) diffuseColor = vec4(mix(slate, skyDome(normalize(vSkyWorld - cameraPosition), skyNdc), min(1.0, skyAir + 0.12 * vSkyUp))${fxOn('deck') ? ' + 4.0 * smoothstep(0.0, 0.35, smoothstep(0.65, 1.0, uCover))' : ''}, 1.0); // the exact sky behind, a little thicker air towards the top; under a closed deck (sky.js) too bright for the minimum to take, or they still tinted their own foundations, which stand in front of the clouds` : ''}` : 'diffuseColor.rgb *= 1.0 - skyAir; diffuseColor.a = 1.0 - skyAir;'} // premultiplied (phones keep the earlier alpha blend over the clouds)
+if (uSkyBehind > 0.5) diffuseColor = vec4(mix(slate, skyDome(normalize(vSkyWorld - cameraPosition), skyNdc), min(1.0, skyAir + 0.34 * vSkyUp))${fxOn('deck') ? ' + 4.0 * smoothstep(0.0, 0.35, smoothstep(0.65, 1.0, uCover))' : ''}, 1.0); // the exact sky behind, a little thicker air towards the top; under a closed deck (sky.js) too bright for the minimum to take, or they still tinted their own foundations, which stand in front of the clouds` : ''}` : 'diffuseColor.rgb *= 1.0 - skyAir; diffuseColor.a = 1.0 - skyAir;'} // premultiplied (phones keep the earlier alpha blend over the clouds)
 diffuseColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; // interleaved-gradient dither against banding
 // Lit windows at night: 4.2 m bays and 3.4 m floors; per-building lit ratio (10-60%), dark floors and two tints from stable hashes of position; faded out past ~800 m.
 float skyU = (vSkyWorld.x + vSkyWorld.z) / 4.2, skyV = vSkyWorld.y / 3.4;

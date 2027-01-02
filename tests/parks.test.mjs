@@ -65,7 +65,7 @@ test('tree renderer receives every park tree without changing layout', () => {
   assert.ok(placements.length > 7, 'the change extends beyond the pilot garden');
 });
 
-test('park planting records replace only their old boxes and keep stable tree and path clearances', () => {
+test('park plants, beds, parasols and stalls stay on their planters, in their parks and off the paths; trees never move', () => {
   const curve = { getPointAt: () => ({ x: 0, z: 0 }), getTangentAt: () => ({ x: 1, z: 0 }) };
   const capture = plants => {
     const out = { boxes: [], plants: [], trees: [], treeBoxes: new Set() };
@@ -85,31 +85,24 @@ test('park planting records replace only their old boxes and keep stable tree an
   buildParks(repeated.draw, stops, pts, curve, [], () => {});
 
   assert.ok(actual.plants.length > 0, 'existing beds and planters emit plant records');
-  assert.deepEqual([...new Set(actual.plants.map(p => p.kind))].sort(), ['flower', 'hedge', 'shrub']);
+  const kit = p => /^(bed|parasol|stall)-?/.test(p.kind); // plaza-kit.js, desktop: the rest are the plants that replaced single boxes
+  assert.ok(actual.plants.every(p => kit(p) || ['flower', 'hedge', 'shrub'].includes(p.kind)));
+  for (const k of ['bed', 'parasol', 'stall']) assert.ok(actual.plants.some(p => p.kind.startsWith(k)), `the parks have a ${k}`);
   assert.deepEqual(actual.plants, repeated.plants, 'plant tint and yaw are deterministic');
   assert.deepEqual(actual.trees, legacy.trees, 'tree positions and shapes stay unchanged');
 
-  const replacements = new Map();
-  for (const p of actual.plants) {
-    const key = JSON.stringify([p.x, p.y, p.z]);
-    replacements.set(key, (replacements.get(key) ?? 0) + 1);
-  }
-  const oldBoxes = legacy.boxes.filter(box => {
-    if (legacy.treeBoxes.has(JSON.stringify(box))) return false;
-    const key = JSON.stringify(box.slice(0, 3)), count = replacements.get(key) ?? 0;
-    if (!count) return true;
-    replacements.set(key, count - 1);
-    return false;
-  });
-  assert.ok([...replacements.values()].every(count => count === 0), 'each plant replaces an existing planting box');
-  assert.deepEqual(actual.boxes.filter(box => !actual.treeBoxes.has(JSON.stringify(box))), oldBoxes, 'all other park boxes stay unchanged');
+  const old = new Set(legacy.boxes.map(box => JSON.stringify(box))), added = actual.boxes.filter(box => !old.has(JSON.stringify(box)));
+  assert.ok(added.every(([, , , w, h, d]) => w === .3 && h === .6 && d === .3 || w === 3.3 && h === .7 && d === .8), 'the only new boxes are the cores pedestrians walk round, hidden inside a parasol table or a stall counter');
+  for (const p of actual.plants.filter(p => p.kind.startsWith('bed'))) assert.ok(actual.boxes.some(([x, , z, w, , d]) => Math.abs(x - p.x) < 1e-6 && Math.abs(z - p.z) < 1e-6 && w >= (Math.abs(Math.sin(p.yaw)) > .5 ? p.d : p.w) - 1e-6 && d >= (Math.abs(Math.sin(p.yaw)) > .5 ? p.w : p.d) - 1e-6), `bed at ${p.x}, ${p.z} lies inside its planter`);
 
   const homes = [...PARKS, ...SQUARES.map(q => ({ x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1 })), ...loops.map(l => l.rect)];
   for (const p of actual.plants) {
-    const c = Math.abs(Math.cos(p.yaw)), s = Math.abs(Math.sin(p.yaw)), hx = (c * p.w + s * p.d) / 2, hz = (s * p.w + c * p.d) / 2;
-    const old = legacy.boxes.find(box => !legacy.treeBoxes.has(JSON.stringify(box)) && JSON.stringify(box.slice(0, 3)) === JSON.stringify([p.x, p.y, p.z]));
-    assert.ok(old && hx <= old[3] / 2 + 1e-6 && hz <= old[5] / 2 + 1e-6, `${p.kind} stays within its former planting footprint`);
-    assert.ok(p.h < 1 && p.y + p.h <= 1, `${p.kind} stays below 1 m`);
+    const round = p.kind === 'parasol', c = round ? 1 : Math.abs(Math.cos(p.yaw)), s = round ? 0 : Math.abs(Math.sin(p.yaw)), hx = (c * p.w + s * p.d) / 2, hz = (s * p.w + c * p.d) / 2;
+    if (!kit(p)) {
+      const box = legacy.boxes.find(b => !legacy.treeBoxes.has(JSON.stringify(b)) && JSON.stringify(b.slice(0, 3)) === JSON.stringify([p.x, p.y, p.z]));
+      assert.ok(box && hx <= box[3] / 2 + 1e-6 && hz <= box[5] / 2 + 1e-6, `${p.kind} stays within its former planting footprint`);
+    }
+    assert.ok(p.y + p.h <= (round || p.kind.startsWith('stall') ? 3 : 1.1), `${p.kind} keeps its height`);
     assert.ok(homes.some(r => p.x - hx >= r.x0 && p.x + hx <= r.x1 && p.z - hz >= r.z0 && p.z + hz <= r.z1), `${p.kind} stays in an existing bed or park: ${JSON.stringify(p)}`);
     for (const loop of loops) {
       const r = loop.rect, intersects = p.x + hx > r.x0 && p.x - hx < r.x1 && p.z + hz > r.z0 && p.z - hz < r.z1;

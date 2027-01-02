@@ -18,7 +18,7 @@ const first = shotFor('hero', { x: MINI[0], y: MINI[1], z: MINI[2] });
 
 // What the film shows and the site can change without touching the film. A difference here means the film is out of date:
 // run tools/opening/clock/render.py, look at the result, then copy the new value from the failing test.
-const RENDERED = { shot: 'f90102e8af', light: 'ffbdb2f2aa', words: '6b2fc7f12f', clock: '64e8b48c11' };
+const RENDERED = { shot: 'f90102e8af', light: 'ffbdb2f2aa', words: '6b2fc7f12f', clock: 'e1ba606c69' };
 const mark = (value) => createHash('sha1').update(JSON.stringify(value, (_, v) => (typeof v === 'number' ? +v.toFixed(3) : v))).digest('hex').slice(0, 10);
 
 test('the film still matches the city it was rendered from: first shot, first light, every word on the dial, and the live clock it opens with', () => {

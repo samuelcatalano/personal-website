@@ -3,6 +3,11 @@ import { walkPaths } from './crowd.js';
 import { PALETTE as P } from './palette.js';
 import { tree, CLEAR } from './city.js';
 import { lampPost } from './street-lamp.js'; // ponytail: import cycle is fine, both are function declarations used after load
+import { DESKTOP } from './fx.js';
+// Sizes of plaza-kit.js's pieces (width, height, depth in metres): here, because this module runs without three.js in the tests.
+export const KIT_SIZE = { bed: [4.9, 0.5, 1.5], parasol: [2.66, 2.82, 2.66], stall: [3.95, 2.8, 2.3] };
+const BED_KINDS = ['bed-warm', 'bed-cool', 'bed-sun'], bedKind = (k) => BED_KINDS[((Math.round(k) % 3) + 3) % 3];
+const LUSH = DESKTOP; // desktop: planted beds, round parasols and real stalls instead of boxes (plaza-kit.js)
 // Parks on the big bare paving. Rects were found with an occupancy grid of city + landmarks (tests/parks.test.mjs re-checks the plaza loops);
 // x/z are world metres. Axis u = longer side. uk: black railings + K6-free London look; pond/fountain: centre piece.
 export const PARKS = [ // stops after the Eye sit further east (OUT_GAP + LONG_GAP): the last four parks moved with them
@@ -142,7 +147,7 @@ export function buildParks(draw, stops, pts, curve, occ, onTree, onPublicRealm) 
       const [u, v] = at;
       B(u, v, 0.05, 2.6, 0.12, 1.2, SOIL);
       for(const f of [-1,1]) { B(u,v+f*.56,.05,2.64,.16,.12,STONE);B(u+f*1.26,v,.05,.12,.16,1,STONE); } // rims sit 0.02 proud of the soil: no shared planes
-      BLOOM.forEach((c, k) => {
+      if (LUSH) plantAt(bedKind(i + Math.round(park.x0)), u, v, 0.14, 2.36, 0.42, 1, P.white, 0, [2.3, 0.3, 0.9, HEDGE]); else BLOOM.forEach((c, k) => {
         const x = u - 0.825 + k * 0.55, shade = variation(...world(x, v), k);
         plantAt('flower', x, v, 0.12, 0.42, 0.28, 0.8, PLANT_TINTS[Math.floor(shade * PLANT_TINTS.length)], (shade - 0.5) * 0.12, [0.5, 0.28, 0.95, c]);
       });
@@ -196,7 +201,8 @@ export function buildParks(draw, stops, pts, curve, occ, onTree, onPublicRealm) 
       if (k % 3 === 2) {
         const shade = variation(...world(u, v), k);
         plantAt('hedge', u, v, 0.5, (lu - 0.3) * 0.9, 0.45, (lv - 0.3) * 0.8, PLANT_TINTS[Math.floor(shade * PLANT_TINTS.length)], (shade - 0.5) * 0.12, [lu - 0.3, 0.45, lv - 0.3, HEDGE]);
-      } else for (const s of [-1, 1]) {
+      } else if (LUSH) plantAt(bedKind(k), u, v, 0.48, lu - 0.14, 0.42, lv - 0.12, P.white, 0, [lu - 0.3, 0.3, lv - 0.3, HEDGE]);
+      else for (const s of [-1, 1]) {
         const x = u + s * (lu - 0.3) / 4, shade = variation(...world(x, v), k + (s > 0)), c = BLOOM[(k + (s > 0)) % 4];
         plantAt('flower', x, v, 0.5, (lu - 0.3) * 0.46, 0.2, (lv - 0.3) * 0.9, PLANT_TINTS[Math.floor(shade * PLANT_TINTS.length)], (shade - 0.5) * 0.12, [ (lu - 0.3) / 2, 0.2, lv - 0.3, c ]);
       }
@@ -214,7 +220,7 @@ export function buildParks(draw, stops, pts, curve, occ, onTree, onPublicRealm) 
       const u = fu * L, v = f * (S / 2 - m - 1.3);
       if (!fits(u, v, 4, 1.2)) continue;
       B(u, v, 0.05, 2.2, 2.2, 1.5, P.teal); B(u, v, 2.25, 2.7, 0.14, 1.9, P.redBrown); B(u, v - f * 0.75, 1.76, 2.3, 0.1, 0.35, P.white); B(u, v - f * 1.1, 1.64, 2.3, 0.1, 0.35, P.white); B(u, v - f * 0.8, 0.05, 2, 1, 0.4, OAK); // hut, roof, awning, counter (front faces the lawn side)
-      for (const s of [-1, 1]) { B(u + s * 2.7, v, 0.05, 0.1, 2.1, 0.1, IRON); B(u + s * 2.7, v, 2.1, 1.9, 0.1, 1.9, s > 0 ? P.red : P.white); B(u + s * 2.7, v, 0.75, 0.9, 0.05, 0.9, P.white); }
+      for (const s of [-1, 1]) { B(u + s * 2.7, v, 0.05, 0.1, 2.1, 0.1, IRON); if (LUSH) { plantAt('parasol', u + s * 2.7, v, 0.05, 2.3, KIT_SIZE.parasol[1], 2.3, s > 0 ? P.red : P.cream, 0.3, [1.9, 0.1, 1.9, P.red]); continue; } B(u + s * 2.7, v, 2.1, 1.9, 0.1, 1.9, s > 0 ? P.red : P.white); B(u + s * 2.7, v, 0.75, 0.9, 0.05, 0.9, P.white); }
       fur.push([u - 3.5, u + 3.5, v - 1.2, v + 1.2]); break cafe;
     }
     if (mainPath) for (let i = 0; i < nb; i++) for (const f of [-1, 1]) { // second bench row, between the first, backs to the lawn
@@ -270,7 +276,8 @@ export function buildParks(draw, stops, pts, curve, occ, onTree, onPublicRealm) 
         const fit = (hx, hz) => hz <= (D - 2 * iz) / 2 + 0.01 && !hit(hx, hz);
         if (c === 'B' && fit(2.6, 1) && !(rows.length === 1 && D < 5)) { // raised bed, five saturated colour blocks
           draw(x, 0.05, z, 5.2, 0.55, 1.8, STONE); draw(x, 0.55, z, 5, 0.06, 1.6, SOIL);
-          for (let b = 0; b < 5; b++) {
+          if (LUSH && draw.plant) draw.plant(bedKind(k), x, 0.58, z, 4.9, 0.5, 1.5, P.white, 0);
+          else for (let b = 0; b < 5; b++) {
             const px = x - 2 + b, shade = variation(px, z, k + b), tint = PLANT_TINTS[Math.floor(shade * PLANT_TINTS.length)], color = BED[(b + k) % 5];
             if (draw.plant) draw.plant('flower', px, 0.6, z, 0.88, 0.38, 1.35, tint, (shade - 0.5) * 0.12);
             else draw(px, 0.6, z, 0.96, 0.5, 1.5, color);
@@ -279,10 +286,13 @@ export function buildParks(draw, stops, pts, curve, occ, onTree, onPublicRealm) 
           const tx = x + s * 2.2; draw(tx, 0.05, z, 1.5, 0.47, 1.5, STONE); draw(tx, 0.48, z, 1.3, 0.05, 1.3, SOIL);
           const sh = { h: 2.9 + ((k * 7 + s) & 3) * 0.12, crown: 2.1 };
           if (onTree) onTree(tx, z, sh); else tree(draw, tx, z, sh);
+          if (LUSH && draw.plant) draw.plant(bedKind(k + s), tx, 0.5, z, 1.22, 0.4, 1.22, P.white, 0); // some planters never get their tree (clearances): they are never bare
         } else if (c === 'U' && tall && fit(3.4, 2.4)) { // café cluster: three umbrellas, colours by slot
           [[-2, -0.7], [0, 0.9], [2, -0.5]].forEach(([dx, dz], j) => { const px = x + dx, pz = z + dz;
+            if (LUSH && draw.plant) { draw(px, 0.05, pz, 0.3, 0.6, 0.3, IRON); draw.plant('parasol', px, 0.05, pz, ...KIT_SIZE.parasol, UMB[(k + j) % 5], j * 0.4); return; } // the small box stays: pedestrians walk round boxes
             draw(px, 0.05, pz, 0.12, 2.5, 0.12, IRON); draw(px, 2.45 + j * 0.03, pz, 2.5, 0.12, 2.5, UMB[(k + j) % 5]); draw(px, 0.05, pz, 0.9, 0.75, 0.9, P.white); });
         } else if (c === 'S' && tall && fit(2.2, 1.6)) { // market stall: striped awning, counter, crates
+          if (LUSH && draw.plant) { draw(x, 0.05, z - 0.35, 3.3, 0.7, 0.8, P.oak); draw.plant(`stall-${k % 4}`, x, 0.05, z, ...KIT_SIZE.stall, P.white, 0); continue; }
           const [a, b] = AWN[k % 4];
           draw(x, 0.05, z - 0.7, 3.6, 1, 0.9, P.oak); draw(x, 0.05, z - 1.0, 3.8, 2.5, 0.12, P.cream);
           for (let t = 0; t < 7; t++) for (const [dz, dy] of [[-0.8, 2.6], [0.4, 2.42]]) draw(x - 1.8 + t * 0.6, dy, z + dz, 0.6, 0.1, 1.2, t & 1 ? b : a); // ponytail: awning fall approximated by two stepped slabs (back high, front low), no rotation in draw
@@ -304,7 +314,8 @@ export function buildParks(draw, stops, pts, curve, occ, onTree, onPublicRealm) 
           draw(x, 0.65, z, 3, 0.6, 3, STONE); draw(x, 1.2, z, 2.6, 0.1, 2.6, WATER); draw(x, 1.3, z, 1.4, 0.55, 1.4, STONE); draw(x, 1.8, z, 1.0, 0.1, 1.0, WATER); draw(x, 1.85, z, 0.25, 1.0, 0.25, WATER);
         } else if (fit(1.3, 0.65)) { // slot whose planned item did not fit (road band, walkway, lamp): a small flower planter keeps the square furnished; same footprint rules, no rng, no tree callback
           draw(x, 0.05, z, 2.4, 0.42, 1.2, STONE); draw(x, 0.48, z, 2.2, 0.05, 1.0, SOIL);
-          for (const s of [-1, 1]) {
+          if (LUSH && draw.plant) draw.plant(bedKind(k + 1), x, 0.5, z, 2.16, 0.42, 1, P.white, 0);
+          else for (const s of [-1, 1]) {
             const px = x + s * 0.55, shade = variation(px, z, k + (s > 0)), tint = PLANT_TINTS[Math.floor(shade * PLANT_TINTS.length)];
             if (draw.plant) draw.plant('flower', px, 0.53, z, 0.86, 0.3, 0.8, tint, (shade - 0.5) * 0.12); else draw(px, 0.53, z, 0.95, 0.3, 0.9, BED[(k + (s > 0)) % 5]);
           }

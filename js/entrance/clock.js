@@ -8,7 +8,7 @@ export const LINE = { y: -27, half: 2.75, stop: 4.1 }; // the route on the dial:
 export const CAMERA = { eye: [MINI_X, 24, 488], target: [MINI_X, -104, -30], fov: 38 }; // the film's first shot
 
 // The world in three pictures, taken out of the city by tools/opening/clock/render.py: a 360 degree sky, the buildings, and the clock with its trees.
-export const WORLD = { sky: 'assets/opening/world-sky.avif?v=1', city: 'assets/opening/world-city.avif?v=1', dial: 'assets/opening/world-dial.avif?v=1' };
+export const WORLD = { sky: 'assets/opening/world-sky.avif?v=3', city: 'assets/opening/world-city.avif?v=3', dial: 'assets/opening/world-dial.avif?v=3' };
 // How the pictures were taken: from far away through a long lens, straight at the clock. half: what one picture holds, from its centre.
 // lift: the rows of the city further back stand a little higher, so streets and roofs show above the trees. deep: the plane the buildings are drawn on.
 export const PICTURE = { far: 3000, half: 268, cut: 66.6, lift: .15, deep: -10, settled: -80, alt: 260 };

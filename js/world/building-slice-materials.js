@@ -240,7 +240,9 @@ function metricAtlas(material, cityWalls = false, quality = false) {
         .replace('#include <opaque_fragment>', `
           float entry = (1.0 - step(0.25, abs(vSliceSurface - 7.0))) * (1.0 - smoothstep(2.0, 2.8, vFloodP.y));
           outgoingLight += vec3(0.10, 0.055, 0.025) * entry * smoothstep(0.3, 0.7, uEntryNight) * step(0.45, facadeSeed);
-          #include <opaque_fragment>`);
+          #include <opaque_fragment>`)
+        // The low moon mirrored in sills, rails and slab edges a pixel thin burnt out to broken white dashes: at night the mirror part of the key is capped.
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(mix(8.0, 0.05, smoothstep(0.3, 0.7, uEntryNight))));');
     }
     if(material.name==='slice-glass-office'){
       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 aPane; varying vec3 vPane;').replace('#include <begin_vertex>','#include <begin_vertex>\nvPane = aPane;');

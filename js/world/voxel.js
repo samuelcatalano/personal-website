@@ -57,7 +57,7 @@ export function buildMeshes(list, { glow = [], glowK = {}, grass = false, backdr
   // Within each backdrop cell, walls, frames and panes share the same box and
   // noise shader. Batch by depth band and keep the original tint per instance.
   for (const b of boxes) {
-    const key = backdrop && !SEPARATE_BACKDROP.has(b.color) ? Math.floor(b.z / 64) : b.color;
+    const key = backdrop && !SEPARATE_BACKDROP.has(b.color) && !glow.includes(b.color) ? Math.floor(b.z / 64) : b.color;
     (byColor.get(key) ?? byColor.set(key, []).get(key)).push(b);
   }
   // Spatial batches let each render camera reject off-screen plants without changing their detail.

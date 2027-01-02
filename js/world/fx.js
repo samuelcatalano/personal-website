@@ -3,3 +3,4 @@
 const off = new Set((typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('fx') ?? '')
   .split(',').filter((s) => s.startsWith('-')).map((s) => s.slice(1)));
 export const fxOn = (name) => !off.has(name);
+export const DESKTOP = !globalThis.matchMedia || globalThis.matchMedia('(min-width: 768px)').matches; // REALISM of textures.js, for the layout modules that run without three.js

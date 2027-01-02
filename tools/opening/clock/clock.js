@@ -22,6 +22,14 @@ scene.traverse((o) => { o.frustumCulled = false; });
 for (const o of [...scene.children]) if (/^(caio|regional-bus)$/.test(o.name)) o.removeFromParent(); // the Mini opens the journey alone
 const named = (name) => scene.getObjectByName(name), skyline = named('distant-skyline'), hoods = named('distant-neighborhoods'), trees = named('trees'), river = scene.children.find((o) => o.material?.uniforms?.uRiverCenter);
 
+// The skyline of London stands far behind the cut. For the clock the five step forward, in the same order and still at one scale, smaller so the tip of
+// the Shard stays inside the picture, and turned to face a lens that looks straight at them. The moon keeps its gap between the first two (MOON).
+const SKYLINE = { gherkin: 606, leadenhall: 655, fenchurch: 698, shard: 742, bt: 775.5 }; // the BT Tower in a gap between two blocks, so its galleries show
+for (const [name, x] of Object.entries(SKYLINE)) {
+  const o = named('london-' + name); if (!o) throw new Error(`the ${name} tower has not arrived: the clock would be drawn without it`);
+  o.position.set(x, 0, -130); o.rotation.y -= .45; o.scale.setScalar(.19); o.updateMatrixWorld(true);
+}
+
 // ---- cut the city, not the clock
 renderer.localClippingEnabled = true;
 const front = new THREE.Plane(V(0, 0, -1), CUT), back = new THREE.Plane(V(0, 0, 1), -BACK);
@@ -230,8 +238,9 @@ scene.traverse((o) => {
   many.push({ o, n: o.count, dx: V(0, 0, 0).setFromMatrixPosition(o.matrixWorld).x, m: o.instanceMatrix.array.slice(), c: o.instanceColor?.array.slice() });
 });
 let drawn = '';
-function draw(hour, wide) { // wide: the ground is almost flat, so nothing wraps round and the first shot needs what lies beyond the career's end
-  drawn = hour.id + wide; const [a, z] = wide ? [-760, 330] : hour.draws, turns = wide ? [0] : [0, LEN, -LEN], here = (x0, x1, pad) => turns.some((q) => x1 + q > a - pad && x0 + q < z + pad);
+function draw(hour, wide, cut) { // wide: the ground is almost flat, so nothing wraps round and the first shot needs what lies beyond the career's end
+  drawn = hour.id + wide + cut; // cut: that same stretch is left out while London is on top, where it would come round and stand among the towers
+  const [a, z] = wide ? [-760, 330] : hour.draws, turns = wide ? [0] : [0, LEN, -LEN], here = (x0, x1, pad) => !(cut && x1 < X0 - 8) && turns.some((q) => x1 + q > a - pad && x0 + q < z + pad);
   for (const [o, x0, x1] of blocks) { const on = here(x0, x1, 24); o.traverse((m) => { if (on) m.layers.enable(0); else m.layers.disableAll(); }); }
   for (const { o, n, dx, m, c } of many) { let k = 0; for (let i = 0; i < n; i++) { const x = m[i * 16 + 12] + dx; if (!here(x, x, 12)) continue; o.instanceMatrix.array.set(m.subarray(i * 16, i * 16 + 16), k * 16); if (c) o.instanceColor.array.set(c.subarray(i * 3, i * 3 + 3), k * 3); k++; } o.count = k; o.instanceMatrix.needsUpdate = true; if (c) o.instanceColor.needsUpdate = true; }
   for (const name of ['parked-cars', 'underpass-traffic']) { const o = named(name); if (o) o.visible = hour.id === 'sunrise'; }
@@ -255,7 +264,7 @@ const eye = new THREE.PerspectiveCamera(37, 1.6, 1, 1400), bent = (x, y, z) => {
 const shake = { pixel: [0, 0], lens: [0, 0], sun: [0, 0] }; let focus = 380, aperture = 1, photo = null;
 export function photograph(view) { photo = view; } // { near, far, sky: [r, g, b, w], glow }: a slice of the scene in depth, on one flat sky (uPlain), with or without the light that spills over its edges
 export function setPose(t) {
-  pose = photo ? STRAIGHT : poseAt(t); const d = pose.dive, landed = d >= .93, wide = hour.id === 'sunrise' && d > .3; if (drawn !== hour.id + wide) draw(hour, wide);
+  pose = photo ? STRAIGHT : poseAt(t); const d = pose.dive, landed = d >= .93, wide = hour.id === 'sunrise' && d > .3; const cut = !!photo || pose.x > 200; if (drawn !== hour.id + wide + cut) draw(hour, wide, cut); // at 200 it is under the wheel, so nobody sees it come back
   birdsU.uT.value = t; birdsU.uA.value = smooth(4.0, 4.8, t) * (1 - smooth(6.9, 7.4, t)) * .85;
   F.rolled = pose.curve > 0; F.rays = photo ? 0 : 1 + 1.6 * (1 - smooth(.35, .8, d)); F.focus = photo ? PICTURE.far : d < .9 ? 420 : undefined; F.corners = photo ? 0 : 1; if (photo) F.bloom = photo.glow ? look.bloom : 0; skyU.uPlain.value.set(...(photo?.sky ?? [0, 0, 0, 0])); F.post.passes.ao.aoMat.uniforms.uRadius.value = 1.6 + 1.9 * (1 - ease(.4, .95, d));
   front.constant = CUT + 900 * ease(.82, 1, d); back.constant = -BACK + 1400 * ease(.45, .95, d); skyline.visible = landed; hoods.visible = d > .45; film.visible = !landed; skyU.uFade.value = smooth(.62, .90, d);

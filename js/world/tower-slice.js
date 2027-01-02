@@ -93,7 +93,7 @@ export function createTowerSlice(plot,recipe=towerRecipe(plot)) {
     const geometry=new THREE.BufferGeometry();
     for(const [key,size]of [['position',3],['normal',3],['uv',2],['aSurface',1],['color',3]])geometry.setAttribute(key,new THREE.Float32BufferAttribute(data[key],size));
     geometry.computeBoundingBox();geometry.computeBoundingSphere();
-    const mesh=new THREE.Mesh(geometry,k===2?materials.glass:materials.architecture);mesh.name=['tower-mass','tower-trim','tower-glass'][k];mesh.castShadow=k===0;mesh.receiveShadow=true;g.add(mesh);
+    const mesh=new THREE.Mesh(geometry,k===2?materials.glass:materials.architecture);mesh.name=['tower-mass','tower-trim','tower-glass'][k];mesh.castShadow=k!==1;mesh.receiveShadow=true;g.add(mesh);
   });
   g.userData={archetype:'tower-slice',plotId:plot.id,recipe};return g;
 }

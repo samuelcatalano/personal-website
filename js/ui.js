@@ -106,7 +106,7 @@ export function sectionHTML(section, t, active, tool = null, route = { seen: new
         const previous = stops.slice(0, i).findLast((entry) => entry.section === 'journey');
         const cityStart = !previous || t.stops[previous.id].place !== c.place, visited = seenSet.has(i);
         return `<li class="${st.country.toLowerCase()}${st.id === 'move' ? ' hub' : ''}${cityStart ? ' city-start' : ''}${on ? ' on' : ''}${next ? ' next' : ''}${visited ? ' seen' : ''}${tool ? (hit ? ' hit' : ' dim') : ''}"><button data-goto="${i}" aria-controls="career-detail" aria-expanded="${on}"${on ? ' aria-current="step"' : ''}>
-          <span class="yr">${yearStack(st, t.ui)}</span><span class="node" aria-hidden="true"></span>${st.brand ? `<span class="mono" style="--c:${st.brand.color}" aria-hidden="true">${st.brand.initials}</span>` : ''}<span class="name">${cityStart ? `<small class="city-label">${c.place}</small>` : ''}${c.title}</span>${visited ? seenMark : ''}</button>
+          <span class="yr">${yearStack(st, t.ui)}</span><span class="node" aria-hidden="true"></span>${st.brand ? `<span class="mono" style="--c:${st.brand.color}" aria-hidden="true">${st.brand.initials}</span>` : desk ? '<span class="mono mono-move" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M2 7h10M8.5 3.5 12 7l-3.5 3.5"/></svg></span>' : ''}<span class="name">${cityStart ? `<small class="city-label">${c.place}</small>` : ''}${c.title}</span>${visited ? seenMark : ''}</button>
           </li>`;
       }).join('')}</ol>
       <p class="zones"><span class="z br">${t.ui.zones.br}</span><span class="z uk">${t.ui.zones.uk}</span></p>${journeyLine(t, seenSet)}${desk ? '' : nextStop}`;

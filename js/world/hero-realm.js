@@ -4,11 +4,13 @@ import { SURFACE as S, preservedSurfaceMaterials } from './building-slice-materi
 import { createPlantGeometry, createPlantMaterial } from './plant-mesh.js';
 import { createPlazaWater } from './plaza-water.js';
 import { enrichHeroPlaza } from './hero-plaza-detail.js';
+import { blockMaterial, REALISM } from './textures.js';
+import { PALETTE as P } from './palette.js';
 
 export const HERO_BOUNDS=Object.freeze({x0:-293,x1:-273,z0:-24,z1:24});
 
 export function createHeroRealm(){
-  const buckets=[[],[],[]],plantParts=[],obstacles=[],seats=[],group=new THREE.Group();group.name='hero-public-realm';group.position.set(-283,0,0);
+  const lawns=[],buckets=[[],[],[]],plantParts=[],obstacles=[],seats=[],group=new THREE.Group();group.name='hero-public-realm';group.position.set(-283,0,0);
   const stone=[.97,.99,1],edge=[.90,.91,.88],wood=[.40,.22,.095],iron=[.22,.27,.30];
   function add(geometry,x,y,z,surface,tint,bucket=1){
     if(geometry.index){const source=geometry;geometry=source.toNonIndexed();source.dispose();}
@@ -52,7 +54,8 @@ export function createHeroRealm(){
   for(const x of [-5.6,5.6])for(const z of [-13,13]){
     const z0=z-6.8,z1=x>0&&z<0?TUNNEL_CORNER.lawnEnd:z+6.8,zc=(z0+z1)/2,len=z1-z0;
     const stripes=Math.max(4,Math.round(len/1.7)); // mown stripes: two close greens alternate along the lawn
-    for(let k=0;k<stripes;k++)box(x,.085,z0+(k+.5)*len/stripes,5.3,.045,len/stripes,S.plaster,k%2?[.40,.54,.27]:[.47,.62,.32],0);
+    if(REALISM)lawns.push(new THREE.BoxGeometry(5.3,.045,len).translate(x,.085,zc)); // the turf every other park has: two flat greens read as paint
+    else for(let k=0;k<stripes;k++)box(x,.085,z0+(k+.5)*len/stripes,5.3,.045,len/stripes,S.plaster,k%2?[.40,.54,.27]:[.47,.62,.32],0);
     obstacle('lawn',x,zc,5.3,len);
     for(const zz of [z0-.1,z1+.1])box(x,.12,zz,5.6,.11,.20,S.stone,stone,0);
     for(const dx of [-2.75,2.75]){
@@ -128,6 +131,8 @@ export function createHeroRealm(){
   }
   const extra=enrichHeroPlaza({add,box,plant,obstacle,seat:(s)=>seats.push(s),S,tints:{stone,edge,wood,iron}});
   const materials=preservedSurfaceMaterials();
+  const turf=lawns.length?new THREE.Mesh(mergeGeometries(lawns),blockMaterial(P.grass)):null;
+  if(turf){turf.name='hero-lawn';turf.receiveShadow=true;group.add(turf);}
   buckets.forEach((items,k)=>{
     const geometry=mergeGeometries(items,false);items.forEach(g=>g.dispose());
     if(!geometry)throw new Error('Unable to merge hero realm bucket');

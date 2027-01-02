@@ -4,6 +4,7 @@ import { house } from './houses.js';
 import { draw } from './blocks.js';
 import { flag } from './flags.js';
 import { lampPost } from './street-lamp.js';
+import { DESKTOP } from './fx.js';
 
 const CONE_ORANGE = '#f36b21', BRONZE_DK = '#4a3a22';
 
@@ -15,7 +16,9 @@ export function buildGlasgow(add, { x, z: roadZ }, onTree, createChambers, creat
   add(x, 0.16, squareZ, 5, 0.04, 22, P.pave);
   add(x, 0.16, squareZ, 40, 0.04, 3, P.pave);
   for (const [dx, dz, w, d] of [[-14, -6, 8, 4], [14, -6, 8, 4], [-14, 6, 8, 4], [14, 6, 8, 4]]) {
-    add(x + dx, 0.16, squareZ + dz, w, 0.2, d, P.grass);
+    if (!DESKTOP) { add(x + dx, 0.16, squareZ + dz, w, 0.2, d, P.grass); continue; }
+    add(x + dx, 0.12, squareZ + dz, w - 0.36, 0.11, d - 0.36, P.grass); // turf a little below its granite kerb: the bare 20 cm slab read as a green carpet
+    for (const f of [-1, 1]) { add(x + dx, 0.1, squareZ + dz + f * (d / 2 - 0.1), w, 0.18, 0.2, P.stone); add(x + dx + f * (w / 2 - 0.1), 0.1, squareZ + dz, 0.2, 0.18, d - 0.4, P.stone); }
   }
   for (const dx of [-17, -11, 11, 17]) {
     for (const dz of [-8, 8]) {

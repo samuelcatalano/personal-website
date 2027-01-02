@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE as P } from './palette.js';
-import { blockMaterial } from './textures.js';
+import { blockMaterial, REALISM } from './textures.js';
 import { SWAP_TUNNEL, swapTunnelFrame } from './layout.js';
-import { V, soup, rest } from './route-tunnel.js';
+import { V, soup, rest, tunnelGlow } from './route-tunnel.js';
 import { cutHole } from './holes.js';
 import { buildSwapPlaza } from './swap-plaza.js';
 // Sao Paulo -> London: a cut-and-cover tunnel. The road runs down an open ramp, under a plaza at street level and up again; the hero swaps Mini <-> London
@@ -78,6 +78,7 @@ export function createSwapTunnel(curve, stops) {
     geos.push(geo);
     const m = new THREE.Mesh(geo, mats[k]); m.receiveShadow = true; group.add(m);
   }
+  if (REALISM) for (const e of [-1, 1]) { const glow = tunnelGlow(e * (HALF - 0.05), -e, 6.4, (x) => 0.06 - dip(x), LID, -W, W); geos.push(glow.geometry); mats['glow' + e] = glow.material; group.add(glow); }
   const plaza = buildSwapPlaza({ half: HALF, kerb: KERB, y: LAWN }); group.add(plaza.group);
   const railGeo = new THREE.BoxGeometry(1, 1, 1), barGaps = Math.ceil((RAMP + 0.14) / 0.135), postGaps = Math.ceil((RAMP + 0.14) / 2);
   const rails = new THREE.InstancedMesh(railGeo, mats.guardrail, 4 * (barGaps + postGaps + 2)), member = new THREE.Object3D();

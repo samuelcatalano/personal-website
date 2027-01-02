@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE as P } from './palette.js';
-import { blockMaterial } from './textures.js';
+import { blockMaterial, REALISM } from './textures.js';
 import { cutHole } from './holes.js';
 import { ROAD } from './layout.js';
 // Cut-and-cover tunnel behind the route start (Sao Paulo): the whole road dips down one open ramp into a concrete portal under the hero plaza, so ambient
@@ -127,6 +127,26 @@ export function straighten(mesh) {
   mesh.userData.joint.bone.rotation.z = 0;
   for (const w of mesh.userData.wheels ?? []) if (w.userData.restY !== undefined) { w.position.x = w.userData.restX; w.position.y = w.userData.restY; }
 }
+// Light in the first metres of a tunnel (desktop): tiled side walls, two runs of lamps and their spill on the road, gone well before the back, whose dark
+// hides where the traffic changes. x0: the mouth; dir: +-1 into the tunnel; floor(x): road height; z0..z1: the walls.
+export function tunnelGlow(x0, dir, reach, floor, top, z0, z1) {
+  const p = [], c = [], step = 0.8, n = Math.round(reach / step), fade = (t) => (1 - t) ** 2;
+  const quad = (a, b, e, d, near, far) => { for (const [v, k] of [[a, near], [b, far], [e, far], [a, near], [e, far], [d, near]]) { p.push(...v); c.push(k, 0.84 * k, 0.6 * k); } };
+  for (let i = 0; i < n; i++) {
+    const a = x0 + dir * i * step, b = a + dir * (step - 0.03), fa = fade(i / n), fb = fade((i + 1) / n), ya = floor(a), yb = floor(b);
+    for (const [z, o] of [[z0, 1], [z1, -1]]) {
+      for (let r = 0; r < 6; r++) { // tile courses with open joints
+        const h = 0.2 + r * 0.5, k = 0.34 * (1 + ((i * 7 + r * 3) % 4 - 1.5) * 0.07); if (Math.max(ya, yb) + h + 0.47 > top - 0.35) break;
+        quad([a, ya + h, z + o * 0.02], [b, yb + h, z + o * 0.02], [b, yb + h + 0.47, z + o * 0.02], [a, ya + h + 0.47, z + o * 0.02], k * fa, k * fb);
+      }
+      if (i % 2 === 0) quad([a, top - 0.28, z + o * 0.06], [b, top - 0.28, z + o * 0.06], [b, top - 0.16, z + o * 0.06], [a, top - 0.16, z + o * 0.06], 2.2 * Math.max(fa, 0.25), 2.2 * Math.max(fb, 0.25)); // lamps stay visible further in
+    }
+    quad([a, ya + 0.03, z0 + 0.2], [b, yb + 0.03, z0 + 0.2], [b, yb + 0.03, z1 - 0.2], [a, ya + 0.03, z1 - 0.2], 0.09 * fa, 0.09 * fb);
+  }
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)).setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+  mesh.name = 'tunnel-glow'; return mesh;
+}
 export function createRouteTunnel(curve) {
   const p0 = curve.getPointAt(0), tan = curve.getTangentAt(0), back = tan.clone().negate(), across = V(tan.z, 0, -tan.x); // local x = back, local z = across
   const group = new THREE.Group(); group.name = 'route-tunnel';
@@ -140,6 +160,7 @@ export function createRouteTunnel(curve) {
     geos.push(geo);
     const m = new THREE.Mesh(geo, mats[k]); m.castShadow = k === 'wall'; m.receiveShadow = true; group.add(m);
   }
+  if (REALISM) { const glow = tunnelGlow(STEP + 0.1, 1, 6.4, (u) => 0.06 - depth(u), LID, W0, W1); geos.push(glow.geometry); mats.glow = glow.material; group.add(glow); }
   const local = (pos) => { const dx = pos.x - p0.x, dz = pos.z - p0.z; return { u: dx * back.x + dz * back.z, z: dx * across.x + dz * across.z }; };
   return {
     group,

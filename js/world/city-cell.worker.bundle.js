@@ -398,10 +398,14 @@ const ROOM_INTERIOR = `
     vec3 floorColor=illumination*vec3(.58,.47,.36)*mix(1.0,boards,boardAA);
     float rug=roomRect(roomHit.xz,vec2(.18,.16),vec2(.82,depth*.78));
     roomColor=mix(roomColor,mix(floorColor,floorColor*vec3(.65,.90,1.15),rug*.7),floorHit);
-    float picture=roomRect(roomHit.xy,vec2(.20,.46),vec2(.58,.73))*rear;
-    float art=roomRect(roomHit.xy,vec2(.225,.485),vec2(.555,.705))*rear;
+    // Every room hangs its own picture, or none: place, size and colours come from the room's seed (one fixed frame repeated across whole offices).
+    vec4 hang=fract(roomSeed*vec4(17.31,41.7,7.77,53.9)+vRoom.xyxy*vec2(3.1,5.7).xyxy);
+    vec2 artAt=vec2(mix(.26,.74,hang.x),mix(.55,.67,hang.y)),artHalf=vec2(mix(.06,.20,hang.z),mix(.07,.14,fract(hang.z*9.7)));
+    float hung=step(.36,hang.w);
+    float picture=roomRect(roomHit.xy,artAt-artHalf,artAt+artHalf)*rear*hung;
+    float art=roomRect(roomHit.xy,artAt-artHalf+.022,artAt+artHalf-.022)*rear*hung;
     roomColor=mix(roomColor,illumination*vec3(.24,.22,.19),picture);
-    roomColor=mix(roomColor,illumination*mix(vec3(.62,.45,.30),vec3(.32,.49,.57),roomSeed),art);
+    roomColor=mix(roomColor,illumination*(hang.w>.82?vec3(.80,.80,.76):mix(hang.x>.5?vec3(.62,.45,.30):vec3(.66,.60,.42),vec3(.32,.49,.57),hang.y)),art);
     // One depth layer catches parallax before the rear wall, clipped by the room box.
     float layerDepth=depth*(.48+.15*roomSeed), layerT=layerDepth/ray.z;
     vec2 furniture=entry+ray.xy*layerT;
@@ -520,6 +524,7 @@ const PALETTE = {
 // js/world/fx.js
 const off = new Set((typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("fx") ?? "").split(",").filter((s) => s.startsWith("-")).map((s) => s.slice(1)));
 const fxOn = (name) => !off.has(name);
+!globalThis.matchMedia || globalThis.matchMedia("(min-width: 768px)").matches;
 PALETTE.stone, PALETTE.taupe, PALETTE.concrete, PALETTE.tileCream, PALETTE.tileWarm, PALETTE.tileStone;
 PALETTE.grass, PALETTE.patch, PALETTE.hill;
 const REALISM = !globalThis.matchMedia || globalThis.matchMedia("(min-width: 768px)").matches;
@@ -806,7 +811,7 @@ function metricAtlas(material, cityWalls = false, quality = false) {
 			shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uEntryNight;").replace("#include <opaque_fragment>", `
           float entry = (1.0 - step(0.25, abs(vSliceSurface - 7.0))) * (1.0 - smoothstep(2.0, 2.8, vFloodP.y));
           outgoingLight += vec3(0.10, 0.055, 0.025) * entry * smoothstep(0.3, 0.7, uEntryNight) * step(0.45, facadeSeed);
-          #include <opaque_fragment>`);
+          #include <opaque_fragment>`).replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(mix(8.0, 0.05, smoothstep(0.3, 0.7, uEntryNight))));");
 		}
 		if (material.name === "slice-glass-office") shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aPane; varying vec3 vPane;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvPane = aPane;");
 		if (material.name.startsWith("slice-glass")) {
@@ -2898,6 +2903,33 @@ const roofs = {
 		]
 	]
 };
+const sandstones = [
+	[
+		1.2,
+		1,
+		.7
+	],
+	[
+		1.12,
+		.94,
+		.68
+	],
+	[
+		1.14,
+		.62,
+		.46
+	],
+	[
+		1.24,
+		1.06,
+		.8
+	],
+	[
+		1.02,
+		.56,
+		.42
+	]
+];
 const bricks = [
 	[
 		1.05,
@@ -2942,7 +2974,7 @@ const bricks = [
 ];
 function tint(g, p, { walls: wallStrength = 1 } = {}) {
 	const wallK = wallStrength === true ? 1 : wallStrength === false ? 0 : wallStrength, wallsOn = wallK > 0;
-	const region = regionForPlot(p), seed = hash$1(p.id) + REGION_SALT[region], wall = walls[seed % walls.length], stone = regionalStoneTint(region, seed), roof = [
+	const region = regionForPlot(p), seed = hash$1(p.id) + REGION_SALT[region], wall = walls[seed % walls.length], stone = region === "glasgow" && (p.kind === "terrace" || p.kind === "midrise") ? sandstones[Math.floor(seed / 11) % 5] : regionalStoneTint(region, seed), roof = [
 		[
 			1,
 			1,
@@ -3227,7 +3259,7 @@ function articulateFacades({ geometries, plot, kind, recipe = {}, level = 0, exp
 		}
 	}
 	if (level) return details;
-	if (kind === "townhouse" || kind === "midrise" && !recipe.brise || kind === "shop") {
+	if (!recipe.plainCorners && (kind === "townhouse" || kind === "midrise" && !recipe.brise || kind === "shop")) {
 		const course = .34, pier = kind === "midrise" && !legacy && recipe.emphasis !== "horizontal";
 		for (const f of live) for (const end of [0, 1]) {
 			const out = proud(f, QUOIN_OUT);
@@ -3642,6 +3674,21 @@ function finishArchitecture(geometries, plot, kind, recipe = {}, level = 0, neig
 				], basis);
 			}
 		}
+		if (recipe.roof === "hip") {
+			const apex = Math.max(0, half - rz), reach = half - apex;
+			for (const side of [-1, 1]) {
+				const slopeNormal = new THREE.Vector3(side * rise, reach, 0).normalize(), down = new THREE.Vector3().crossVectors(slopeNormal, new THREE.Vector3(0, 0, side)).normalize();
+				const basis = new THREE.Matrix3().set(0, down.x, slopeNormal.x, 0, down.y, slopeNormal.y, side, down.z, slopeNormal.z);
+				for (let row = 1; row < rows; row++) {
+					const f = row / rows;
+					profile(side * (apex + reach * f), recipe.ridge - rise * f + .025, 0, 2 * rz * f, .045, .035, SURFACE.roof, [
+						.97,
+						.98,
+						1
+					], basis);
+				}
+			}
+		}
 	}
 	details.articulationStart = base.attributes.position.count + out.position.length / 3;
 	articulateFacades({
@@ -3793,7 +3840,7 @@ function townhouseGeometry(plot, recipe, level = 0, storage = null, modular = fa
 		depth,
 		height
 	].every(Number.isFinite) || width < 4.8 || depth < 5.5 || height < recipe.ridge + .08 - 1e-6) throw new TypeError("Townhouse recipe does not fit plot");
-	const w = width - .3, d = depth - (recipe.bayWindows ? .5 : .3), front = d / 2, openings = [];
+	const w = width - .3, d = depth - (recipe.bayWindows ? .5 : .3), front = d / 2, openings = [], upperWall = recipe.upperWall ?? SURFACE.plaster;
 	const buckets = storage ? storage.map((b) => {
 		b.count = 0;
 		return b;
@@ -3988,7 +4035,7 @@ function townhouseGeometry(plot, recipe, level = 0, storage = null, modular = fa
 		};
 		const ys = [.../* @__PURE__ */ new Set([
 			0,
-			.35,
+			recipe.plinth ?? .35,
 			recipe.ground,
 			recipe.eaves,
 			...holes.flatMap((o) => [o.y - o.h / 2, o.y + o.h / 2])
@@ -4002,7 +4049,7 @@ function townhouseGeometry(plot, recipe, level = 0, storage = null, modular = fa
 					pt(right, ys[j - 1]),
 					pt(right, ys[j]),
 					pt(left, ys[j])
-				], normal, y < .35 ? SURFACE.stone : y < recipe.ground ? SURFACE.brick : SURFACE.plaster);
+				], normal, y < (recipe.plinth ?? .35) ? SURFACE.stone : y < recipe.ground ? recipe.groundWall ?? SURFACE.brick : upperWall);
 			};
 			for (const o of active) {
 				wallTo(o.u - o.w / 2);
@@ -4053,6 +4100,7 @@ function townhouseGeometry(plot, recipe, level = 0, storage = null, modular = fa
 					box(o.u, o.y, front + .12, o.w + .28, o.h + .22, .24, SURFACE.stone, 1);
 					box(o.u, o.y, front + .12, o.w, o.h, .18, SURFACE.glass, 2);
 				}
+				if (recipe.shutters && frontFace && level === 0 && o.y > recipe.ground) for (const s of [-1, 1]) for (const k of [0, 1]) piece(o.u + s * (o.w / 2 + f + .24), o.y + (k - .5) * (o.h / 2 + .01), .05, .42, o.h / 2 - .03, .06, SURFACE.door);
 				if (useModules) return;
 				quad([
 					pt(o.u - .0275, lo, -recipe.reveal + .045),
@@ -4091,7 +4139,13 @@ function townhouseGeometry(plot, recipe, level = 0, storage = null, modular = fa
 		h: recipe.windowHeight,
 		type: "window"
 	})));
-	if (recipe.bays === 2) frontHoles.push({
+	if (recipe.bays === 2) frontHoles.push(recipe.garage ? {
+		u: -recipe.entrySide * w * .22,
+		y: 1.11,
+		w: Math.min(2.5, w * .38),
+		h: 2.1,
+		type: "door"
+	} : {
 		u: -recipe.entrySide * w * .24,
 		y: 1.65,
 		w: 1.2,
@@ -4155,7 +4209,7 @@ function townhouseGeometry(plot, recipe, level = 0, storage = null, modular = fa
 		-1,
 		0,
 		0
-	], SURFACE.plaster);
+	], upperWall);
 	if (recipe.exposedBack !== false) facade("back", w, frontHoles.filter((o) => o.type === "window"));
 	else quad([
 		[
@@ -4182,7 +4236,7 @@ function townhouseGeometry(plot, recipe, level = 0, storage = null, modular = fa
 		0,
 		0,
 		-1
-	], SURFACE.plaster);
+	], upperWall);
 	if (recipe.exposedEast !== false) facade("east", d, sideHoles);
 	else quad([
 		[
@@ -4209,7 +4263,7 @@ function townhouseGeometry(plot, recipe, level = 0, storage = null, modular = fa
 		1,
 		0,
 		0
-	], SURFACE.plaster);
+	], upperWall);
 	if (level === 0) {
 		for (const side of [-1, 1]) box(side * (w / 2 - .1), recipe.eaves / 2, front + .045, .065, recipe.eaves - .16, .065, SURFACE.trim, 1);
 		box(0, recipe.eaves - .2, front + .06, w, .09, .1, SURFACE.trim, 1);
@@ -4647,7 +4701,7 @@ function modularGeometry(plot, recipe, modules, variety = false) {
 	], w = plot.width - .3;
 	plot.depth - .3;
 	const front = metadata.front;
-	const moduleGeometry = (category, index, position, rotation, scale, surfaceByRole) => {
+	const moduleGeometry = (category, index, position, rotation, scale, surfaceByRole, tone) => {
 		const name = moduleNames[category][index % moduleNames[category].length], module = modules.get(name);
 		const anchor = {
 			window: "center of sill line on facade plane",
@@ -4666,7 +4720,7 @@ function modularGeometry(plot, recipe, modules, variety = false) {
 			geometry.applyMatrix4(matrix);
 			const surface = surfaceByRole[role];
 			geometry.setAttribute("aSurface", new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count).fill(surface), 1));
-			const tint = palette[surface] || [
+			const tint = tone ?? palette[surface] ?? [
 				1,
 				1,
 				1
@@ -4707,7 +4761,7 @@ function modularGeometry(plot, recipe, modules, variety = false) {
 				glass: lit ? SURFACE.litGlass : SURFACE.glass
 			});
 		} else {
-			const doorIndex = sp ? SP.door[(hash >>> 5) % 5] : variety ? (hash >>> 5) % 4 : (recipe.windowSeed + (recipe.structural === "B" ? 3 : 0)) % 6, dims = [
+			const doorIndex = o.w > 1.6 ? 7 : sp ? SP.door[(hash >>> 5) % 5] : variety ? (hash >>> 5) % 4 : (recipe.windowSeed + (recipe.structural === "B" ? 3 : 0)) % 6, dims = [
 				[1.02, 2.24],
 				[1.02, 2.32],
 				[1.34, 2.35],
@@ -4732,11 +4786,19 @@ function modularGeometry(plot, recipe, modules, variety = false) {
 		glass: SURFACE.glass
 	});
 	const roof = roofDetail(plot, recipe, variety);
-	moduleGeometry("roof", roof.index, new THREE.Vector3(roof.x, roof.y, 0), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1), {
+	moduleGeometry("roof", roof.index, new THREE.Vector3(roof.x, roof.y, 0), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1), roof.index === 5 ? {
+		mass: SURFACE.trim,
+		trim: SURFACE.trim,
+		glass: SURFACE.glass
+	} : {
 		mass: SURFACE.roof,
 		trim: SURFACE.roof,
 		glass: SURFACE.glass
-	});
+	}, roof.index === 5 ? [
+		.2,
+		.42,
+		.74
+	] : void 0);
 	return geometries.map((base, i) => {
 		const merged = mergeGeometries([base, ...extra[i]], false);
 		base.dispose();
@@ -5189,7 +5251,7 @@ function createMidriseSlice(plot, recipe = midriseRecipe(plot)) {
 			"midrise-trim",
 			"midrise-glass"
 		][k];
-		mesh.castShadow = k === 0;
+		mesh.castShadow = k !== 1;
 		mesh.receiveShadow = true;
 		g.add(mesh);
 	});
@@ -5638,7 +5700,7 @@ function createOfficeSlice(plot, recipe = officeRecipe(plot)) {
 			"office-trim",
 			"office-glass"
 		][k];
-		mesh.castShadow = k === 0;
+		mesh.castShadow = k !== 1;
 		mesh.receiveShadow = true;
 		g.add(mesh);
 	});
@@ -6004,7 +6066,7 @@ function createTowerSlice(plot, recipe = towerRecipe(plot)) {
 			"tower-trim",
 			"tower-glass"
 		][k];
-		mesh.castShadow = k === 0;
+		mesh.castShadow = k !== 1;
 		mesh.receiveShadow = true;
 		g.add(mesh);
 	});
@@ -6805,7 +6867,7 @@ function createShopSlice(plot, neighbors = [], recipe = shopRecipe(plot, neighbo
 			"shop-trim",
 			"shop-glass"
 		][k];
-		m.castShadow = k === 0;
+		m.castShadow = k !== 1;
 		m.receiveShadow = true;
 		g.add(m);
 	});
@@ -6894,6 +6956,23 @@ function facadeStyle(p, kind) {
 		explicit: false
 	};
 }
+function cityHouse(region, id) {
+	const h = hash$1(id);
+	if (region === "paulista") return {
+		groundWall: SURFACE.plaster,
+		plinth: .85,
+		plainCorners: true,
+		shutters: h % 4 !== 0,
+		garage: (h >>> 3) % 2 === 0
+	};
+	if (region === "glasgow") return {
+		groundWall: SURFACE.stone,
+		upperWall: SURFACE.stone,
+		plainCorners: true,
+		bayWindows: (h >>> 4) % 3 !== 0
+	};
+	return region === "london" && (h >>> 5) % 3 === 0 ? { upperWall: SURFACE.brick } : {};
+}
 function fittedTownhouse(p, neighbors, style) {
 	const recipe = townhouseRecipe(p, neighbors), roof = Math.min(2.1, p.width * .32, p.height * (.15 + hash$1(p.id) % 4 * .03));
 	const floors = p.height < 8.6 ? 2 : p.height > 13.4 ? 4 : 3, eaves = p.height - roof;
@@ -6920,7 +6999,8 @@ function fittedTownhouse(p, neighbors, style) {
 		bayWindows: archetype === "london-bay-terrace",
 		entryGable: archetype === "glasgow-sandstone-gabled-row",
 		chimney: archetype === "country-slate-cottage",
-		gardenPair: archetype === "country-garden-pair"
+		gardenPair: archetype === "country-garden-pair",
+		...cityHouse(style.region, p.id)
 	};
 }
 function towerFamily(p, neighbors) {
@@ -6960,6 +7040,7 @@ function rolloutRecipe(p, kind, neighbors = [p]) {
 	if (kind === "townhouse") return fittedTownhouse(p, neighbors, style);
 	if (kind === "shop") return {
 		...heroShopRecipe(p, neighbors, style.variant === 0 ? 0 : 3),
+		plainCorners: style.region === "paulista" || style.region === "glasgow",
 		archetype: style.archetype,
 		region: style.region,
 		ground: Math.min(3.4, p.height * (.4 + seed % 3 * .04)),

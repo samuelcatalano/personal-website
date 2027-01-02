@@ -115,7 +115,7 @@ export function articulateFacades({ geometries, plot, kind, recipe = {}, level =
   if (level) return details;
 
   // Quoins: alternating long/short stones up every exposed corner of masonry and rendered walls.
-  const quoinKinds = kind === 'townhouse' || kind === 'midrise' && !recipe.brise || kind === 'shop';
+  const quoinKinds = !recipe.plainCorners && (kind === 'townhouse' || kind === 'midrise' && !recipe.brise || kind === 'shop');
   if (quoinKinds) {
     const course = .34, pier = kind === 'midrise' && !legacy && recipe.emphasis !== 'horizontal'; // midrise-slice.js runs a pier up these corners; the bond behind it would read as loose blocks
     for (const f of live) for (const end of [0, 1]) {

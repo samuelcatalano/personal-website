@@ -35,14 +35,14 @@ THREE.ShaderChunk.project_vertex = THREE.ShaderChunk.project_vertex.replace('mvP
 const FILM = globalThis.__film;
 '''
 # (file, text that must be there exactly once, what takes its place). A change in the site that moves one of these stops the render here, by name.
-PATCHES = [
+PATCHES = [  # the level of detail follows FILM.lod, a bare position: no `send`, the film waits for whole blocks anyway
     ('js/main.js', 'world = w;', 'world = globalThis.__film.world = w;'),
     ('js/world/scene.js', "if (fxOn('specaa')) installSpecularAA();", ROLL + "if (fxOn('specaa')) installSpecularAA();"),
     ('js/world/scene.js', "const SHADOW_TEXELS = fxOn('shadow') ? 3072 : 2048;", 'const SHADOW_TEXELS = FILM.shadow;'),
     ('js/world/scene.js', 'createUrbanRoadMeshes(urbanRoadRects)', 'createUrbanRoadMeshes(urbanRoadRects.flatMap((r) => { const n = Math.ceil(r.w / FILM.split); return Array.from({ length: n }, (_, i) => ({ ...r, x: r.x - r.w / 2 + r.w * (i + .5) / n, w: r.w / n })); }))'),
     ('js/world/scene.js', "perf?.mark('u:camera');", "perf?.mark('u:camera'); FILM.camera?.(camera); const lodCamera = FILM.lod ?? camera;"),
-    ('js/world/scene.js', 'architecture.userData.update?.(camera)', 'architecture.userData.update?.(lodCamera)'),
-    ('js/world/scene.js', 'paulista?.userData.update(camera)', 'paulista?.userData.update(lodCamera)'),
+    ('js/world/scene.js', 'architecture.userData.update?.(camera, send)', 'architecture.userData.update?.(lodCamera)'),
+    ('js/world/scene.js', 'paulista?.userData.update(camera, send)', 'paulista?.userData.update(lodCamera)'),
     ('js/world/scene.js', 'trees?.userData.update(camera, clock,', 'trees?.userData.update(lodCamera, clock,'),
     ('js/world/scene.js', 'bigBenLod?.update(camera.position)', 'bigBenLod?.update(lodCamera.position)'),
     ('js/world/scene.js', 'seLod?.update(camera.position)', 'seLod?.update(lodCamera.position)'),

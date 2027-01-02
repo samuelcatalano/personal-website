@@ -29,7 +29,7 @@ export function createHeroIntegration(plots,allPlots=plots){
       const geometry=mergeGeometries(inputs,false);inputs.forEach(g=>g.dispose());
       if(!geometry)throw new Error('Unable to merge hero architecture');
       geometry.computeBoundingBox();geometry.computeBoundingSphere();
-      const mesh=new THREE.Mesh(geometry,houses[0].children[k].material);mesh.name=['hero-mass','hero-trim','hero-glass'][k];mesh.castShadow=k===0;mesh.receiveShadow=true;chunk.add(mesh);
+      const mesh=new THREE.Mesh(geometry,houses[0].children[k].material);mesh.name=['hero-mass','hero-trim','hero-glass'][k];mesh.castShadow=k!==1;mesh.receiveShadow=true;chunk.add(mesh);
     }
     chunk.userData={archetype:'hero-zone-architecture',plotIds:cell.plots.map(p=>p.id)};group.add(chunk);
   }

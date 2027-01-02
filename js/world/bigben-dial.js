@@ -4,7 +4,10 @@ import * as THREE from 'three';
 // moves them: the sizes below are those of tools/landmarks/bigben/tower.py.
 const REAL = 34 / 95.2 * 1.04, AXIS = { x: 35.15, z: 2 }, HEIGHT = 54.9 * 34 / 95.2, OUT = 6.64 * REAL, RADIUS = 3.46 * REAL;
 const BLUE = '#1f3350', OPAL = '#e8ebea', CENTRE = '#d2d2c8', LEAD = '#b0b2ab', PI = Math.PI;
-export function drawDial() {
+// The time in London now, as the panel tells it.
+const FORMAT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false });
+export const londonTime = (date = new Date()) => FORMAT.format(date).split(':').map(Number);
+export function drawDial([hours, minutes] = londonTime()) {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 256;
   const c = canvas.getContext('2d'); c.translate(128, 128);
   const disc = (r, fill) => { c.fillStyle = fill; c.beginPath(); c.arc(0, 0, r, 0, PI * 2); c.fill(); };
@@ -24,7 +27,7 @@ export function drawDial() {
     c.restore();
   });
   const hand = (angle, points) => { c.save(); c.rotate(angle); c.fillStyle = '#16243a'; c.beginPath(); points.forEach(([x, y]) => c.lineTo(x, -y)); [...points].reverse().forEach(([x, y]) => c.lineTo(-x, -y)); c.fill(); c.restore(); };
-  hand((10 + 10 / 60) * PI / 6, [[7, -22], [5, 0], [6, 38], [11, 46], [0, 68]]); hand(PI / 3, [[8, -34], [4, -8], [6, 0], [4, 108], [0, 114]]);
+  hand((hours % 12 + minutes / 60) * PI / 6, [[7, -22], [5, 0], [6, 38], [11, 46], [0, 68]]); hand(minutes * PI / 30, [[8, -34], [4, -8], [6, 0], [4, 108], [0, 114]]);
   disc(10, '#16243a');
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
   return texture;
@@ -38,4 +41,6 @@ export function hangDials(faces, origin) {
   }
   faces.instanceMatrix.needsUpdate = true; faces.computeBoundingSphere(); if (faces.boundingBox) faces.computeBoundingBox();
   faces.material.map.dispose(); faces.material.map = drawDial();
+  let shown = Math.floor(Date.now() / 60000);
+  faces.onBeforeRender = () => { const now = Math.floor(Date.now() / 60000); if (now === shown) return; shown = now; faces.material.map.dispose(); faces.material.map = drawDial(); }; // one small canvas a minute, only while the tower is in view
 }

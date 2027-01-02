@@ -1,5 +1,17 @@
 # 3D city art direction
 
+## Twenty points (2027-01-01)
+
+He asked what could still look better, got a list of twenty and answered "Pode fazer TODOS". His verdict the same day: everything stays except Copan's blades, the sky drawn on MASP's glass and the first towers, which he called out of proportion and too close together.
+
+- **The three cities no longer share one house.** São Paulo: painted render from a stone skirting up, shutters, a garage with a roller door, a blue water tank. Glasgow: blond and red ashlar with bay windows, no brick. London: a third of the houses are brick to the eaves. Corner stones stay in London and the country.
+- **The skyline of London on the way back (stops 13 to 18):** BT Tower, Gherkin, Leadenhall, Shard and 20 Fenchurch Street, built in Blender from published measures and photographs, all at one scale, far behind the roofs, in the order they have from Parliament Hill: Gherkin, Leadenhall, 20 Fenchurch Street, the Shard furthest, the BT Tower nearest and beside Wembley. Four are in frame at every stop but 14, where the camera looks down and they run out of the top, and none covers another. The clock of the entrance has the same five in the same order. Low mansion blocks took the lots of the five generic towers in front and of the tall block that hid 20 Fenchurch Street. Never again size a real building by its lot.
+- **Copan** stays as it was: concrete blades over its glass were tried and refused. **MASP:** board marks and rain streaks in the red concrete; its glass stays as it was, a reflection on it was refused. **University:** stone tracery, leaded glass, a third of the rooms dark. **Parliament:** the Central Tower, two turrets, a pinnacle on every buttress, blind tracery.
+- **Street:** planted beds, round parasols with tables, stalls with fruit, turf in the first plaza, kerbs round the lawns of George Square. Tunnels have tiles and lamps for six metres; the dark behind them hides where the traffic changes, so never light the back.
+- **Far rows** have roofs, more windows and somebody at home at night. By day the silhouettes on the horizon melt with height.
+- **Big Ben shows the time in London**, as the panel does.
+- **Rain in São Paulo** has soft shadows; London keeps its gold.
+
 ## London Eye (from photographs, 2026-12-31)
 
 - His request: a better London Eye, structure and looks only; size, place and movement were right.

@@ -48,6 +48,9 @@ js/world/figure.js, figure-motion.js the closing character, and captured body la
 tools/landmarks/relief.py   carving tools shared by the Big Ben and the Tower Bridge: walls modelled in full, photographed square-on, worn by a light model
 tools/landmarks/wellington/ measure.py: real positions from ordinary photographs; clay.py: sculpting kit for organic shapes; both reusable for another monument
 js/world/bigben-dial.js  desktop clock faces of the Big Ben: drawing, size and place (the plain dial of landmarks.js stays for phones and the fallback)
+js/world/london-towers.js  The skyline of the way back to London on desktop: five models from tools/landmarks/london-towers, their sites, and the lots kept low in front of them
+js/world/landmark-finish.js What the landmarks gained on desktop without a new model: MASP's concrete, the University's lit windows, the roofline of Westminster
+js/world/plaza-kit.js      Planted beds, café parasols and market stalls of the plazas on desktop
 js/world/riverside-museum.js Riverside Museum on desktop: frame, recess, zinc and the hall drawn behind opaque glass, all in code (phones keep createRiverside and riverside.lod0.glb)
 js/world/bus-shell.js      A bus body as one skin: outline, loft, wheels and parts; maps a measured picture onto the unrolled wall
 js/world/bus-skins.js      The three desktop buses in metres: New Routemaster, Enviro400, articulated Caio (phones keep the GLBs)
